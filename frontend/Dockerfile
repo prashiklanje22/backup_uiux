@@ -3,8 +3,13 @@ FROM node:20-alpine AS build
 
 WORKDIR /app
 
-# Build-time env vars (baked into the JS bundle)
+# Sub-path and API base — override per instance via docker-compose build args.
+# These become import.meta.env.VITE_* values baked into the JS bundle.
+ARG VITE_BASE_PATH=/tool/
+ARG VITE_API_BASE=/tool/api
 ARG VITE_AI_TIMEOUT=300000
+ENV VITE_BASE_PATH=$VITE_BASE_PATH
+ENV VITE_API_BASE=$VITE_API_BASE
 ENV VITE_AI_TIMEOUT=$VITE_AI_TIMEOUT
 
 COPY package*.json ./

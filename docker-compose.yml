@@ -11,10 +11,15 @@ services:
     restart: unless-stopped
     env_file: ./backend/.env
     volumes:
-      # Uploaded files persist across restarts
-      - gfp_uploads:/app/uploads
-      # Generated code persists and survives restarts (new forms created at runtime)
-      - gfp_generated:/app/app/generated
+      # ── Bind mounts → files written by the app go directly to your project folder ──
+      # Generated backend models + routers (Table Designer output)
+      - ./backend/app/generated:/project/backend/app/generated
+      # Generated frontend pages + services + routes.jsx
+      - ./frontend/src/generated:/project/frontend/src/generated
+      # Custom pages authored in the Monaco editor
+      - ./frontend/src/custom-pages:/project/frontend/src/custom-pages
+      # Uploaded files
+      - ./backend/uploads:/project/backend/uploads
     networks:
       - gfp_net
     # Allows containers to reach PostgreSQL running on the host machine
@@ -39,6 +44,4 @@ networks:
   gfp_net:
     driver: bridge
 
-volumes:
-  gfp_uploads:     # File upload storage
-  gfp_generated:   # Backend-generated form code (models + routers)
+# No named volumes needed — all storage goes to the project folder on disk

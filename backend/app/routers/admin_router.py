@@ -362,6 +362,12 @@ async def update_table(
 
     await db.commit()
     await db.refresh(t)
+
+    # Keep routes.jsx in sync when module/display changes on an already-generated form
+    if t.is_generated:
+        from app.generator.engine import regenerate_routes_only
+        await regenerate_routes_only(db)
+
     return _table_to_dict(t)
 
 

@@ -143,6 +143,7 @@ function RunPanel({ procedureId, onClose }) {
 export default function ProcedureManager() {
   const qc = useQueryClient()
   const [selected, setSelected] = useState(null)
+  const [isNew, setIsNew]       = useState(false)
   const [form, setForm]         = useState(BLANK)
   const [search, setSearch]     = useState('')
   const [showAi, setShowAi]     = useState(false)
@@ -159,6 +160,7 @@ export default function ProcedureManager() {
     onSuccess: (saved) => {
       qc.invalidateQueries({ queryKey: ['procedures'] })
       setSelected(saved)
+      setIsNew(false)
       toast.success(selected ? 'Procedure updated' : 'Procedure created')
     },
     onError: (e) => toast.error(e.response?.data?.detail || 'Save failed'),
@@ -184,6 +186,7 @@ export default function ProcedureManager() {
 
   const handleSelect = (p) => {
     setSelected(p)
+    setIsNew(false)
     setForm({ name: p.name, display_name: p.display_name, description: p.description || '', sql: p.sql, is_active: p.is_active })
     setShowAi(false)
     setShowRun(false)
@@ -191,6 +194,7 @@ export default function ProcedureManager() {
 
   const handleNew = () => {
     setSelected(null)
+    setIsNew(true)
     setForm(BLANK)
     setShowAi(false)
     setShowRun(false)
@@ -368,7 +372,7 @@ export default function ProcedureManager() {
       {/* ── Editor ────────────────────────────────────────────────────────── */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
         <div className="flex-1 overflow-y-auto">
-          {!selected && !form.name ? (
+          {!selected && !isNew ? (
             <div className="flex items-center justify-center h-full">
               <div className="text-center">
                 <div className="w-16 h-16 rounded-2xl bg-indigo-50 flex items-center justify-center mx-auto mb-4">

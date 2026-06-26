@@ -348,20 +348,25 @@ function LibraryPickerModal({ fieldLibrary, existingColumns, onAdd, onClose }) {
   const [selected, setSelected] = useState(new Set())
   const [adding, setAdding] = useState(false)
   const [search, setSearch] = useState('')
+  const [catFilter, setCatFilter] = useState('')
 
   const existingCodes = new Set(existingColumns.map(c => c.column_code))
   const available = fieldLibrary.filter(f => !existingCodes.has(f.field_code))
   const alreadyAdded = fieldLibrary.filter(f => existingCodes.has(f.field_code))
 
+  const categories = [...new Set(available.map(f => f.category).filter(Boolean))].sort()
+
   const q = search.toLowerCase()
-  const filtered = q
-    ? available.filter(f =>
-        f.field_label.toLowerCase().includes(q) ||
-        f.field_code.toLowerCase().includes(q) ||
-        (f.ref_target || '').toLowerCase().includes(q) ||
-        (f.data_type || '').toLowerCase().includes(q)
-      )
-    : available
+  const filtered = available.filter(f => {
+    const matchCat = !catFilter || f.category === catFilter
+    const matchQ = !q || (
+      f.field_label.toLowerCase().includes(q) ||
+      f.field_code.toLowerCase().includes(q) ||
+      (f.ref_target || '').toLowerCase().includes(q) ||
+      (f.data_type || '').toLowerCase().includes(q)
+    )
+    return matchCat && matchQ
+  })
   const commonFields = filtered.filter(f => f.is_common_field)
   const customFields = filtered.filter(f => !f.is_common_field)
 
@@ -437,22 +442,34 @@ function LibraryPickerModal({ fieldLibrary, existingColumns, onAdd, onClose }) {
             <p className="text-center text-slate-400 py-8 text-sm">No fields in the library yet. Add fields via Admin → Field Library.</p>
           )}
 
-          {/* Search */}
+          {/* Category + Search row */}
           {available.length > 0 && (
-            <div className="relative">
-              <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
-              <input
-                className="w-full pl-8 pr-8 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-400"
-                placeholder="Search by name, type, target…"
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                autoFocus
-              />
-              {search && (
-                <button type="button" onClick={() => setSearch('')} className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600">
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
+            <div className="flex gap-2">
+              <select
+                value={catFilter}
+                onChange={e => setCatFilter(e.target.value)}
+                className="flex-shrink-0 border border-slate-200 rounded-lg px-2 py-2 text-sm bg-white focus:outline-none focus:border-indigo-400 text-slate-600"
+              >
+                <option value="">All categories</option>
+                {categories.map(c => (
+                  <option key={c} value={c}>{c.replace(/_/g, ' ')}</option>
+                ))}
+              </select>
+              <div className="relative flex-1">
+                <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
+                <input
+                  className="w-full pl-8 pr-8 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-400"
+                  placeholder="Search by name, type, target…"
+                  value={search}
+                  onChange={e => setSearch(e.target.value)}
+                  autoFocus
+                />
+                {search && (
+                  <button type="button" onClick={() => setSearch('')} className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600">
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
           )}
 

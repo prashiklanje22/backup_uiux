@@ -373,40 +373,6 @@ ON CONFLICT DO NOTHING""",
             if not ex.scalar_one_or_none():
                 db.add(CfgStageCatalog(stage_code=code, stage_name=name, stage_color=color, is_system=True, order_index=order))
 
-        # ── 7. Module catalog ─────────────────────────────────────────────
-        # Seed the standard module catalog into cfg_modules (idempotent)
-        STANDARD_MODULES = [
-            ("BUDGET",      "Budget Management",        "💰", 1),
-            ("SANCTION",    "Sanction Management",      "📋", 2),
-            ("BILL",        "Bill & Voucher",           "🧾", 3),
-            ("PAYMENT",     "Payment & Treasury",       "💳", 4),
-            ("RECEIPT",     "Receipt & Revenue",        "🏦", 5),
-            ("HRMS",        "HRMS & Payroll",           "👥", 6),
-            ("BENEFICIARY", "Beneficiary Transfer",     "🤝", 7),
-            ("WORKS",       "Works & Projects",         "🏗️", 8),
-            ("PROCUREMENT", "Procurement",              "📦", 9),
-            ("INTEGRATION", "System Integration",       "🔗", 10),
-            ("REPORTING",   "Reporting & Analytics",    "📊", 11),
-            ("ADMIN",       "Core Administration",      "⚙️", 12),
-        ]
-        for code, name, icon, order in STANDARD_MODULES:
-            ex = await db.execute(select(CfgModule).where(CfgModule.module_code == code))
-            if not ex.scalar_one_or_none():
-                db.add(CfgModule(module_code=code, module_name=name, icon=icon, order_index=order))
-
-        # Also auto-create any modules from existing generated forms not in the standard list
-        from app.models.config_models import CfgGenTable
-        tables_result = await db.execute(
-            select(CfgGenTable.module_code).distinct()
-            .where(CfgGenTable.is_generated == True)  # noqa: E712
-        )
-        std_codes = {c for c, *_ in STANDARD_MODULES}
-        active_module_codes = [r[0] for r in tables_result.all() if r[0] not in std_codes]
-        for code in active_module_codes:
-            ex = await db.execute(select(CfgModule).where(CfgModule.module_code == code))
-            if not ex.scalar_one_or_none():
-                db.add(CfgModule(module_code=code, module_name=code.replace("_", " ").title()))
-
         # ── 7b. Org hierarchy seed (Virtual Galaxy tenant / entity / branch) ──
         vg_tenant_ex = await db.execute(
             select(TenantMaster).where(TenantMaster.tenant_code == "VG")

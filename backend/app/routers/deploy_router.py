@@ -19,7 +19,7 @@ import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel
 
-from app.core.auth import get_current_user
+from app.core.dependencies import get_current_user
 
 router = APIRouter(prefix="/admin/deploy", tags=["deploy"])
 

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react'
+import { toast } from 'sonner'
 import { useNavigate, useParams, useLocation } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { adminApi } from '../../core/api/adminApi'
@@ -683,9 +684,14 @@ export default function TableEditor() {
     onSuccess: (saved) => {
       setTableSaved(true)
       qc.invalidateQueries(['admin-tables'])
-      if (isNew) navigate(`/admin/table-designer/${saved.table_code}`, { replace: true })
+      if (isNew) {
+        navigate(`/admin/table-designer/${saved.table_code}`, { replace: true })
+        toast.success('Form created successfully')
+      } else {
+        toast.success('Form updated successfully')
+      }
     },
-    onError: (err) => alert(err.response?.data?.detail || 'Save failed'),
+    onError: (err) => toast.error(err.response?.data?.detail || 'Save failed'),
   })
 
   const handleSaveTable = () => {

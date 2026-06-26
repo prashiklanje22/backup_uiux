@@ -692,7 +692,11 @@ export default function TableEditor() {
     if (!tableForm.table_code) return alert('Table code is required')
     if (!tableForm.display_name) return alert('Display name is required')
     if (!tableForm.module_code) return alert('Module is required')
-    tableMutation.mutate(tableForm)
+    tableMutation.mutate({
+      ...tableForm,
+      t_code_id:    tableForm.t_code_id    ? Number(tableForm.t_code_id)    : null,
+      doc_series_id: tableForm.doc_series_id ? Number(tableForm.doc_series_id) : null,
+    })
   }
 
   // Column operations — tab-aware (HEAD columns vs LINES columns)

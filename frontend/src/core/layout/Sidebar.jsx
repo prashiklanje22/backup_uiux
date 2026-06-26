@@ -226,7 +226,7 @@ export default function Sidebar({ open = false }) {
     ?.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() ?? '?'
 
   const { data: accessibleFormCodes, isSuccess: accessLoaded } = useQuery({
-    queryKey: ['my-form-access'],
+    queryKey: ['my-form-access', user?.id],
     queryFn:  () => client.get('/user/form-access').then(r => r.data),
     enabled:  !!user,
     staleTime: 120_000,

@@ -2,8 +2,6 @@
 // DO NOT EDIT — rewritten on every Generate action
 // Add new tables via Admin Panel → Table Designer → Generate
 
-import ZoneMasterListPage from './pages/ZoneMasterListPage'
-import ZoneMasterFormPage from './pages/ZoneMasterFormPage'
 import BudgetAllocationListPage from './pages/BudgetAllocationListPage'
 import BudgetAllocationFormPage from './pages/BudgetAllocationFormPage'
 import BudgetDistributionListPage from './pages/BudgetDistributionListPage'
@@ -22,6 +20,8 @@ import BudgetSurrenderListPage from './pages/BudgetSurrenderListPage'
 import BudgetSurrenderFormPage from './pages/BudgetSurrenderFormPage'
 import DemoEmpOnboardingListPage from './pages/DemoEmpOnboardingListPage'
 import DemoEmpOnboardingFormPage from './pages/DemoEmpOnboardingFormPage'
+import ZoneMasterListPage from './pages/ZoneMasterListPage'
+import ZoneMasterFormPage from './pages/ZoneMasterFormPage'
 import SaleOrderListPage from './pages/SaleOrderListPage'
 import SaleOrderFormPage from './pages/SaleOrderFormPage'
 import PurchaseOrderListPage from './pages/PurchaseOrderListPage'
@@ -38,16 +38,6 @@ import DemoProjectRegListPage from './pages/DemoProjectRegListPage'
 import DemoProjectRegFormPage from './pages/DemoProjectRegFormPage'
 
 export const GENERATED_ROUTES = [
-  {
-    table_code:    'zone_master',
-    display_name:  'zone master',
-    module_code:   'ADMIN',
-    list_path:     '/forms/zone-master',
-    form_base_path: '/forms/zone-master',
-    save_button_position: 'BOTTOM',
-    ListPage: ZoneMasterListPage,
-    FormPage: ZoneMasterFormPage,
-  },
   {
     table_code:    'budget_allocation',
     display_name:  'Budget Allocation',
@@ -137,6 +127,16 @@ export const GENERATED_ROUTES = [
     save_button_position: 'BOTH',
     ListPage: DemoEmpOnboardingListPage,
     FormPage: DemoEmpOnboardingFormPage,
+  },
+  {
+    table_code:    'zone_master',
+    display_name:  'zone master',
+    module_code:   'LOS',
+    list_path:     '/forms/zone-master',
+    form_base_path: '/forms/zone-master',
+    save_button_position: 'BOTTOM',
+    ListPage: ZoneMasterListPage,
+    FormPage: ZoneMasterFormPage,
   },
   {
     table_code:    'sale_order',

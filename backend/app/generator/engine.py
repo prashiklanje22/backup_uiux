@@ -25,6 +25,10 @@ BACKEND_DIR     = BASE_DIR.parent
 GENERATED_BE    = BACKEND_DIR / "generated"
 FRONTEND_DIR    = BACKEND_DIR.parent.parent / "frontend" / "src" / "generated"
 
+def _safe_col(code: str) -> str:
+    """Sanitize a column code to valid SQL identifier (letters, digits, underscore only)."""
+    return re.sub(r'[^a-z0-9_]', '_', code.lower())
+
 # ─── Jinja2 env ──────────────────────────────────────────────────────────────
 jinja_env = Environment(
     loader=FileSystemLoader(str(TEMPLATES_DIR)),
@@ -597,10 +601,11 @@ async def _generate_sql_statements(
 
         stmts = []
         for col in col_contexts:
-            if col["column_code"] not in existing_cols:
+            safe_code = _safe_col(col["column_code"])
+            if safe_code not in existing_cols:
                 stmt = (
                     f"ALTER TABLE {db_table_name} "
-                    f"ADD COLUMN IF NOT EXISTS {col['column_code']} {col['sql_type']}"
+                    f"ADD COLUMN IF NOT EXISTS {safe_code} {col['sql_type']}"
                 )
                 if col["fk_ref"]:
                     stmt += f" REFERENCES {col['fk_ref']}"

@@ -3,7 +3,7 @@ from typing import Optional, List
 from fastapi import APIRouter, Depends, HTTPException, Body
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, delete, or_
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 import httpx
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
@@ -56,6 +56,12 @@ class OrderUpdate(BaseModel):
 
 class ColumnCreate(BaseModel):
     column_code:         str
+
+    @field_validator('column_code')
+    @classmethod
+    def sanitize_column_code(cls, v: str) -> str:
+        import re
+        return re.sub(r'[^a-z0-9_]', '_', v.lower().strip())
     column_label:        str
     data_type:           str
     is_required:         bool            = False

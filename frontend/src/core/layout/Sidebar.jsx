@@ -238,7 +238,7 @@ export default function Sidebar({ open = false }) {
     staleTime: 60_000,
   })
 
-  const { data: dbForms = [] } = useQuery({
+  const { data: dbForms = [], isSuccess: formsLoaded } = useQuery({
     queryKey: ['form-workflow-forms'],
     queryFn:  formWorkflowApi.listForms,
     staleTime: 60_000,
@@ -296,13 +296,16 @@ export default function Sidebar({ open = false }) {
   const inboxUrgent  = inboxItems.filter(a => ['BREACHED', 'AT_RISK'].includes(a.sla_status)).length
   const inboxFormSet = new Set(inboxFormCodes)
 
+  // Only include routes that actually exist in the server's cfg_gen_tables
+  const dbFormCodes = formsLoaded ? new Set(dbForms.map(f => f.table_code)) : null
+
   const visibleRoutes = !user
     ? []
     : user.is_superuser
-      ? GENERATED_ROUTES
-      : accessLoaded
-        ? GENERATED_ROUTES.filter(r => (accessibleFormCodes || []).includes(r.table_code))
-        : []  // don't flash all routes while the access query is loading
+      ? (dbFormCodes ? GENERATED_ROUTES.filter(r => dbFormCodes.has(r.table_code)) : [])
+      : accessLoaded && dbFormCodes
+        ? GENERATED_ROUTES.filter(r => dbFormCodes.has(r.table_code) && (accessibleFormCodes || []).includes(r.table_code))
+        : []
 
   const nonInboxRoutes = visibleRoutes.filter(r => !inboxFormSet.has(r.table_code))
 

@@ -225,7 +225,7 @@ export default function Sidebar({ open = false }) {
   const initials = user?.full_name
     ?.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() ?? '?'
 
-  const { data: accessibleFormCodes } = useQuery({
+  const { data: accessibleFormCodes, isSuccess: accessLoaded } = useQuery({
     queryKey: ['my-form-access'],
     queryFn:  () => client.get('/user/form-access').then(r => r.data),
     enabled:  !!user,
@@ -262,6 +262,13 @@ export default function Sidebar({ open = false }) {
     return acc
   }, {})
 
+  // Live module_code from DB overrides the baked-in value in GENERATED_ROUTES
+  // so re-assigning a form to a new module is reflected without re-generating code
+  const formModuleMap = dbForms.reduce((acc, f) => {
+    if (f.module_code) acc[f.table_code] = f.module_code
+    return acc
+  }, {})
+
   const { data: myReports = [] } = useQuery({
     queryKey: ['my-reports'],
     queryFn:  reportApi.myList,
@@ -289,13 +296,17 @@ export default function Sidebar({ open = false }) {
   const inboxUrgent  = inboxItems.filter(a => ['BREACHED', 'AT_RISK'].includes(a.sla_status)).length
   const inboxFormSet = new Set(inboxFormCodes)
 
-  const visibleRoutes = !user || user.is_superuser || !accessibleFormCodes
-    ? GENERATED_ROUTES
-    : GENERATED_ROUTES.filter(r => accessibleFormCodes.includes(r.table_code))
+  const visibleRoutes = !user
+    ? []
+    : user.is_superuser
+      ? GENERATED_ROUTES
+      : accessLoaded
+        ? GENERATED_ROUTES.filter(r => (accessibleFormCodes || []).includes(r.table_code))
+        : []  // don't flash all routes while the access query is loading
 
   const nonInboxRoutes = visibleRoutes.filter(r => !inboxFormSet.has(r.table_code))
 
-  const activeCodes = [...new Set(nonInboxRoutes.map(r => r.module_code))]
+  const activeCodes = [...new Set(nonInboxRoutes.map(r => formModuleMap[r.table_code] || r.module_code))]
   const activeModules = activeCodes
     .map(code => ({
       code,

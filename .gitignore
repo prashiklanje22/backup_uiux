@@ -43,4 +43,3 @@ Thumbs.db
 .vscode/
 *.swp
 *.swo
-frontend/src/generated/routes.jsx

@@ -16,6 +16,9 @@ COPY package*.json ./
 RUN npm ci --prefer-offline
 
 COPY . .
+# If routes.jsx was not generated yet (fresh server), create an empty fallback
+# so the build succeeds. The backend regenerates it at runtime via bind mount.
+RUN [ -f src/generated/routes.jsx ] || printf 'export const GENERATED_ROUTES = []\n' > src/generated/routes.jsx
 RUN npm run build
 
 

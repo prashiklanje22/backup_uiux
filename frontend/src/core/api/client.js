@@ -1,7 +1,9 @@
 import axios from 'axios'
 
+const BASE_PATH = (import.meta.env.VITE_BASE_PATH ?? '').replace(/\/$/, '')
+
 const client = axios.create({
-  baseURL: '/api',
+  baseURL: import.meta.env.VITE_API_BASE || '/api',
   timeout: 30000,
   headers: { 'Content-Type': 'application/json' },
 })
@@ -15,14 +17,14 @@ client.interceptors.request.use((config) => {
   return config
 })
 
-// Handle 401 — redirect to login
+// Handle 401 — redirect to login (respects sub-path base)
 client.interceptors.response.use(
   (res) => res,
   (err) => {
     if (err.response?.status === 401) {
       localStorage.removeItem('access_token')
       localStorage.removeItem('user')
-      window.location.href = '/login'
+      window.location.href = `${BASE_PATH}/login`
     }
     return Promise.reject(err)
   }

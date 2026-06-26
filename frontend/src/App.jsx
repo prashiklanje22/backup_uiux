@@ -224,7 +224,7 @@ export default function App() {
   return (
     <AuthProvider>
       <Toaster position="top-right" richColors closeButton duration={3500} />
-      <BrowserRouter>
+      <BrowserRouter basename={(import.meta.env.VITE_BASE_PATH ?? '').replace(/\/$/, '') || undefined}>
         <Routes>
           {/* Public */}
           <Route path="/login" element={<LoginPage />} />

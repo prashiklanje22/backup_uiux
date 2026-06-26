@@ -20,6 +20,8 @@ services:
       - ./frontend/src/custom-pages:/project/frontend/src/custom-pages
       # Uploaded files
       - ./backend/uploads:/project/backend/uploads
+    ports:
+      - "8001:8000"        # Exposed so host nginx can proxy /tool/api/ to this port
     networks:
       - gfp_net
     # Allows containers to reach PostgreSQL running on the host machine

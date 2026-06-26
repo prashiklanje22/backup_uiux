@@ -238,7 +238,7 @@ export default function Sidebar({ open = false }) {
     staleTime: 60_000,
   })
 
-  const { data: dbForms = [], isSuccess: formsLoaded } = useQuery({
+  const { data: dbForms = [] } = useQuery({
     queryKey: ['form-workflow-forms'],
     queryFn:  formWorkflowApi.listForms,
     staleTime: 60_000,
@@ -296,29 +296,23 @@ export default function Sidebar({ open = false }) {
   const inboxUrgent  = inboxItems.filter(a => ['BREACHED', 'AT_RISK'].includes(a.sla_status)).length
   const inboxFormSet = new Set(inboxFormCodes)
 
-  // Only include routes that actually exist in the server's cfg_gen_tables
-  const dbFormCodes = formsLoaded ? new Set(dbForms.map(f => f.table_code)) : null
-
   const visibleRoutes = !user
     ? []
     : user.is_superuser
-      ? (dbFormCodes ? GENERATED_ROUTES.filter(r => dbFormCodes.has(r.table_code)) : [])
-      : accessLoaded && dbFormCodes
-        ? GENERATED_ROUTES.filter(r => dbFormCodes.has(r.table_code) && (accessibleFormCodes || []).includes(r.table_code))
+      ? GENERATED_ROUTES
+      : accessLoaded
+        ? GENERATED_ROUTES.filter(r => (accessibleFormCodes || []).includes(r.table_code))
         : []
 
   const nonInboxRoutes = visibleRoutes.filter(r => !inboxFormSet.has(r.table_code))
 
   const activeCodes = [...new Set(nonInboxRoutes.map(r => formModuleMap[r.table_code] || r.module_code))]
-  // Only show modules that exist in cfg_modules on this server — hides stale module_codes
-  // baked into GENERATED_ROUTES that have since been deleted from the DB
   const activeModules = activeCodes
-    .filter(code => !!moduleMetaMap[code])
     .map(code => ({
       code,
-      name:  moduleMetaMap[code].name,
-      icon:  moduleMetaMap[code].icon  || '📁',
-      order: moduleMetaMap[code].order ?? 99,
+      name:  moduleMetaMap[code]?.name  || code.replace(/_/g, ' '),
+      icon:  moduleMetaMap[code]?.icon  || '📁',
+      order: moduleMetaMap[code]?.order ?? 99,
     }))
     .sort((a, b) => a.order - b.order)
 

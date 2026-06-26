@@ -296,21 +296,19 @@ export default function Sidebar({ open = false }) {
   const inboxUrgent  = inboxItems.filter(a => ['BREACHED', 'AT_RISK'].includes(a.sla_status)).length
   const inboxFormSet = new Set(inboxFormCodes)
 
-  // Only show routes that actually exist in the server's DB (cfg_gen_tables via dbForms)
-  const dbFormCodes = new Set(dbForms.map(f => f.table_code))
-
   const visibleRoutes = !user
     ? []
     : user.is_superuser
-      ? GENERATED_ROUTES.filter(r => dbFormCodes.has(r.table_code))
+      ? GENERATED_ROUTES
       : accessLoaded
-        ? GENERATED_ROUTES.filter(r => dbFormCodes.has(r.table_code) && (accessibleFormCodes || []).includes(r.table_code))
+        ? GENERATED_ROUTES.filter(r => (accessibleFormCodes || []).includes(r.table_code))
         : []  // don't flash all routes while the access query is loading
 
   const nonInboxRoutes = visibleRoutes.filter(r => !inboxFormSet.has(r.table_code))
 
   const activeCodes = [...new Set(nonInboxRoutes.map(r => formModuleMap[r.table_code] || r.module_code))]
-  // Only show modules that exist in cfg_modules on this server
+  // Only show modules that exist in cfg_modules on this server — hides stale module_codes
+  // baked into GENERATED_ROUTES that have since been deleted from the DB
   const activeModules = activeCodes
     .filter(code => !!moduleMetaMap[code])
     .map(code => ({

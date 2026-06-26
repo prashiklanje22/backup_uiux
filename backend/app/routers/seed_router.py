@@ -610,29 +610,32 @@ async def full_reset(
     user=Depends(get_current_user),
 ):
     """
-    Nuclear reset — clears ALL generated forms and modules, then re-seeds
-    the standard 12-module catalog.
+    Nuclear reset — clears ALL generated forms, custom pages, non-core roles/users,
+    then re-seeds the standard 12-module catalog.
 
     What is CLEARED:
-      • cfg_gen_columns          (all form field definitions)
-      • cfg_gen_tables           (all form definitions)
-      • cfg_gen_migrations       (all generation history)
-      • role_permissions         (all form-level access rows)
-      • cfg_modules              (all module entries)
-      • form_*                   (every physical generated table, CASCADE)
+      • cfg_gen_columns, cfg_gen_tables, cfg_gen_migrations, role_permissions
+      • cfg_modules, cfg_custom_pages
+      • form_* physical tables (CASCADE)
       • All generated .py / .jsx / .js files + routes.jsx
+      • Custom page .jsx files (keeps _routes.js skeleton)
+      • Non-core roles (user-created; keeps ADMIN/MAKER/CHECKER/APPROVER/AUDITOR/VIEW_ONLY/SUPERADMIN)
+      • Non-superuser users (keeps all is_superuser=True accounts)
 
     What is KEPT:
-      • Users, roles, user_roles
+      • All superuser accounts (is_superuser=True)
+      • Core roles: ADMIN, MAKER, CHECKER, APPROVER, AUDITOR, VIEW_ONLY, SUPERADMIN
       • cfg_workflows + cfg_workflow_transitions
       • cfg_stage_catalog + cfg_workflow_stages
       • cfg_field_library
+      • Entity data (tenants, entities, branches)
       • Master data (financial_years, departments, offices, budget_heads)
     """
     if not user.is_superuser:
         raise HTTPException(403, "Admin only")
 
-    from app.models.config_models import CfgModule
+    from app.models.config_models import CfgModule, CfgCustomPage
+    from app.models.auth_models import AppUser
     log: list[str] = []
 
     # ── 1. Collect all generated table codes ──────────────────────────────────
@@ -711,7 +714,42 @@ async def full_reset(
 
     log.append(f"Deleted {len(removed_files) + extra_deleted} generated files; routes.jsx reset")
 
-    # ── 5. Re-seed standard 12 modules ───────────────────────────────────────
+    # ── 5. Wipe custom pages (DB + files) ────────────────────────────────────
+    r = await db.execute(delete(CfgCustomPage))
+    custom_pages_deleted = r.rowcount
+    await db.commit()
+
+    custom_pages_dir = Path(__file__).resolve().parent.parent.parent.parent / "frontend" / "src" / "custom-pages"
+    cp_files_deleted = 0
+    if custom_pages_dir.exists():
+        for f in custom_pages_dir.glob("*.jsx"):
+            f.unlink(); cp_files_deleted += 1
+        for f in custom_pages_dir.glob("*.tsx"):
+            f.unlink(); cp_files_deleted += 1
+    # Reset _routes.js to empty
+    routes_js = custom_pages_dir / "_routes.js"
+    routes_js.write_text(
+        "// Auto-managed — do not edit manually.\n"
+        "// Custom pages are managed via Admin → Custom Pages.\n\n"
+        "export default [];\n",
+        encoding="utf-8",
+    )
+    log.append(f"Wiped {custom_pages_deleted} custom page records + {cp_files_deleted} page files; _routes.js reset")
+
+    # ── 6. Wipe non-core roles ────────────────────────────────────────────────
+    CORE_ROLES = {"ADMIN", "MAKER", "CHECKER", "APPROVER", "AUDITOR", "VIEW_ONLY", "SUPERADMIN"}
+    r = await db.execute(delete(Role).where(~Role.role_code.in_(list(CORE_ROLES))))
+    roles_deleted = r.rowcount
+    await db.commit()
+    log.append(f"Deleted {roles_deleted} non-core roles (kept: {', '.join(sorted(CORE_ROLES))})")
+
+    # ── 7. Wipe non-superuser users ───────────────────────────────────────────
+    r = await db.execute(delete(AppUser).where(AppUser.is_superuser.is_(False)))
+    users_deleted = r.rowcount
+    await db.commit()
+    log.append(f"Deleted {users_deleted} non-core users (kept all is_superuser=True accounts)")
+
+    # ── 8. Re-seed standard 12 modules ───────────────────────────────────────
     for code, name, icon, order in _STANDARD_MODULES:
         db.add(CfgModule(
             module_code=code, module_name=name, icon=icon,
@@ -721,12 +759,16 @@ async def full_reset(
     log.append(f"Re-seeded {len(_STANDARD_MODULES)} standard modules")
 
     return {
-        "status":          "reset_complete",
-        "forms_cleared":   len(all_codes),
-        "tables_dropped":  len(dropped),
-        "files_deleted":   len(removed_files) + extra_deleted,
-        "modules_reseeded": len(_STANDARD_MODULES),
-        "log":             log,
+        "status":               "reset_complete",
+        "forms_cleared":        len(all_codes),
+        "tables_dropped":       len(dropped),
+        "files_deleted":        len(removed_files) + extra_deleted,
+        "custom_pages_deleted": custom_pages_deleted,
+        "cp_files_deleted":     cp_files_deleted,
+        "roles_deleted":        roles_deleted,
+        "users_deleted":        users_deleted,
+        "modules_reseeded":     len(_STANDARD_MODULES),
+        "log":                  log,
         "next_steps": [
             "POST /api/admin/seed/budget  → recreate all 8 budget forms",
             "Use Admin → Table Designer to create other module forms",

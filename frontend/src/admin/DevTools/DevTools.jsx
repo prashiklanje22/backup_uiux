@@ -358,7 +358,14 @@ export default function DevTools() {
           icon={RefreshCw}
           iconBg="bg-orange-500"
           title="Full Platform Reset"
-          description="Nuclear reset — wipes all generated forms, all modules, all role permissions, and all generated files. Re-seeds the 12-module catalog."
+          description={
+            <>
+              Nuclear reset — wipes generated forms, custom pages, non-core roles, and non-superuser users. Re-seeds the 12-module catalog.
+              <br /><br />
+              <strong>Wiped:</strong> All generated forms + DB tables, custom pages, role permissions, non-core roles, non-superuser users, generated files.<br />
+              <strong>Kept:</strong> Superuser accounts, core roles (ADMIN/MAKER/CHECKER/APPROVER/AUDITOR), entity &amp; master data, workflows.
+            </>
+          }
           buttonLabel="Full Reset"
           buttonColor="bg-orange-600 hover:bg-orange-700 text-white"
           dangerous

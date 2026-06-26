@@ -1092,10 +1092,6 @@ export default function TableEditor() {
             </select>
           </div>
           <div>
-            <label className="label">Document No</label>
-            <input className="input" value={tableForm.number_prefix} onChange={e => setT('number_prefix', e.target.value)} placeholder="e.g. BGT-ALC" />
-          </div>
-          <div>
             <label className="label">Icon (emoji)</label>
             <input className="input" value={tableForm.icon} onChange={e => setT('icon', e.target.value)} placeholder="💰" />
           </div>

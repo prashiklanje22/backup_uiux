@@ -172,12 +172,12 @@ function FieldModal({ field, onClose }) {
               <input
                 className="input font-mono"
                 value={form.field_code}
-                onChange={e => set('field_code', e.target.value.toLowerCase())}
+                onChange={e => set('field_code', e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''))}
                 placeholder="e.g. financial_year_id"
                 disabled={isEdit}
                 required
               />
-              <p className="text-xs text-slate-400 mt-0.5">snake_case, no spaces</p>
+              <p className="text-xs text-slate-400 mt-0.5">snake_case, letters/numbers/underscore only</p>
             </div>
             <div>
               <label className="label">Data Type *</label>

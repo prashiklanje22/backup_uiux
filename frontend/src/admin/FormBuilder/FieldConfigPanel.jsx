@@ -1,0 +1,1322 @@
+/**
+ * FieldConfigPanel — Full-configuration right panel for the Form Builder.
+ *
+ * Tabs:
+ *   1. Display    — label, placeholder, help text, width, visibility
+ *   2. Source     — ref_type, master/form/static/API config
+ *   3. Validation — min, max, min_length, max_length, regex, cannot_exceed
+ *   4. Dependencies — auto-fill, lock, hide, cascade-filter rules
+ */
+import React, { useState, useEffect } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import {
+  Settings2, Save, Loader2, Plus, Trash2, X,
+  AlignLeft, Columns, Database, Link2, List, Globe,
+  ShieldCheck, GitBranch, Code2, Calendar, Edit2, Check, Lock,
+} from 'lucide-react'
+import client from '../../core/api/client'
+import { adminApi } from '../../core/api/adminApi'
+import { resolveDate } from '../../engines/useFormValidation'
+
+const TABS = [
+  { id: 'display',   label: 'Display',    icon: AlignLeft },
+  { id: 'source',    label: 'Source',     icon: Database },
+  { id: 'validation',label: 'Validation', icon: ShieldCheck },
+  { id: 'deps',      label: 'Depends',    icon: GitBranch },
+  { id: 'code',      label: 'Code',       icon: Code2 },
+]
+
+const REF_TYPES = [
+  { value: '',       label: '— Plain input (no dropdown) —' },
+  { value: 'MASTER', label: 'Master Table (financial_years, departments…)' },
+  { value: 'FORM',   label: 'Generated Form Records (another form)' },
+  { value: 'STATIC', label: 'Static Dropdown (fixed options)' },
+  { value: 'API',    label: 'Custom API URL' },
+  { value: 'LOOKUP', label: 'Lookup Query (named SQL lookup)' },
+]
+
+const RULE_TYPES = [
+  { value: 'MIN',          label: 'Minimum value',          for: ['NUMERIC','INTEGER'] },
+  { value: 'MAX',          label: 'Maximum value',          for: ['NUMERIC','INTEGER'] },
+  { value: 'MIN_DATE',     label: 'Minimum date',           for: ['DATE'] },
+  { value: 'MAX_DATE',     label: 'Maximum date',           for: ['DATE'] },
+  { value: 'MIN_LENGTH',   label: 'Minimum length (chars)', for: ['VARCHAR','TEXT'] },
+  { value: 'MAX_LENGTH',   label: 'Maximum length (chars)', for: ['VARCHAR','TEXT'] },
+  { value: 'REGEX',        label: 'Regex pattern',          for: ['VARCHAR','TEXT'] },
+  { value: 'CANNOT_EXCEED',label: 'Cannot exceed field',    for: ['NUMERIC','INTEGER'] },
+  { value: 'REQUIRED_IF',  label: 'Required if field = value', for: null },
+]
+
+const DEP_ACTIONS = [
+  { value: 'AUTOFILL',       label: 'Auto-fill target from parent record' },
+  { value: 'LOCK',           label: 'Lock (read-only) target field' },
+  { value: 'HIDE',           label: 'Hide target field' },
+  { value: 'CASCADE_FILTER', label: 'Cascade-filter target dropdown' },
+]
+
+
+// ─── Small helpers ────────────────────────────────────────────────────────────
+
+function FieldRow({ label, children }) {
+  return (
+    <div>
+      <label className="label text-xs">{label}</label>
+      {children}
+    </div>
+  )
+}
+
+function CheckRow({ label, checked, onChange }) {
+  return (
+    <label className="flex items-center gap-2 cursor-pointer">
+      <input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)}
+        className="h-4 w-4 text-indigo-600 rounded border-slate-300" />
+      <span className="text-sm text-slate-700">{label}</span>
+    </label>
+  )
+}
+
+// ─── Tab 1: Display ───────────────────────────────────────────────────────────
+
+function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formType, allColumns, pendingSteps = [], pendingSubSections = {}, isLinesColumn = false }) {
+  const DISPLAY_DIRTY = ['column_label','help_text','placeholder','col_span',
+                         'is_required','show_in_form','show_in_list','is_list_filter','section_name','is_encrypted']
+  const dirty = DISPLAY_DIRTY.some(k => form[k] !== (col[k] ?? (k === 'col_span' ? 1 : k === 'section_name' ? 'Details' : false)))
+
+  const isWizardLike = formType === 'WIZARD' || formType === 'TABBED'
+  const stepLabel    = formType === 'WIZARD' ? 'Wizard Step' : 'Tab Name'
+  const sn           = form.section_name || ''
+  const stepPart     = sn.includes('||') ? sn.split('||')[0].trim() : sn
+  const secPart      = sn.includes('||') ? sn.split('||').slice(1).join('||').trim() : ''
+
+  const existingSteps = isWizardLike ? [...new Set([
+    ...(allColumns || [])
+      .map(c => { const s = c.section_name || ''; return s.includes('||') ? s.split('||')[0].trim() : s.trim() })
+      .filter(Boolean),
+    ...pendingSteps,
+  ])] : []
+
+  const existingSubSections = isWizardLike ? [...new Set([
+    ...(allColumns || [])
+      .filter(c => { const s = c.section_name || ''; return s.includes('||') && s.split('||')[0].trim() === stepPart })
+      .map(c => c.section_name.split('||').slice(1).join('||').trim())
+      .filter(Boolean),
+    ...((pendingSubSections || {})[stepPart] || []),
+  ])] : []
+
+  const updateSN = (step, sec) =>
+    set('section_name', sec.trim() ? `${step.trim()} || ${sec.trim()}` : step.trim())
+
+  return (
+    <div className="space-y-4">
+      <FieldRow label="Display Label *">
+        <input className="input text-sm" value={form.column_label}
+          onChange={e => set('column_label', e.target.value)} />
+      </FieldRow>
+
+      {!['BOOLEAN','DATE'].includes(col.data_type) && !col.ref_type && (
+        <FieldRow label="Placeholder">
+          <input className="input text-sm" value={form.placeholder || ''}
+            onChange={e => set('placeholder', e.target.value)}
+            placeholder="Hint text inside the field…" />
+        </FieldRow>
+      )}
+
+      <FieldRow label="Help Text">
+        <input className="input text-sm" value={form.help_text || ''}
+          onChange={e => set('help_text', e.target.value)}
+          placeholder="Description shown below the field…" />
+      </FieldRow>
+
+      <FieldRow label="Field Width">
+        <div className="grid grid-cols-4 gap-1.5">
+          {[
+            { v: 1, l: '25%' },
+            { v: 2, l: '50%' },
+            { v: 3, l: '75%' },
+            { v: 4, l: '100%' },
+          ].map(({ v, l }) => (
+            <button key={v} type="button"
+              disabled={isSaving}
+              onClick={() => {
+                set('col_span', v)
+                // Auto-save immediately so width is always persisted
+                onSave({ col_span: v })
+              }}
+              className={`flex flex-col items-center justify-center gap-0.5 py-2 rounded-lg border-2 text-xs transition-all ${
+                form.col_span === v
+                  ? 'border-indigo-500 bg-indigo-50 text-indigo-700 font-semibold'
+                  : 'border-slate-200 text-slate-500 hover:border-slate-300 hover:text-slate-700'
+              } disabled:opacity-50`}>
+              {/* Visual bar indicating width */}
+              <div className="w-full px-1.5 flex gap-0.5">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <div key={i} className={`h-1 rounded-sm flex-1 ${i < v ? (form.col_span === v ? 'bg-indigo-500' : 'bg-slate-300') : 'bg-slate-100'}`} />
+                ))}
+              </div>
+              {l}
+            </button>
+          ))}
+        </div>
+        <p className="text-[10px] text-slate-400 mt-1">Width saves instantly when selected</p>
+      </FieldRow>
+
+      {isWizardLike ? (
+        <div className="space-y-2">
+          <FieldRow label={`${stepLabel} *`}>
+            <select
+              className="input text-sm"
+              value={stepPart}
+              onChange={e => updateSN(e.target.value, secPart)}
+            >
+              <option value="">— select {stepLabel} —</option>
+              {existingSteps.map(s => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </FieldRow>
+          <FieldRow label="Sub-Section (optional)">
+            <select
+              className="input text-sm"
+              value={secPart}
+              onChange={e => updateSN(stepPart, e.target.value === '__none__' ? '' : e.target.value)}
+            >
+              <option value="__none__">— no sub-section —</option>
+              {existingSubSections.map(s => <option key={s} value={s}>{s}</option>)}
+            </select>
+            {secPart && (
+              <p className="text-[10px] text-slate-400 mt-0.5 font-mono">→ "{stepPart} || {secPart}"</p>
+            )}
+            {!secPart && stepPart && (
+              <p className="text-[10px] text-slate-400 mt-0.5">Field placed directly in the step (no sub-section)</p>
+            )}
+          </FieldRow>
+        </div>
+      ) : (
+        <FieldRow label="Section">
+          <input
+            className="input text-sm"
+            list="section-suggestions"
+            value={form.section_name || 'Details'}
+            onChange={e => set('section_name', e.target.value)}
+            placeholder="e.g. Header, Details, Remarks"
+          />
+          <datalist id="section-suggestions">
+            {(existingSections || []).map(s => <option key={s} value={s} />)}
+          </datalist>
+          <p className="text-[10px] text-slate-400 mt-1">
+            Pick an existing section or type a new name to create one
+          </p>
+        </FieldRow>
+      )}
+
+      <div className="space-y-2 pt-1">
+        <CheckRow label="Required field"      checked={!!form.is_required}     onChange={v => set('is_required', v)} />
+        <CheckRow label="Show in form"        checked={!!form.show_in_form}    onChange={v => set('show_in_form', v)} />
+        <CheckRow label={isLinesColumn ? 'Show in lines table' : 'Show in list view'} checked={!!form.show_in_list} onChange={v => set('show_in_list', v)} />
+        <CheckRow label="Use as list filter"  checked={!!form.is_list_filter}  onChange={v => set('is_list_filter', v)} />
+      </div>
+
+      {/* Encrypt toggle */}
+      <div
+        className="rounded-xl border p-3 transition-all"
+        style={{
+          borderColor: form.is_encrypted ? '#f59e0b' : '#e2e8f0',
+          background:  form.is_encrypted ? '#fffbeb' : '#f8fafc',
+        }}
+      >
+        <label className="flex items-start gap-3 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={!!form.is_encrypted}
+            onChange={e => set('is_encrypted', e.target.checked)}
+            className="mt-0.5 h-4 w-4 rounded border-slate-300 text-amber-500 focus:ring-amber-400"
+          />
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-1.5">
+              <Lock className="h-3.5 w-3.5" style={{ color: form.is_encrypted ? '#f59e0b' : '#94a3b8' }} />
+              <span className="text-sm font-medium" style={{ color: form.is_encrypted ? '#b45309' : '#475569' }}>
+                Encrypt field data
+              </span>
+            </div>
+            <p className="text-[11px] mt-0.5" style={{ color: form.is_encrypted ? '#92400e' : '#94a3b8' }}>
+              Values stored encrypted in DB, decrypted on read. Requires <code className="font-mono">FIELD_ENCRYPTION_KEY</code> in backend .env.
+              Encrypted fields cannot be searched or filtered.
+            </p>
+          </div>
+        </label>
+      </div>
+
+      {dirty && (
+        <button onClick={() => onSave({
+          column_label: form.column_label, help_text: form.help_text,
+          placeholder: form.placeholder, col_span: form.col_span,
+          is_required: form.is_required, show_in_form: form.show_in_form,
+          show_in_list: form.show_in_list, is_list_filter: form.is_list_filter,
+          section_name: form.section_name, is_encrypted: form.is_encrypted,
+        })} disabled={isSaving}
+          className="btn-primary w-full flex items-center justify-center gap-2 text-sm">
+          {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+          Save Display
+        </button>
+      )}
+    </div>
+  )
+}
+
+// ─── Tab 2: Source / Options ─────────────────────────────────────────────────
+
+function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }) {
+  const [refType, setRefType]         = useState(col.ref_type || '')
+  const [refTarget, setRefTarget]     = useState(col.ref_target || '')
+  const [refFilter, setRefFilter]     = useState(col.ref_filter || '')
+  const [refDisplay, setRefDisplay]   = useState(col.ref_display_fields || '')
+  const [staticOpts, setStaticOpts]   = useState(col.static_options || [])
+  const [apiUrl, setApiUrl]           = useState(col.ref_config?.url || '')
+  const [apiValueKey, setApiValueKey] = useState(col.ref_config?.value_key || 'id')
+  // For FORM refs default to record_number; for API refs default to display
+  const [apiLabelKey, setApiLabelKey] = useState(
+    col.ref_config?.label_key || (col.ref_type === 'FORM' ? 'record_number' : 'display')
+  )
+  const [apiSearchParam, setApiSearchParam] = useState(col.ref_config?.search_param || 'q')
+  const [apiExtraParams, setApiExtraParams] = useState(
+    col.ref_config?.extra_params ? JSON.stringify(col.ref_config.extra_params, null, 2) : '{}'
+  )
+  const [newOptValue, setNewOptValue] = useState('')
+  const [newOptLabel, setNewOptLabel] = useState('')
+
+  // LOOKUP state
+  const [lookupCode, setLookupCode]     = useState(col.ref_config?.lookup_code || '')
+  const [paramMappings, setParamMappings] = useState(col.ref_config?.param_mappings || [])
+
+  const { data: genTables = [] } = useQuery({ queryKey: ['admin-tables'], queryFn: adminApi.listTables })
+  const { data: masterTables = [] } = useQuery({ queryKey: ['master-tables'], queryFn: adminApi.getMasterTables })
+  const { data: allLookups = [] } = useQuery({
+    queryKey: ['admin-lookups'],
+    queryFn: () => client.get('/lookup-admin/lookups').then(r => r.data),
+  })
+
+  const selectedLookup = allLookups.find(l => l.lookup_code === lookupCode)
+  const detectedParams = (selectedLookup?.detected_params || []).filter(p => p !== 'q')
+
+  const updateMapping = (param, key, value) =>
+    setParamMappings(prev => {
+      const idx = prev.findIndex(m => m.param === param)
+      if (idx >= 0) {
+        const next = [...prev]
+        next[idx] = { ...next[idx], [key]: value }
+        return next
+      }
+      return [...prev, { param, source: 'form_field', source_value: '', [key]: value }]
+    })
+
+  const handleSave = () => {
+    const payload = {
+      ref_type:           refType || null,
+      ref_target:         refTarget || null,
+      ref_filter:         refFilter || null,
+      ref_display_fields: refDisplay || null,
+      static_options:     refType === 'STATIC' ? staticOpts : null,
+      ref_config:
+        refType === 'API' ? {
+          url:          apiUrl,
+          value_key:    apiValueKey,
+          label_key:    apiLabelKey,
+          search_param: apiSearchParam,
+          extra_params: (() => { try { return JSON.parse(apiExtraParams) } catch { return {} } })(),
+        }
+        : refType === 'FORM' && (apiValueKey || apiLabelKey) ? {
+          value_key: apiValueKey || 'id',
+          label_key: apiLabelKey || 'record_number',
+        }
+        : refType === 'LOOKUP' ? {
+          lookup_code:    lookupCode,
+          param_mappings: paramMappings.filter(m => m.param && m.source),
+        }
+        : null,
+    }
+    onSave(payload)
+  }
+
+  const addOption = () => {
+    if (!newOptValue.trim()) return
+    setStaticOpts(prev => [...prev, { value: newOptValue.trim(), label: newOptLabel.trim() || newOptValue.trim() }])
+    setNewOptValue(''); setNewOptLabel('')
+  }
+
+  const removeOption = (idx) => setStaticOpts(prev => prev.filter((_, i) => i !== idx))
+
+  return (
+    <div className="space-y-4">
+      <FieldRow label="Field Source Type">
+        <select className="input text-sm" value={refType} onChange={e => setRefType(e.target.value)}>
+          {REF_TYPES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
+        </select>
+      </FieldRow>
+
+      {/* MASTER */}
+      {refType === 'MASTER' && (
+        <>
+          <FieldRow label="Master Table">
+            <select className="input text-sm" value={refTarget} onChange={e => setRefTarget(e.target.value)}>
+              <option value="">— Select —</option>
+              {['Core', 'Geographic', 'Custom'].map(group => {
+                const items = masterTables.filter(m => m.group === group)
+                if (!items.length) return null
+                return (
+                  <optgroup key={group} label={`${group} Masters`}>
+                    {items.map(m => <option key={m.code} value={m.code}>{m.name}</option>)}
+                  </optgroup>
+                )
+              })}
+            </select>
+          </FieldRow>
+          <FieldRow label="Display Fields (comma-sep)">
+            <input className="input text-sm" value={refDisplay}
+              onChange={e => setRefDisplay(e.target.value)}
+              placeholder="e.g. year_code,year_name" />
+            <p className="text-xs text-slate-400 mt-0.5">Fields shown in the dropdown label</p>
+          </FieldRow>
+        </>
+      )}
+
+      {/* FORM */}
+      {refType === 'FORM' && (
+        <>
+          <FieldRow label="Target Form">
+            <select className="input text-sm" value={refTarget} onChange={e => setRefTarget(e.target.value)}>
+              <option value="">— Select form —</option>
+              {genTables.filter(t => t.table_code !== tableCode).map(t => (
+                <option key={t.table_code} value={t.table_code}>{t.display_name}</option>
+              ))}
+            </select>
+          </FieldRow>
+          <FieldRow label="Status Filter">
+            <input className="input text-sm" value={refFilter}
+              onChange={e => setRefFilter(e.target.value)}
+              placeholder="e.g. APPROVED" />
+            <p className="text-xs text-slate-400 mt-0.5">Only show records with this status</p>
+          </FieldRow>
+          <div className="bg-slate-50 rounded-lg p-3 space-y-3 border border-slate-200">
+            <p className="text-xs font-semibold text-slate-600 flex items-center gap-1.5">
+              Dropdown Display Config
+            </p>
+            <FieldRow label="Value Key">
+              <input className="input text-sm font-mono" value={apiValueKey}
+                onChange={e => setApiValueKey(e.target.value)}
+                placeholder="id" />
+              <p className="text-xs text-slate-400 mt-0.5">Field used as the stored value (default: <code className="bg-slate-100 px-1 rounded">id</code>)</p>
+            </FieldRow>
+            <FieldRow label="Label Key">
+              <input className="input text-sm font-mono" value={apiLabelKey}
+                onChange={e => setApiLabelKey(e.target.value)}
+                placeholder="record_number" />
+              <p className="text-xs text-slate-400 mt-0.5">
+                Field shown in dropdown. Comma-sep = composite label.<br/>
+                e.g. <code className="bg-slate-100 px-1 rounded">record_number,amount</code> shows "BGT-ALC/001 — 1000000"
+              </p>
+            </FieldRow>
+          </div>
+        </>
+      )}
+
+      {/* STATIC */}
+      {refType === 'STATIC' && (
+        <div>
+          <label className="label text-xs">Options</label>
+          <div className="border border-slate-200 rounded-lg overflow-hidden mb-2">
+            {staticOpts.length === 0 ? (
+              <p className="text-xs text-slate-400 text-center py-3">No options yet</p>
+            ) : (
+              <table className="min-w-full">
+                <thead><tr className="bg-slate-50 border-b border-slate-100">
+                  <th className="px-2 py-1 text-xs text-slate-500 text-left">Value</th>
+                  <th className="px-2 py-1 text-xs text-slate-500 text-left">Label</th>
+                  <th className="px-2 py-1 w-6" />
+                </tr></thead>
+                <tbody className="divide-y divide-slate-50">
+                  {staticOpts.map((opt, i) => (
+                    <tr key={i}>
+                      <td className="px-2 py-1 text-xs font-mono text-slate-700">{opt.value}</td>
+                      <td className="px-2 py-1 text-xs text-slate-700">{opt.label}</td>
+                      <td className="px-2 py-1">
+                        <button onClick={() => removeOption(i)}
+                          className="text-slate-300 hover:text-red-500">
+                          <X className="h-3 w-3" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+          <div className="flex gap-2">
+            <input className="input text-xs flex-1" value={newOptValue}
+              onChange={e => setNewOptValue(e.target.value)} placeholder="value (key)" />
+            <input className="input text-xs flex-1" value={newOptLabel}
+              onChange={e => setNewOptLabel(e.target.value)} placeholder="label (shown)" />
+            <button onClick={addOption} className="btn-primary text-xs px-2 py-1 flex items-center gap-1">
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* API */}
+      {refType === 'API' && (
+        <div className="space-y-3">
+          <FieldRow label="API URL">
+            <input className="input text-sm font-mono" value={apiUrl}
+              onChange={e => setApiUrl(e.target.value)}
+              placeholder="/api/masters/financial_years/lookup" />
+            <p className="text-xs text-slate-400 mt-0.5">Relative URL. Must return a JSON array.</p>
+          </FieldRow>
+          <div className="grid grid-cols-2 gap-2">
+            <FieldRow label="Value Key">
+              <input className="input text-sm font-mono" value={apiValueKey}
+                onChange={e => setApiValueKey(e.target.value)} placeholder="id" />
+            </FieldRow>
+            <FieldRow label="Label Key">
+              <input className="input text-sm font-mono" value={apiLabelKey}
+                onChange={e => setApiLabelKey(e.target.value)} placeholder="display" />
+            </FieldRow>
+          </div>
+          <FieldRow label="Search Query Param">
+            <input className="input text-sm font-mono" value={apiSearchParam}
+              onChange={e => setApiSearchParam(e.target.value)} placeholder="q" />
+          </FieldRow>
+          <FieldRow label="Extra Params (JSON)">
+            <textarea className="input text-xs font-mono" rows={3} value={apiExtraParams}
+              onChange={e => setApiExtraParams(e.target.value)} />
+            <p className="text-xs text-slate-400 mt-0.5">Fixed params always appended to the URL</p>
+          </FieldRow>
+        </div>
+      )}
+
+      {/* LOOKUP */}
+      {refType === 'LOOKUP' && (
+        <div className="space-y-3">
+          <FieldRow label="Lookup Query">
+            <select className="input text-sm" value={lookupCode}
+              onChange={e => setLookupCode(e.target.value)}>
+              <option value="">— Select lookup —</option>
+              {allLookups.filter(l => l.is_active).map(l => (
+                <option key={l.lookup_code} value={l.lookup_code}>{l.display_name}</option>
+              ))}
+            </select>
+            <p className="text-xs text-slate-400 mt-0.5">Managed in Admin → Lookup Designer</p>
+          </FieldRow>
+
+          {lookupCode && detectedParams.length === 0 && (
+            <p className="text-xs text-slate-400 text-center py-2">
+              No extra parameters (besides <code className="bg-slate-100 px-1 rounded font-mono">:q</code> for search).
+            </p>
+          )}
+
+          {lookupCode && detectedParams.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Parameter Mappings</p>
+              <p className="text-xs text-slate-400">
+                Map each SQL <code className="bg-slate-100 px-1 rounded font-mono">:param</code> to a value source.
+              </p>
+              {detectedParams.map(param => {
+                const mapping = paramMappings.find(m => m.param === param) || { param, source: 'form_field', source_value: '' }
+                return (
+                  <div key={param} className="bg-slate-50 rounded-lg p-2.5 space-y-2 border border-slate-200">
+                    <p className="text-xs font-mono text-indigo-700">:{param}</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-[10px] text-slate-500 mb-1 block">Source</label>
+                        <select className="input text-xs" value={mapping.source}
+                          onChange={e => updateMapping(param, 'source', e.target.value)}>
+                          <option value="form_field">Form Field</option>
+                          <option value="current_user">Current User</option>
+                          <option value="fixed">Fixed Value</option>
+                          <option value="today">Today's Date</option>
+                        </select>
+                      </div>
+                      {mapping.source !== 'today' && (
+                        <div>
+                          <label className="text-[10px] text-slate-500 mb-1 block">Value</label>
+                          {mapping.source === 'form_field' ? (
+                            <select className="input text-xs font-mono" value={mapping.source_value}
+                              onChange={e => updateMapping(param, 'source_value', e.target.value)}>
+                              <option value="">— field —</option>
+                              {allColumns.map(c => (
+                                <option key={c.column_code} value={c.column_code}>{c.column_code}</option>
+                              ))}
+                            </select>
+                          ) : mapping.source === 'current_user' ? (
+                            <select className="input text-xs font-mono" value={mapping.source_value}
+                              onChange={e => updateMapping(param, 'source_value', e.target.value)}>
+                              <option value="">— attribute —</option>
+                              <option value="id">user.id</option>
+                              <option value="department_id">user.department_id</option>
+                              <option value="office_id">user.office_id</option>
+                              <option value="full_name">user.full_name</option>
+                            </select>
+                          ) : (
+                            <input className="input text-xs font-mono" value={mapping.source_value}
+                              onChange={e => updateMapping(param, 'source_value', e.target.value)}
+                              placeholder="fixed value" />
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      <button onClick={handleSave} disabled={isSaving}
+        className="btn-primary w-full flex items-center justify-center gap-2 text-sm">
+        {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+        Save Source Config
+      </button>
+    </div>
+  )
+}
+
+// ─── Date Rule Input ─────────────────────────────────────────────────────────
+
+const DATE_PRESETS = [
+  { label: 'Today',    value: 'today' },
+  { label: '−1d',     value: 'today-1' },
+  { label: '−3d',     value: 'today-3' },
+  { label: '−7d',     value: 'today-7' },
+  { label: '−30d',    value: 'today-30' },
+  { label: '+1d',     value: 'today+1' },
+  { label: '+3d',     value: 'today+3' },
+  { label: '+7d',     value: 'today+7' },
+  { label: '+30d',    value: 'today+30' },
+]
+
+function DateRuleInput({ value, onChange }) {
+  const resolved = resolveDate(value)
+
+  return (
+    <div className="space-y-2">
+      <label className="label text-xs flex items-center gap-1.5">
+        <Calendar className="h-3.5 w-3.5 text-slate-400" />
+        Date Config
+      </label>
+
+      {/* Preset quick-select */}
+      <div className="flex flex-wrap gap-1">
+        {DATE_PRESETS.map(p => (
+          <button key={p.value} type="button"
+            onClick={() => onChange(p.value)}
+            className={`px-2 py-0.5 text-xs rounded border transition-colors ${
+              value === p.value
+                ? 'bg-indigo-600 text-white border-indigo-600'
+                : 'bg-white text-slate-600 border-slate-200 hover:border-indigo-400 hover:text-indigo-600'
+            }`}>
+            {p.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Free-text input for specific date or custom offset */}
+      <input
+        className="input text-sm font-mono"
+        value={value}
+        onChange={e => onChange(e.target.value)}
+        placeholder="today, today-3, today+7, or 2024-01-01"
+      />
+
+      {/* Live preview */}
+      {resolved && (
+        <p className="text-xs text-indigo-600 flex items-center gap-1">
+          <Calendar className="h-3 w-3" />
+          Resolves to: <span className="font-mono font-semibold">{resolved}</span>
+        </p>
+      )}
+
+      <p className="text-[10px] text-slate-400 leading-relaxed">
+        Use <code className="bg-slate-100 px-1 rounded">today</code> for today,{' '}
+        <code className="bg-slate-100 px-1 rounded">today-N</code> / <code className="bg-slate-100 px-1 rounded">today+N</code> for relative days,
+        or a fixed date like <code className="bg-slate-100 px-1 rounded">2024-04-01</code>.
+      </p>
+    </div>
+  )
+}
+
+// ─── Regex presets ───────────────────────────────────────────────────────────
+
+const REGEX_PRESET_GROUPS = [
+  {
+    label: 'Indian IDs',
+    options: [
+      { label: 'PAN Card',          regex: '^[A-Z]{5}[0-9]{4}[A-Z]$',                                                              error: 'Enter a valid PAN number (e.g. ABCDE1234F)' },
+      { label: 'Aadhaar',           regex: '^[2-9][0-9]{11}$',                                                                      error: 'Enter a valid 12-digit Aadhaar number' },
+      { label: 'Voter ID',          regex: '^[A-Z]{3}[0-9]{7}$',                                                                    error: 'Enter a valid Voter ID' },
+      { label: 'Passport',          regex: '^[A-PR-WY][1-9][0-9]{7}$',                                                             error: 'Enter a valid Indian passport number' },
+      { label: 'Driving Licence',   regex: '^[A-Z]{2}[0-9]{2}(19|20)[0-9]{2}[0-9]{7}$',                                           error: 'Enter a valid driving licence number' },
+    ],
+  },
+  {
+    label: 'Indian Finance',
+    options: [
+      { label: 'GST Number',        regex: '^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$',                                   error: 'Enter a valid 15-character GST number' },
+      { label: 'IFSC Code',         regex: '^[A-Z]{4}0[A-Z0-9]{6}$',                                                               error: 'Enter a valid 11-character IFSC code (e.g. SBIN0001234)' },
+      { label: 'TAN',               regex: '^[A-Z]{4}[0-9]{5}[A-Z]$',                                                              error: 'Enter a valid TAN number' },
+      { label: 'Bank Account',      regex: '^[0-9]{9,18}$',                                                                         error: 'Enter a valid bank account number (9–18 digits)' },
+      { label: 'UPI ID',            regex: '^[a-zA-Z0-9._-]+@[a-zA-Z]{3,}$',                                                       error: 'Enter a valid UPI ID (e.g. name@okaxis)' },
+      { label: 'PIN Code',          regex: '^[1-9][0-9]{5}$',                                                                       error: 'Enter a valid 6-digit PIN code' },
+    ],
+  },
+  {
+    label: 'Contact',
+    options: [
+      { label: 'Mobile (India)',     regex: '^[6-9][0-9]{9}$',                                                                      error: 'Enter a valid 10-digit mobile number (starts with 6–9)' },
+      { label: 'Mobile with +91',   regex: '^(\\+91|91|0)?[6-9][0-9]{9}$',                                                         error: 'Enter a valid Indian mobile number' },
+      { label: 'Email',             regex: '^[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}$',                               error: 'Enter a valid email address' },
+      { label: 'URL (http/https)',  regex: '^https?:\\/\\/[^\\s/$.?#].[^\\s]*$',                                                    error: 'Enter a valid URL starting with http:// or https://' },
+    ],
+  },
+  {
+    label: 'Text',
+    options: [
+      { label: 'Alpha only',        regex: '^[A-Za-z]+$',                                                                           error: 'Only letters are allowed' },
+      { label: 'Alpha + spaces',    regex: '^[A-Za-z ]+$',                                                                          error: 'Only letters and spaces are allowed (no numbers or symbols)' },
+      { label: 'Uppercase only',    regex: '^[A-Z]+$',                                                                              error: 'Only uppercase letters are allowed' },
+      { label: 'Alphanumeric',      regex: '^[A-Za-z0-9]+$',                                                                        error: 'Only letters and numbers are allowed' },
+      { label: 'No special chars',  regex: '^[A-Za-z0-9 ]+$',                                                                       error: 'Special characters are not allowed' },
+      { label: 'Slug / Code',       regex: '^[a-z0-9_]+$',                                                                          error: 'Only lowercase letters, numbers, and underscores are allowed' },
+    ],
+  },
+  {
+    label: 'Numbers',
+    options: [
+      { label: 'Integer',           regex: '^[0-9]+$',                                                                              error: 'Enter a valid whole number' },
+      { label: 'Decimal',           regex: '^[0-9]+(\\.[0-9]+)?$',                                                                  error: 'Enter a valid number' },
+      { label: 'Amount (2 dp)',     regex: '^[0-9]+(\\.[0-9]{1,2})?$',                                                              error: 'Enter a valid amount (up to 2 decimal places)' },
+      { label: 'Percentage 0–100',  regex: '^(100(\\.0{1,2})?|[0-9]{1,2}(\\.[0-9]{1,2})?)$',                                       error: 'Enter a percentage between 0 and 100' },
+    ],
+  },
+  {
+    label: 'Date',
+    options: [
+      { label: 'Date DD/MM/YYYY',   regex: '^(0[1-9]|[12][0-9]|3[01])/(0[1-9]|1[0-2])/[0-9]{4}$',                                error: 'Enter a valid date in DD/MM/YYYY format' },
+      { label: 'Date YYYY-MM-DD',   regex: '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$',                                error: 'Enter a valid date in YYYY-MM-DD format' },
+    ],
+  },
+]
+
+// ─── Tab 3: Validation ───────────────────────────────────────────────────────
+
+function ValidationTab({ col, tableCode }) {
+  const qc = useQueryClient()
+
+  const { data: rules = [] } = useQuery({
+    queryKey: ['validations', tableCode, col.column_code],
+    queryFn: () => client.get(`/field-config/tables/${tableCode}/validations`).then(r =>
+      r.data.filter(v => v.column_code === col.column_code)
+    ),
+  })
+
+  const [form, setForm] = useState({ rule_type: 'MIN', rule_value: '', error_message: '' })
+  const [testValue, setTestValue] = useState('')
+  const [selectedPreset, setSelectedPreset] = useState('')
+  const [aiOpen, setAiOpen] = useState(false)
+  const [aiPrompt, setAiPrompt] = useState('')
+  const [aiLoading, setAiLoading] = useState(false)
+  const [aiError, setAiError] = useState('')
+  const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
+
+  const generateRegex = async () => {
+    if (!aiPrompt.trim()) return
+    setAiLoading(true); setAiError('')
+    try {
+      const res = await client.post('/admin/ai/regex', { description: aiPrompt, field_label: col.column_label })
+      set('rule_value', res.data.regex)
+      set('error_message', res.data.error_message)
+      setSelectedPreset('')
+    } catch (e) {
+      setAiError(e.response?.data?.detail || 'AI request failed')
+    } finally {
+      setAiLoading(false)
+    }
+  }
+
+  // Live regex test
+  let regexMatch = null
+  if (form.rule_type === 'REGEX' && form.rule_value && testValue) {
+    try { regexMatch = new RegExp(form.rule_value).test(testValue) } catch { regexMatch = null }
+  }
+
+  const addMutation = useMutation({
+    mutationFn: (data) => client.post(`/field-config/tables/${tableCode}/validations`, data).then(r => r.data),
+    onSuccess: () => {
+      qc.invalidateQueries(['validations', tableCode, col.column_code])
+      setForm({ rule_type: 'MIN', rule_value: '', error_message: '' })
+    },
+    onError: (e) => alert(e.response?.data?.detail || 'Failed'),
+  })
+
+  const delMutation = useMutation({
+    mutationFn: (id) => client.delete(`/field-config/tables/${tableCode}/validations/${id}`),
+    onSuccess: () => qc.invalidateQueries(['validations', tableCode, col.column_code]),
+  })
+
+  const availableRules = RULE_TYPES.filter(r => !r.for || r.for.includes(col.data_type))
+
+  const RULE_LABELS = Object.fromEntries(RULE_TYPES.map(r => [r.value, r.label]))
+
+  return (
+    <div className="space-y-4">
+      {/* Existing rules */}
+      {rules.length > 0 && (
+        <div className="space-y-2">
+          {rules.map(r => (
+            <div key={r.id} className="flex items-start justify-between gap-2 bg-slate-50 rounded-lg p-2.5">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-slate-700">{RULE_LABELS[r.rule_type] || r.rule_type}</p>
+                <p className="text-xs text-slate-500 font-mono">{r.rule_value}</p>
+                {r.error_message && <p className="text-xs text-red-400">{r.error_message}</p>}
+              </div>
+              <button onClick={() => delMutation.mutate(r.id)}
+                className="text-slate-300 hover:text-red-500 flex-shrink-0">
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {rules.length === 0 && (
+        <p className="text-xs text-slate-400 text-center py-2">No validation rules yet</p>
+      )}
+
+      {/* Add new rule */}
+      <div className="border-t border-slate-100 pt-4 space-y-3">
+        <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Add Rule</p>
+
+        <FieldRow label="Rule Type">
+          <select className="input text-sm" value={form.rule_type} onChange={e => set('rule_type', e.target.value)}>
+            {availableRules.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
+          </select>
+        </FieldRow>
+
+        {(form.rule_type === 'MIN_DATE' || form.rule_type === 'MAX_DATE') ? (
+          <DateRuleInput value={form.rule_value} onChange={v => set('rule_value', v)} />
+        ) : form.rule_type === 'REGEX' ? (
+          <div className="space-y-3">
+            {/* Preset picker */}
+            <FieldRow label="Quick Preset">
+              <select
+                className="input text-sm"
+                value={selectedPreset}
+                onChange={e => {
+                  const all = REGEX_PRESET_GROUPS.flatMap(g => g.options)
+                  const preset = all.find(p => p.regex === e.target.value)
+                  if (preset) {
+                    setSelectedPreset(e.target.value)
+                    set('rule_value', preset.regex)
+                    set('error_message', preset.error)
+                    setTestValue('')
+                  }
+                }}
+              >
+                <option value="">— Pick a common pattern —</option>
+                {REGEX_PRESET_GROUPS.map(group => (
+                  <optgroup key={group.label} label={group.label}>
+                    {group.options.map(opt => (
+                      <option key={opt.regex} value={opt.regex}>{opt.label}</option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </FieldRow>
+
+            {/* AI prompt — collapsed by default */}
+            <div>
+              <button
+                onClick={() => { setAiOpen(o => !o); setAiError('') }}
+                className="flex items-center gap-1.5 text-[11px] font-medium text-violet-600 hover:text-violet-800"
+              >
+                <span>✦</span>
+                <span>{aiOpen ? 'Hide AI generator' : 'Generate with AI'}</span>
+              </button>
+
+              {aiOpen && (
+                <div className="mt-2 rounded-lg border border-violet-200 bg-violet-50 p-3 space-y-2">
+                  <textarea
+                    autoFocus
+                    className="w-full border border-violet-200 rounded-md px-2.5 py-1.5 text-xs bg-white resize-none focus:outline-none focus:border-violet-400 placeholder-slate-400"
+                    rows={2}
+                    value={aiPrompt}
+                    onChange={e => setAiPrompt(e.target.value)}
+                    onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) generateRegex() }}
+                    placeholder={"Describe what you need, e.g. \"Indian mobile number starting with 6–9, exactly 10 digits\""}
+                  />
+                  {aiError && <p className="text-[10px] text-red-500">{aiError}</p>}
+                  <button
+                    onClick={generateRegex}
+                    disabled={aiLoading || !aiPrompt.trim()}
+                    className="flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium bg-violet-600 text-white hover:bg-violet-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {aiLoading
+                      ? <><Loader2 className="h-3 w-3 animate-spin" /> Generating…</>
+                      : <>✦ Generate regex</>}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Pattern input */}
+            <FieldRow label="Regex Pattern *">
+              <input
+                className="input text-sm font-mono"
+                value={form.rule_value}
+                onChange={e => { set('rule_value', e.target.value); setTestValue(''); setSelectedPreset('') }}
+                placeholder="^[A-Z]{5}[0-9]{4}[A-Z]$"
+              />
+            </FieldRow>
+
+            {/* Live tester */}
+            <div className="p-3 rounded-lg border border-slate-200 bg-slate-50 space-y-2">
+              <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Live Test</p>
+              <input
+                className="input text-sm font-mono"
+                value={testValue}
+                onChange={e => setTestValue(e.target.value)}
+                placeholder="Type a sample value to test the pattern…"
+              />
+              {testValue && form.rule_value && (
+                <p className={`text-xs font-semibold flex items-center gap-1.5 ${
+                  regexMatch === true  ? 'text-green-600' :
+                  regexMatch === false ? 'text-red-500'   : 'text-slate-400'
+                }`}>
+                  {regexMatch === true  ? '✓ Match — value passes validation' :
+                   regexMatch === false ? '✗ No match — value would be rejected' :
+                   '⚠ Invalid regex'}
+                </p>
+              )}
+            </div>
+
+            {/* Error message */}
+            <FieldRow label="Error Message">
+              <input className="input text-sm" value={form.error_message}
+                onChange={e => set('error_message', e.target.value)}
+                placeholder="e.g. Enter a valid PAN number" />
+              <p className="text-[10px] text-slate-400 mt-1">Shown to the user when the value doesn't match</p>
+            </FieldRow>
+          </div>
+        ) : (
+          <FieldRow label={
+            form.rule_type === 'CANNOT_EXCEED' ? 'Target Field Code' :
+            form.rule_type === 'REQUIRED_IF'   ? 'Field Code = Value (e.g. status=SUBMITTED)' :
+            'Value'
+          }>
+            <input className="input text-sm font-mono" value={form.rule_value}
+              onChange={e => set('rule_value', e.target.value)}
+              placeholder={
+                form.rule_type === 'MIN'          ? '0' :
+                form.rule_type === 'MAX'          ? '9999999' :
+                form.rule_type === 'CANNOT_EXCEED'? 'parent_amount' :
+                form.rule_type === 'REQUIRED_IF'  ? 'status=SUBMITTED' :
+                'Enter value'
+              } />
+          </FieldRow>
+        )}
+
+        {form.rule_type !== 'REGEX' && (
+          <FieldRow label="Custom Error Message (optional)">
+            <input className="input text-sm" value={form.error_message}
+              onChange={e => set('error_message', e.target.value)}
+              placeholder="Leave blank for default message" />
+          </FieldRow>
+        )}
+
+        <button
+          onClick={() => addMutation.mutate({ column_code: col.column_code, ...form })}
+          disabled={addMutation.isPending || !form.rule_value}
+          className="btn-primary w-full flex items-center justify-center gap-2 text-sm disabled:opacity-50">
+          {addMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+          Add Rule
+        </button>
+      </div>
+    </div>
+  )
+}
+
+// ─── Tab 4: Dependencies ─────────────────────────────────────────────────────
+
+function DependenciesTab({ col, tableCode, allColumns }) {
+  const qc = useQueryClient()
+
+  const { data: allDeps = [] } = useQuery({
+    queryKey: ['dependencies', tableCode],
+    queryFn: () => client.get(`/field-config/tables/${tableCode}/dependencies`).then(r => r.data),
+  })
+
+  const myDeps = allDeps.filter(d => d.source_column === col.column_code || d.target_column === col.column_code)
+
+  // Add form
+  const [form, setForm] = useState({
+    source_column: col.column_code, target_column: '', action: 'AUTOFILL', source_field: '',
+  })
+  const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
+
+  // Edit state
+  const [editingId, setEditingId]   = useState(null)
+  const [editForm, setEditForm]     = useState({})
+  const setE = (k, v) => setEditForm(f => ({ ...f, [k]: v }))
+
+  const startEdit = (dep) => {
+    setEditingId(dep.id)
+    setEditForm({ source_column: dep.source_column, target_column: dep.target_column, action: dep.action, source_field: dep.source_field || '' })
+  }
+  const cancelEdit = () => { setEditingId(null); setEditForm({}) }
+
+  const addMutation = useMutation({
+    mutationFn: (data) => client.post(`/field-config/tables/${tableCode}/dependencies`, data).then(r => r.data),
+    onSuccess: () => {
+      qc.invalidateQueries(['dependencies', tableCode])
+      setForm({ source_column: col.column_code, target_column: '', action: 'AUTOFILL', source_field: '' })
+    },
+    onError: (e) => alert(e.response?.data?.detail || 'Failed'),
+  })
+
+  const updateMutation = useMutation({
+    mutationFn: ({ id, data }) => client.put(`/field-config/tables/${tableCode}/dependencies/${id}`, data).then(r => r.data),
+    onSuccess: () => { qc.invalidateQueries(['dependencies', tableCode]); cancelEdit() },
+    onError: (e) => alert(e.response?.data?.detail || 'Failed'),
+  })
+
+  const delMutation = useMutation({
+    mutationFn: (id) => client.delete(`/field-config/tables/${tableCode}/dependencies/${id}`),
+    onSuccess: () => qc.invalidateQueries(['dependencies', tableCode]),
+  })
+
+  const otherColumns    = allColumns.filter(c => c.column_code !== col.column_code)
+  const ACTION_LABELS   = Object.fromEntries(DEP_ACTIONS.map(a => [a.value, a.label]))
+
+  return (
+    <div className="space-y-4">
+      {/* Existing rules */}
+      {myDeps.length > 0 && (
+        <div className="space-y-2">
+          {myDeps.map(dep => (
+            <div key={dep.id} className={`rounded-lg border ${editingId === dep.id ? 'border-indigo-300 bg-indigo-50' : 'border-slate-200 bg-slate-50'}`}>
+              {editingId === dep.id ? (
+                /* ── Inline edit form ── */
+                <div className="p-3 space-y-2.5">
+                  <p className="text-xs font-semibold text-indigo-700 mb-1">Edit Rule</p>
+
+                  <FieldRow label="Trigger">
+                    <select className="input text-sm font-mono" value={editForm.source_column}
+                      onChange={e => setE('source_column', e.target.value)}>
+                      {allColumns.map(c => <option key={c.column_code} value={c.column_code}>{c.column_code}</option>)}
+                    </select>
+                  </FieldRow>
+
+                  <FieldRow label="Action">
+                    <select className="input text-sm" value={editForm.action} onChange={e => setE('action', e.target.value)}>
+                      {DEP_ACTIONS.map(a => <option key={a.value} value={a.value}>{a.label}</option>)}
+                    </select>
+                  </FieldRow>
+
+                  <FieldRow label="Target Field">
+                    <select className="input text-sm font-mono" value={editForm.target_column}
+                      onChange={e => setE('target_column', e.target.value)}>
+                      <option value="">— Select field —</option>
+                      {otherColumns.map(c => <option key={c.column_code} value={c.column_code}>{c.column_code}</option>)}
+                    </select>
+                  </FieldRow>
+
+                  {editForm.action === 'AUTOFILL' && (
+                    <FieldRow label="Source Field">
+                      <input className="input text-sm font-mono" value={editForm.source_field}
+                        onChange={e => setE('source_field', e.target.value)}
+                        placeholder="e.g. financial_year_id" />
+                    </FieldRow>
+                  )}
+
+                  <div className="flex gap-2 pt-1">
+                    <button onClick={cancelEdit}
+                      className="flex-1 px-3 py-1.5 text-xs rounded-lg border border-slate-200 text-slate-500 hover:border-red-300 hover:text-red-600 transition-colors flex items-center justify-center gap-1">
+                      <X className="h-3 w-3" /> Cancel
+                    </button>
+                    <button
+                      onClick={() => updateMutation.mutate({ id: dep.id, data: editForm })}
+                      disabled={updateMutation.isPending || !editForm.target_column}
+                      className="flex-1 btn-primary flex items-center justify-center gap-1 text-xs disabled:opacity-50">
+                      {updateMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
+                      Save
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                /* ── Read-only row ── */
+                <div className="flex items-start justify-between gap-2 p-2.5">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-slate-700">{ACTION_LABELS[dep.action] || dep.action}</p>
+                    <p className="text-xs text-slate-500">
+                      <span className="font-mono">{dep.source_column}</span>
+                      <span className="mx-1 text-slate-300">→</span>
+                      <span className="font-mono">{dep.target_column}</span>
+                      {dep.source_field && <span className="text-slate-400"> (from: {dep.source_field})</span>}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1 flex-shrink-0">
+                    <button onClick={() => startEdit(dep)}
+                      className="p-1 text-slate-300 hover:text-indigo-500 hover:bg-indigo-50 rounded transition-colors"
+                      title="Edit rule">
+                      <Edit2 className="h-3.5 w-3.5" />
+                    </button>
+                    <button onClick={() => delMutation.mutate(dep.id)}
+                      className="p-1 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded transition-colors"
+                      title="Delete rule">
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {myDeps.length === 0 && (
+        <p className="text-xs text-slate-400 text-center py-2">No dependency rules for this field</p>
+      )}
+
+      {/* Add rule */}
+      <div className="border-t border-slate-100 pt-4 space-y-3">
+        <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Add Dependency Rule</p>
+
+        <FieldRow label="When this field changes (trigger)">
+          <select className="input text-sm font-mono" value={form.source_column}
+            onChange={e => set('source_column', e.target.value)}>
+            {allColumns.map(c => <option key={c.column_code} value={c.column_code}>{c.column_code}</option>)}
+          </select>
+        </FieldRow>
+
+        <FieldRow label="Action">
+          <select className="input text-sm" value={form.action} onChange={e => set('action', e.target.value)}>
+            {DEP_ACTIONS.map(a => <option key={a.value} value={a.value}>{a.label}</option>)}
+          </select>
+        </FieldRow>
+
+        <FieldRow label="Target Field (affected)">
+          <select className="input text-sm font-mono" value={form.target_column}
+            onChange={e => set('target_column', e.target.value)}>
+            <option value="">— Select field —</option>
+            {otherColumns.map(c => <option key={c.column_code} value={c.column_code}>{c.column_code}</option>)}
+          </select>
+        </FieldRow>
+
+        {form.action === 'AUTOFILL' && (
+          <FieldRow label="Source Field (sub-field to copy)">
+            <input className="input text-sm font-mono" value={form.source_field}
+              onChange={e => set('source_field', e.target.value)}
+              placeholder="e.g. financial_year_id" />
+            <p className="text-xs text-slate-400 mt-0.5">
+              Field from the selected parent record to copy into target
+            </p>
+          </FieldRow>
+        )}
+
+        <button
+          onClick={() => addMutation.mutate(form)}
+          disabled={addMutation.isPending || !form.target_column}
+          className="btn-primary w-full flex items-center justify-center gap-2 text-sm disabled:opacity-50">
+          {addMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+          Add Dependency
+        </button>
+      </div>
+
+      {/* Info box */}
+      <div className="bg-blue-50 border border-blue-100 rounded-lg p-3 text-xs text-blue-700">
+        <p className="font-semibold mb-1">How dependencies work</p>
+        <ul className="space-y-1 list-disc list-inside text-blue-600">
+          <li><strong>Auto-fill</strong> — copies a field from the selected parent record</li>
+          <li><strong>Lock</strong> — makes the target read-only after the trigger field is set</li>
+          <li><strong>Hide</strong> — hides the target until the trigger field is cleared</li>
+          <li><strong>Cascade Filter</strong> — narrows the target dropdown based on the trigger value</li>
+        </ul>
+      </div>
+    </div>
+  )
+}
+
+// ─── Tab 5: Code Snippet ─────────────────────────────────────────────────────
+
+function CodeTab({ col, onSave, isSaving }) {
+  const [snippet, setSnippet] = useState(col.code_snippet || '')
+  const dirty = snippet !== (col.code_snippet || '')
+
+  useEffect(() => { setSnippet(col.code_snippet || '') }, [col.id])
+
+  return (
+    <div className="space-y-3">
+      {/* Info banner */}
+      <div className="bg-indigo-50 border border-indigo-100 rounded-lg p-3 text-xs text-indigo-700 space-y-1">
+        <p className="font-semibold flex items-center gap-1.5">
+          <Code2 className="h-3.5 w-3.5" /> JavaScript snippet for this field
+        </p>
+        <p className="text-indigo-600 leading-relaxed">
+          Use <code className="bg-indigo-100 px-1 rounded font-mono">row.field_name</code> to read other fields,
+          and <code className="bg-indigo-100 px-1 rounded font-mono">return</code> a value to compute this field automatically.
+        </p>
+      </div>
+
+      {/* Code editor */}
+      <div className="rounded-lg overflow-hidden border border-slate-700">
+        {/* Editor title bar */}
+        <div className="flex items-center justify-between px-3 py-1.5 bg-[#1e1e2e] border-b border-slate-700">
+          <span className="text-[11px] font-mono text-slate-400">{col.column_code}.js</span>
+          {col.code_snippet && !dirty && (
+            <span className="text-[10px] bg-green-900 text-green-300 px-1.5 py-0.5 rounded">saved</span>
+          )}
+          {dirty && (
+            <span className="text-[10px] bg-amber-900 text-amber-300 px-1.5 py-0.5 rounded">unsaved</span>
+          )}
+        </div>
+        <textarea
+          className="w-full bg-[#12121f] text-green-300 font-mono text-xs px-3 py-3 focus:outline-none focus:ring-1 focus:ring-indigo-500 resize-none placeholder-slate-600 block"
+          rows={12}
+          spellCheck={false}
+          value={snippet}
+          onChange={e => setSnippet(e.target.value)}
+          placeholder={`// Computed field example:\n// return row.quantity * row.unit_price;\n\n// Conditional:\n// return row.amount > 100000 ? 'High' : 'Normal';\n\n// From current user:\n// return ctx.user.department_id;`}
+        />
+      </div>
+
+      {/* Quick examples */}
+      <div className="space-y-1.5">
+        <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide">Quick insert</p>
+        {[
+          { label: 'Multiply two fields',  code: 'return row.quantity * row.unit_price;' },
+          { label: 'Sum of fields',        code: 'return row.basic + row.allowance + row.bonus;' },
+          { label: 'Conditional value',    code: "return row.amount > 100000 ? 'High' : 'Normal';" },
+          { label: "User's department",    code: 'return ctx.user.department_id;' },
+        ].map(ex => (
+          <button
+            key={ex.label}
+            type="button"
+            onClick={() => setSnippet(ex.code)}
+            className="w-full text-left px-2.5 py-1.5 rounded bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 transition-colors"
+          >
+            <p className="text-xs font-medium text-slate-700">{ex.label}</p>
+            <p className="text-[10px] font-mono text-slate-400 truncate">{ex.code}</p>
+          </button>
+        ))}
+      </div>
+
+      {/* Clear + Save */}
+      <div className="flex gap-2 pt-1">
+        {snippet && (
+          <button
+            type="button"
+            onClick={() => setSnippet('')}
+            className="px-3 py-1.5 text-xs rounded-lg border border-slate-200 text-slate-500 hover:border-red-300 hover:text-red-600 transition-colors"
+          >
+            Clear
+          </button>
+        )}
+        <button
+          onClick={() => onSave({ code_snippet: snippet || null })}
+          disabled={!dirty || isSaving}
+          className="flex-1 btn-primary flex items-center justify-center gap-2 text-sm disabled:opacity-40"
+        >
+          {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+          Save Snippet
+        </button>
+      </div>
+    </div>
+  )
+}
+
+
+// ─── Main FieldConfigPanel ────────────────────────────────────────────────────
+
+export default function FieldConfigPanel({ col, tableCode, allColumns, onSave, isSaving, existingSections, formType, pendingSteps, pendingSubSections, isLinesColumn = false }) {
+  const [activeTab, setActiveTab] = useState('display')
+
+  const [displayForm, setDisplayForm] = useState({
+    column_label:   col.column_label,
+    help_text:      col.help_text    || '',
+    placeholder:    col.placeholder  || '',
+    col_span:       col.col_span     || 1,
+    is_required:    col.is_required,
+    show_in_form:   col.show_in_form,
+    show_in_list:   col.show_in_list,
+    is_list_filter: col.is_list_filter || false,
+    section_name:   col.section_name || 'Details',
+    is_encrypted:   col.is_encrypted || false,
+  })
+
+  useEffect(() => {
+    setDisplayForm({
+      column_label:   col.column_label,
+      help_text:      col.help_text    || '',
+      placeholder:    col.placeholder  || '',
+      col_span:       col.col_span     || 1,
+      is_required:    col.is_required,
+      show_in_form:   col.show_in_form,
+      show_in_list:   col.show_in_list,
+      is_list_filter: col.is_list_filter || false,
+      section_name:   col.section_name || 'Details',
+      is_encrypted:   col.is_encrypted || false,
+    })
+  }, [col.id])
+
+  return (
+    <div className="h-full flex flex-col overflow-hidden">
+      {/* Field identity header */}
+      <div className="px-4 py-3 border-b border-slate-200 bg-slate-50">
+        <div className="flex items-center gap-2 mb-0.5">
+          <Settings2 className="h-4 w-4 text-indigo-500" />
+          <p className="text-sm font-semibold text-slate-800">{col.column_label}</p>
+        </div>
+        <p className="font-mono text-xs text-slate-400">{col.column_code} · {col.data_type}</p>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex border-b border-slate-200 bg-white flex-shrink-0">
+        {TABS.map(tab => (
+          <button
+            key={tab.id}
+            onClick={() => setActiveTab(tab.id)}
+            className={`flex-1 flex flex-col items-center gap-0.5 py-2 text-xs font-medium transition-colors border-b-2 ${
+              activeTab === tab.id
+                ? 'border-indigo-600 text-indigo-600'
+                : 'border-transparent text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            <tab.icon className="h-3.5 w-3.5" />
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Tab content */}
+      <div className="flex-1 overflow-y-auto px-4 py-4">
+        {activeTab === 'display' && (
+          <DisplayTab form={displayForm} set={(k, v) => setDisplayForm(f => ({ ...f, [k]: v }))}
+            col={col} onSave={onSave} isSaving={isSaving}
+            existingSections={existingSections}
+            formType={formType} allColumns={allColumns} pendingSteps={pendingSteps} pendingSubSections={pendingSubSections}
+            isLinesColumn={isLinesColumn} />
+        )}
+        {activeTab === 'source' && (
+          <SourceTab col={col} tableCode={tableCode} onSave={onSave} isSaving={isSaving} allColumns={allColumns} />
+        )}
+        {activeTab === 'validation' && (
+          <ValidationTab col={col} tableCode={tableCode} />
+        )}
+        {activeTab === 'deps' && (
+          <DependenciesTab col={col} tableCode={tableCode} allColumns={allColumns} />
+        )}
+        {activeTab === 'code' && (
+          <CodeTab col={col} onSave={onSave} isSaving={isSaving} />
+        )}
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,41 @@
+from pydantic_settings import BaseSettings
+from typing import Optional
+
+
+class Settings(BaseSettings):
+    DATABASE_URL: str
+    SECRET_KEY: str = "changeme"
+    ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+    HOST: str = "0.0.0.0"
+    PORT: int = 8000
+    ALLOWED_ORIGINS: str = "*"
+    APP_NAME: str = "GFP Platform"
+    APP_VERSION: str = "1.0.0"
+    DEBUG: bool = True
+
+    # AI / SQL Bot
+    LLM_ENABLED:  bool = True
+    LLM_BASE_URL: str  = ""
+    LLM_API_KEY:  str  = ""
+    CHAT_MODEL:   str  = "llama3.1:8b"
+    LLM_TIMEOUT:  int  = 55   # seconds per streaming read
+
+    # Custom Pages AI assistant (uses same LLM_BASE_URL + LLM_API_KEY)
+    CUSTOM_PAGES_MODEL:   str = "llama3.1:8b"
+    CUSTOM_PAGES_TIMEOUT: int = 300
+
+    # Regex AI generator (uses same LLM_BASE_URL + LLM_API_KEY)
+    REGEX_MODEL: str = "llama3.1:8b"
+
+    # Field-level encryption (Fernet symmetric key)
+    # Generate with: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+    FIELD_ENCRYPTION_KEY: str = ""
+
+    class Config:
+        env_file = ".env"
+        extra = "ignore"
+
+
+settings = Settings()

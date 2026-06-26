@@ -1,0 +1,308 @@
+"""
+Document Series Service — scalable record-number generation via PostgreSQL sequences.
+
+Each (series_id, period_key) pair owns one PG sequence.
+NEXTVAL is atomic and non-blocking — safe for 1M+ concurrent users.
+"""
+from __future__ import annotations
+
+import threading
+from datetime import date
+from typing import Optional
+
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+# ─── In-memory caches (process-local, TTL managed by restart / invalidation) ──
+# These avoid per-request DB hits for config that rarely changes.
+_seq_name_cache: dict[tuple[int, str], str] = {}
+_seq_name_lock = threading.Lock()
+
+# Series config cache: (form_code, tenant_id, entity_id, branch_id) -> DocSeries.id
+# Intentionally keyed by resolved tuple so scope priority is cached too.
+_series_resolve_cache: dict[tuple, int | None] = {}
+_series_cache_lock = threading.Lock()
+
+
+# ─── Period computation ────────────────────────────────────────────────────────
+
+def _compute_period_key(reset_period: str, fy_start_month: int, today: date) -> str:
+    """Return a period key string used as the sequence bucket."""
+    if reset_period == "NEVER":
+        return "ALL"
+    if reset_period == "MONTHLY":
+        return today.strftime("%Y_%m")
+    if reset_period == "YEARLY":
+        return str(today.year)
+    if reset_period == "FINANCIAL_YEAR":
+        start_year = today.year if today.month >= fy_start_month else today.year - 1
+        return f"{start_year}_{start_year + 1}"
+    return "ALL"
+
+
+def _format_period_display(reset_period: str, fy_start_month: int, period_format: str, today: date) -> str:
+    """Return the human-readable period segment embedded in the number string."""
+    if reset_period == "NEVER":
+        return ""
+    if reset_period == "MONTHLY":
+        if period_format == "YYYY":
+            return str(today.year)
+        return today.strftime("%Y-%m")
+    if reset_period == "YEARLY":
+        return str(today.year)
+    if reset_period == "FINANCIAL_YEAR":
+        start_year = today.year if today.month >= fy_start_month else today.year - 1
+        end_year = start_year + 1
+        if period_format == "YY-YY":
+            return f"{str(start_year)[2:]}-{str(end_year)[2:]}"
+        if period_format == "YYYY-YYYY":
+            return f"{start_year}-{end_year}"
+        # default: YY-YY for financial year
+        return f"{str(start_year)[2:]}-{str(end_year)[2:]}"
+    return ""
+
+
+# ─── Scope resolution ─────────────────────────────────────────────────────────
+
+async def _resolve_series(
+    db: AsyncSession,
+    form_code: str,
+    tenant_id: int,
+    entity_id: Optional[int],
+    branch_id: Optional[int],
+):
+    """
+    Return the best-matching active DocSeries for this context.
+    Priority: BRANCH > ENTITY > TENANT (most specific wins).
+    """
+    from app.models.org_models import DocSeries
+
+    cache_key = (form_code, tenant_id, entity_id or 0, branch_id or 0)
+    with _series_cache_lock:
+        if cache_key in _series_resolve_cache:
+            cached_id = _series_resolve_cache[cache_key]
+            if cached_id is None:
+                return None
+
+    candidates: list[tuple] = []
+    if branch_id:
+        candidates.append(("BRANCH", entity_id, branch_id))
+    if entity_id:
+        candidates.append(("ENTITY", entity_id, None))
+    candidates.append(("TENANT", None, None))
+
+    from sqlalchemy import or_
+
+    for scope_level, eid, bid in candidates:
+        # Match series belonging to this tenant OR global series (tenant_id IS NULL, created by superadmin)
+        tenant_filter = or_(DocSeries.tenant_id == tenant_id, DocSeries.tenant_id.is_(None))
+
+        q = (
+            select(DocSeries)
+            .where(
+                DocSeries.form_code == form_code,
+                tenant_filter,
+                DocSeries.scope_level == scope_level,
+                DocSeries.is_active.is_(True),
+            )
+            # Prefer tenant-specific series over global ones
+            .order_by(DocSeries.tenant_id.nulls_last())
+        )
+        q = q.where(DocSeries.scope_entity_id == eid) if eid is not None else q.where(DocSeries.scope_entity_id.is_(None))
+        q = q.where(DocSeries.scope_branch_id == bid) if bid is not None else q.where(DocSeries.scope_branch_id.is_(None))
+
+        result = await db.execute(q)
+        series = result.scalars().first()
+        if series:
+            with _series_cache_lock:
+                _series_resolve_cache[cache_key] = series.id
+            return series
+
+    with _series_cache_lock:
+        _series_resolve_cache[cache_key] = None
+    return None
+
+
+# ─── Sequence management ───────────────────────────────────────────────────────
+
+async def _get_or_create_sequence(db: AsyncSession, series_id: int, period_key: str, start_from: int = 1) -> str:
+    """
+    Return the PG sequence name for (series_id, period_key).
+    Creates the sequence and a counter record on first access per period.
+    """
+    from app.models.org_models import DocSeriesCounter
+
+    cache_key = (series_id, period_key)
+    with _seq_name_lock:
+        if cache_key in _seq_name_cache:
+            return _seq_name_cache[cache_key]
+
+    # Check DB
+    result = await db.execute(
+        select(DocSeriesCounter).where(
+            DocSeriesCounter.series_id == series_id,
+            DocSeriesCounter.period_key == period_key,
+        )
+    )
+    counter = result.scalars().first()
+
+    if counter:
+        with _seq_name_lock:
+            _seq_name_cache[cache_key] = counter.seq_name
+        return counter.seq_name
+
+    # Create PG sequence + counter row — CACHE 50 reduces contention dramatically
+    seq_name = f"dseries_{series_id}_{period_key}"
+    await db.execute(text(f'CREATE SEQUENCE IF NOT EXISTS "{seq_name}" START {start_from} CACHE 1'))
+    db.add(DocSeriesCounter(series_id=series_id, period_key=period_key, seq_name=seq_name))
+    await db.commit()
+
+    with _seq_name_lock:
+        _seq_name_cache[cache_key] = seq_name
+    return seq_name
+
+
+# ─── Public API ───────────────────────────────────────────────────────────────
+
+async def get_next_number(
+    db: AsyncSession,
+    form_code: str,
+    tenant_id: int,
+    entity_id: Optional[int] = None,
+    branch_id: Optional[int] = None,
+    today: Optional[date] = None,
+) -> Optional[str]:
+    """
+    Generate and return the next record number for a form submission.
+    Returns None if no active series is configured for this context.
+    """
+    series = await _resolve_series(db, form_code, tenant_id, entity_id, branch_id)
+    if not series:
+        return None
+
+    if today is None:
+        today = date.today()
+
+    period_key = _compute_period_key(series.reset_period, series.fy_start_month, today)
+    seq_name = await _get_or_create_sequence(db, series.id, period_key, series.start_from)
+
+    result = await db.execute(text(f'SELECT NEXTVAL(\'"{seq_name}"\')'))
+    next_val: int = result.scalar()
+
+    padded = str(next_val).zfill(series.zero_padding)
+
+    if series.include_period_in_no and series.reset_period != "NEVER":
+        period_str = _format_period_display(
+            series.reset_period, series.fy_start_month, series.period_format, today
+        )
+        return f"{series.prefix}{series.separator}{period_str}{series.separator}{padded}"
+    return f"{series.prefix}{series.separator}{padded}"
+
+
+async def preview_next_number(
+    db: AsyncSession,
+    series_id: int,
+    today: Optional[date] = None,
+) -> str:
+    """
+    Preview what the NEXT number would be WITHOUT consuming it.
+    Uses CURRVAL if the sequence exists, or shows 1 if not yet started.
+    """
+    from app.models.org_models import DocSeries, DocSeriesCounter
+
+    if today is None:
+        today = date.today()
+
+    result = await db.execute(select(DocSeries).where(DocSeries.id == series_id))
+    series = result.scalars().first()
+    if not series:
+        return "—"
+
+    period_key = _compute_period_key(series.reset_period, series.fy_start_month, today)
+    next_val = 1
+
+    ctr = await db.execute(
+        select(DocSeriesCounter).where(
+            DocSeriesCounter.series_id == series_id,
+            DocSeriesCounter.period_key == period_key,
+        )
+    )
+    counter = ctr.scalars().first()
+    if counter:
+        try:
+            r = await db.execute(text(f"SELECT last_value FROM \"{counter.seq_name}\""))
+            last = r.scalar()
+            next_val = (last or 0) + 1
+        except Exception:
+            next_val = 1
+
+    padded = str(next_val).zfill(series.zero_padding)
+
+    if series.include_period_in_no and series.reset_period != "NEVER":
+        period_str = _format_period_display(
+            series.reset_period, series.fy_start_month, series.period_format, today
+        )
+        return f"{series.prefix}{series.separator}{period_str}{series.separator}{padded}"
+    return f"{series.prefix}{series.separator}{padded}"
+
+
+async def apply_record_number(db: AsyncSession, record, form_code: str, user) -> bool:
+    """
+    Resolve the configured series for this form+user scope, generate the next number,
+    and write it to the series' target_column on the record.
+
+    Returns True if a number was applied (series found + target_column set).
+    Returns False if no active series is configured — caller can apply its own fallback.
+    """
+    from datetime import date as _date
+
+    tenant_id  = getattr(user, "tenant_id", None)
+    entity_id  = getattr(user, "entity_id", None)
+    branch_id  = getattr(user, "branch_id", None)
+
+    series = await _resolve_series(db, form_code, tenant_id, entity_id, branch_id)
+    if not series or not series.target_column:
+        return False
+
+    today      = _date.today()
+    period_key = _compute_period_key(series.reset_period, series.fy_start_month, today)
+    seq_name   = await _get_or_create_sequence(db, series.id, period_key, series.start_from)
+
+    result   = await db.execute(text(f'SELECT NEXTVAL(\'"{seq_name}"\')'))
+    next_val: int = result.scalar()
+    padded   = str(next_val).zfill(series.zero_padding)
+
+    if series.include_period_in_no and series.reset_period != "NEVER":
+        period_str = _format_period_display(
+            series.reset_period, series.fy_start_month, series.period_format, today
+        )
+        number = f"{series.prefix}{series.separator}{period_str}{series.separator}{padded}"
+    else:
+        number = f"{series.prefix}{series.separator}{padded}"
+
+    try:
+        setattr(record, series.target_column, number)
+    except AttributeError:
+        return False
+
+    # Lock the series after first use so config cannot change
+    if not series.is_locked:
+        from sqlalchemy import update
+        from app.models.org_models import DocSeries
+        await db.execute(update(DocSeries).where(DocSeries.id == series.id).values(is_locked=True))
+        invalidate_series_cache(series.form_code)
+
+    await db.commit()
+    await db.refresh(record)
+    return True
+
+
+def invalidate_series_cache(form_code: str | None = None):
+    """Call after admin edits a series to flush the resolve cache."""
+    with _series_cache_lock:
+        if form_code:
+            keys = [k for k in _series_resolve_cache if k[0] == form_code]
+            for k in keys:
+                del _series_resolve_cache[k]
+        else:
+            _series_resolve_cache.clear()

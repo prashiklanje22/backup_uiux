@@ -1,0 +1,991 @@
+import React, { useState, useEffect } from 'react'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import {
+  Plus, Pencil, Trash2, ChevronDown, ChevronRight, RotateCcw,
+  Eye, Hash, AlertTriangle, CheckCircle2, Loader2, X, RefreshCw,
+  Lock, Unlock, History, SlidersHorizontal, Database, Shield,
+  TrendingUp, Zap,
+} from 'lucide-react'
+import { docSeriesApi } from '../../core/api/docSeriesApi'
+import client from '../../core/api/client'
+import { useAuth } from '../../core/auth/AuthContext'
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+
+const RESET_PERIODS = [
+  { value: 'NEVER',          label: 'Never (continuous)' },
+  { value: 'MONTHLY',        label: 'Monthly' },
+  { value: 'YEARLY',         label: 'Yearly' },
+  { value: 'FINANCIAL_YEAR', label: 'Financial Year' },
+]
+
+const SCOPE_LEVELS = [
+  { value: 'TENANT', label: 'Organisation-wide' },
+  { value: 'ENTITY', label: 'Entity' },
+  { value: 'BRANCH', label: 'Branch' },
+]
+
+const PERIOD_FORMATS = [
+  { value: 'YYYY-MM',   label: 'YYYY-MM  (2025-06)' },
+  { value: 'YYYY',      label: 'YYYY  (2025)' },
+  { value: 'YY-YY',     label: 'YY-YY  (25-26, FY)' },
+  { value: 'YYYY-YYYY', label: 'YYYY-YYYY  (2025-2026, FY)' },
+]
+
+const SEPARATORS = [
+  { value: '/', label: 'Slash  /' },
+  { value: '-', label: 'Dash  -' },
+  { value: '_', label: 'Underscore  _' },
+  { value: '.', label: 'Dot  .' },
+  { value: '', label: 'None' },
+]
+
+const SCOPE_COLOR = {
+  BRANCH: 'bg-violet-50 text-violet-700 border-violet-200',
+  ENTITY: 'bg-blue-50 text-blue-700 border-blue-200',
+  TENANT: 'bg-slate-100 text-slate-600 border-slate-200',
+}
+
+const RESET_LABEL = {
+  NEVER:          'Continuous',
+  MONTHLY:        'Monthly',
+  YEARLY:         'Yearly',
+  FINANCIAL_YEAR: 'Financial Year',
+}
+
+const EMPTY = {
+  tenant_id: '',
+  trans_type_code: '',
+  form_code: '',
+  prefix: '',
+  separator: '/',
+  zero_padding: 5,
+  start_from: 1,
+  reset_period: 'FINANCIAL_YEAR',
+  fy_start_month: 4,
+  include_period_in_no: true,
+  period_format: 'YYYY-MM',
+  scope_level: 'TENANT',
+  scope_entity_id: '',
+  scope_branch_id: '',
+  target_column: '',
+  is_active: true,
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function Skeleton({ className = '' }) {
+  return <div className={`animate-pulse bg-slate-200 rounded ${className}`} />
+}
+
+function buildPreview(f) {
+  if (!f.prefix) return ''
+  const sep = f.separator || '/'
+  const pad = String(f.start_from || 1).padStart(f.zero_padding || 5, '0')
+  const now = new Date()
+  let period = ''
+  if (f.include_period_in_no && f.reset_period !== 'NEVER') {
+    if (f.reset_period === 'MONTHLY') {
+      period = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+    } else if (f.reset_period === 'YEARLY') {
+      period = String(now.getFullYear())
+    } else if (f.reset_period === 'FINANCIAL_YEAR') {
+      const fy = now.getMonth() + 1 >= (f.fy_start_month || 4) ? now.getFullYear() : now.getFullYear() - 1
+      period = f.period_format === 'YYYY-YYYY'
+        ? `${fy}-${fy + 1}`
+        : `${String(fy).slice(-2)}-${String(fy + 1).slice(-2)}`
+    }
+  }
+  return period ? `${f.prefix}${sep}${period}${sep}${pad}` : `${f.prefix}${sep}${pad}`
+}
+
+// ─── Page ─────────────────────────────────────────────────────────────────────
+
+export default function DocumentSeries() {
+  const qc = useQueryClient()
+  const [moduleFilter, setModule] = useState('')
+  const [formFilter, setFormF]    = useState('')
+  const [modalOpen, setModal]     = useState(false)
+  const [editing, setEditing]     = useState(null)
+  const [expandedId, setExpanded] = useState(null)
+  const [counters, setCounters]   = useState([])
+
+  // ── Data ──
+  const { data: rows = [], isLoading } = useQuery({
+    queryKey: ['doc-series'],
+    queryFn:  docSeriesApi.list,
+    staleTime: 30_000,
+  })
+
+  const { data: tCodes = [] } = useQuery({
+    queryKey: ['t-codes-all'],
+    queryFn:  () => client.get('/master-crud/t-codes').then(r => r.data),
+    staleTime: 120_000,
+  })
+
+  const { data: forms = [] } = useQuery({
+    queryKey: ['doc-series-forms'],
+    queryFn:  docSeriesApi.listForms,
+    staleTime: 120_000,
+  })
+
+  const modules = [...new Set(forms.map(f => f.module_code).filter(Boolean))].sort()
+
+  const filteredForms = moduleFilter
+    ? forms.filter(f => f.module_code === moduleFilter)
+    : forms
+
+  const filteredRows = rows.filter(r => {
+    if (formFilter && r.form_code !== formFilter) return false
+    if (moduleFilter) {
+      const f = forms.find(x => x.form_code === r.form_code)
+      if (!f || f.module_code !== moduleFilter) return false
+    }
+    return true
+  })
+
+  const getFormLabel = (code) => forms.find(f => f.form_code === code)?.display_name || code
+
+  // ── Mutations ──
+  const deleteMut = useMutation({
+    mutationFn: docSeriesApi.remove,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['doc-series'] }),
+  })
+
+  const toggleCounters = async (id) => {
+    if (expandedId === id) { setExpanded(null); return }
+    const data = await docSeriesApi.listCounters(id)
+    setCounters(data)
+    setExpanded(id)
+  }
+
+  const openCreate = () => { setEditing(null); setModal(true) }
+  const openEdit   = (row) => { setEditing(row); setModal(true) }
+
+  return (
+    <div className="p-6 max-w-[1400px] mx-auto space-y-5">
+
+      {/* ── Header ── */}
+      <div className="flex items-start justify-between">
+        <div className="flex items-center gap-3">
+          <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-md shadow-indigo-200">
+            <Hash className="h-5 w-5 text-white" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold text-slate-800 tracking-tight">Document Series</h1>
+            <p className="text-xs text-slate-400 mt-0.5">Auto-generated record numbers per form, per scope</p>
+          </div>
+        </div>
+        <button
+          onClick={openCreate}
+          className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-all shadow-sm shadow-indigo-200 active:scale-95"
+        >
+          <Plus className="h-4 w-4" />
+          New Series
+        </button>
+      </div>
+
+      {/* ── Stats strip ── */}
+      {!isLoading && rows.length > 0 && (
+        <div className="grid grid-cols-3 gap-3">
+          {[
+            { label: 'Total Series', value: rows.length, icon: Database, color: 'text-indigo-600 bg-indigo-50' },
+            { label: 'Active', value: rows.filter(r => r.is_active).length, icon: CheckCircle2, color: 'text-emerald-600 bg-emerald-50' },
+            { label: 'In Use (Locked)', value: rows.filter(r => r.is_locked).length, icon: Lock, color: 'text-amber-600 bg-amber-50' },
+          ].map(s => (
+            <div key={s.label} className="bg-white rounded-xl ring-1 ring-slate-200/60 px-4 py-3 flex items-center gap-3">
+              <div className={`h-8 w-8 rounded-lg flex items-center justify-center ${s.color}`}>
+                <s.icon className="h-4 w-4" />
+              </div>
+              <div>
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{s.label}</p>
+                <p className="text-lg font-bold text-slate-800 leading-tight">{s.value}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* ── Filter bar ── */}
+      <div className="bg-white rounded-2xl ring-1 ring-slate-200/60 px-5 py-4">
+        <div className="flex items-end gap-4 flex-wrap">
+          <div className="flex items-center gap-2 self-end pb-1.5">
+            <SlidersHorizontal className="h-3.5 w-3.5 text-slate-400" />
+            <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Filter</span>
+          </div>
+
+          {/* Module */}
+          <div className="flex flex-col gap-1 min-w-[160px]">
+            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest pl-1">Module</label>
+            <div className="relative">
+              <select
+                value={moduleFilter}
+                onChange={e => { setModule(e.target.value); setFormF('') }}
+                className={`w-full pl-3 pr-8 py-2 text-sm border rounded-xl appearance-none transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 ${moduleFilter ? 'bg-indigo-50 border-indigo-300 text-indigo-800 font-medium' : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'}`}
+              >
+                <option value="">All Modules</option>
+                {modules.map(m => <option key={m} value={m}>{m}</option>)}
+              </select>
+              <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
+            </div>
+          </div>
+
+          {/* Form */}
+          <div className="flex flex-col gap-1 min-w-[200px]">
+            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest pl-1">Form</label>
+            <div className="relative">
+              <select
+                value={formFilter}
+                onChange={e => setFormF(e.target.value)}
+                className={`w-full pl-3 pr-8 py-2 text-sm border rounded-xl appearance-none transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 ${formFilter ? 'bg-indigo-50 border-indigo-300 text-indigo-800 font-medium' : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'}`}
+              >
+                <option value="">All Forms</option>
+                {filteredForms.map(f => <option key={f.form_code} value={f.form_code}>{f.display_name}</option>)}
+              </select>
+              <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
+            </div>
+          </div>
+
+          {(moduleFilter || formFilter) && (
+            <button
+              onClick={() => { setModule(''); setFormF('') }}
+              className="flex items-center gap-1.5 self-end mb-0.5 px-3 py-2 text-xs font-semibold text-slate-500 hover:text-red-600 border border-slate-200 hover:border-red-200 hover:bg-red-50 rounded-xl transition-all"
+            >
+              <RotateCcw className="h-3 w-3" />
+              Clear
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* ── Table ── */}
+      <div className="bg-white rounded-2xl shadow-sm ring-1 ring-slate-200/60 overflow-hidden">
+
+        {/* Meta bar */}
+        <div className="flex items-center justify-between px-5 py-3 border-b border-slate-100 bg-gradient-to-r from-slate-50 to-white">
+          <div className="flex items-center gap-3">
+            {isLoading ? <Skeleton className="h-5 w-24" /> : (
+              <>
+                <span className="text-xs font-semibold text-slate-600">
+                  {filteredRows.length} {filteredRows.length === 1 ? 'series' : 'series'}
+                </span>
+                {filteredRows.filter(r => r.is_active).length > 0 && (
+                  <span className="flex items-center gap-1 text-xs text-emerald-600 font-medium px-2 py-0.5 bg-emerald-50 rounded-full">
+                    <CheckCircle2 className="h-3 w-3" />
+                    {filteredRows.filter(r => r.is_active).length} active
+                  </span>
+                )}
+              </>
+            )}
+          </div>
+          <button
+            onClick={() => qc.invalidateQueries({ queryKey: ['doc-series'] })}
+            className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
+            title="Refresh"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="min-w-full">
+            <thead>
+              <tr className="border-b border-slate-100">
+                {['Form', 'T-Code', 'Number Format', 'Scope', 'Reset', 'Target Col', 'Max Used', 'Start', 'Status', ''].map(h => (
+                  <th key={h} className="px-3 py-3 text-left text-[10px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+
+            {isLoading ? (
+              <tbody>
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <tr key={i} className="border-b border-slate-100">
+                    {Array.from({ length: 9 }).map((_, j) => (
+                      <td key={j} className="px-3 py-3"><Skeleton className="h-3.5 w-16" /></td>
+                    ))}
+                    <td className="px-3 py-3"><Skeleton className="h-7 w-14 ml-auto" /></td>
+                  </tr>
+                ))}
+              </tbody>
+            ) : filteredRows.length === 0 ? (
+              <tbody>
+                <tr>
+                  <td colSpan={10} className="py-20 text-center">
+                    <div className="flex flex-col items-center gap-3">
+                      <div className="h-14 w-14 rounded-2xl bg-slate-100 flex items-center justify-center">
+                        <Hash className="h-7 w-7 text-slate-300" />
+                      </div>
+                      <p className="text-sm font-medium text-slate-400">No series configured</p>
+                      <p className="text-xs text-slate-300">Click "New Series" to create one</p>
+                      <button
+                        onClick={openCreate}
+                        className="mt-1 px-4 py-2 text-xs font-semibold text-indigo-600 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 rounded-xl transition-colors"
+                      >
+                        + New Series
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            ) : (
+              <tbody>
+                {filteredRows.map((row, idx) => (
+                  <React.Fragment key={row.id}>
+                    <tr className={`group border-b border-slate-50 transition-colors duration-100 hover:bg-indigo-50/40 ${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/40'}`}>
+
+                      {/* Form */}
+                      <td className="px-3 py-2.5">
+                        <p className="text-xs font-semibold text-slate-800 whitespace-nowrap">{getFormLabel(row.form_code)}</p>
+                        <p className="text-[10px] font-mono text-slate-400 mt-0.5">{row.form_code}</p>
+                      </td>
+
+                      {/* T-Code */}
+                      <td className="px-3 py-2.5">
+                        {row.trans_type_code
+                          ? <span className="inline-flex items-center text-[10px] font-bold font-mono text-violet-700 bg-violet-50 border border-violet-200 px-1.5 py-0.5 rounded-lg">{row.trans_type_code}</span>
+                          : <span className="text-slate-300">—</span>}
+                      </td>
+
+                      {/* Number format preview */}
+                      <td className="px-3 py-2.5">
+                        <span className="font-mono text-[11px] font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-lg border border-indigo-100 whitespace-nowrap">
+                          {row.prefix}{row.separator}
+                          {row.include_period_in_no && row.reset_period !== 'NEVER' ? '‹period›' + row.separator : ''}
+                          {'0'.repeat(Math.min(row.zero_padding, 5))}
+                        </span>
+                      </td>
+
+                      {/* Scope */}
+                      <td className="px-3 py-2.5">
+                        <span className={`inline-flex text-[10px] font-semibold border px-1.5 py-0.5 rounded-full whitespace-nowrap ${SCOPE_COLOR[row.scope_level] || SCOPE_COLOR.TENANT}`}>
+                          {row.scope_level}
+                        </span>
+                      </td>
+
+                      {/* Reset */}
+                      <td className="px-3 py-2.5">
+                        <span className="text-[11px] text-slate-600 whitespace-nowrap">{RESET_LABEL[row.reset_period] || row.reset_period}</span>
+                      </td>
+
+                      {/* Target column */}
+                      <td className="px-3 py-2.5">
+                        {row.target_column
+                          ? <span className="font-mono text-[11px] text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded whitespace-nowrap">{row.target_column}</span>
+                          : <span className="text-slate-300 text-xs">—</span>}
+                      </td>
+
+                      {/* Max used */}
+                      <td className="px-3 py-2.5">
+                        {row.max_used != null
+                          ? <span className="inline-flex items-center gap-1 text-[11px] font-bold font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-lg">
+                              <TrendingUp className="h-3 w-3" />
+                              {row.max_used}
+                            </span>
+                          : <span className="text-[10px] text-slate-300 italic">not started</span>}
+                      </td>
+
+                      {/* Start From */}
+                      <td className="px-3 py-2.5">
+                        <span className="font-mono text-[11px] font-semibold text-slate-600">{row.start_from}</span>
+                      </td>
+
+                      {/* Status */}
+                      <td className="px-3 py-2.5">
+                        <div className="flex items-center gap-1 flex-wrap">
+                          {row.is_locked
+                            ? <span title="Locked — in use, config frozen" className="flex items-center gap-0.5 text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-full whitespace-nowrap">
+                                <Lock className="h-2.5 w-2.5" /> Locked
+                              </span>
+                            : <span className="flex items-center gap-1 text-[10px] text-slate-400">
+                                <Unlock className="h-2.5 w-2.5" />
+                              </span>}
+                          <span className={`text-[10px] font-semibold border px-1.5 py-0.5 rounded-full whitespace-nowrap ${row.is_active ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : 'text-slate-500 bg-slate-100 border-slate-200'}`}>
+                            {row.is_active ? 'Active' : 'Inactive'}
+                          </span>
+                        </div>
+                      </td>
+
+                      {/* Actions */}
+                      <td className="px-3 py-2.5">
+                        <div className="flex items-center justify-end gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <button
+                            onClick={() => toggleCounters(row.id)}
+                            title="Counter history"
+                            className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-100 rounded-lg transition-colors"
+                          >
+                            <History className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            onClick={() => openEdit(row)}
+                            title={row.is_locked ? 'Locked — only Active can change' : 'Edit'}
+                            className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-100 rounded-lg transition-colors"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                          {!row.is_locked && (
+                            <button
+                              onClick={() => deleteMut.mutate(row.id)}
+                              title="Delete"
+                              className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+
+                    {/* Counters row */}
+                    {expandedId === row.id && (
+                      <tr className="bg-indigo-50/30">
+                        <td colSpan={10} className="px-0 py-0 border-b border-indigo-100">
+                          <CountersPanel
+                            counters={counters}
+                            seriesId={row.id}
+                            startFrom={row.start_from}
+                            onClose={() => setExpanded(null)}
+                            onReset={async (pid) => {
+                              await docSeriesApi.resetCounter(row.id, pid, 'manual reset')
+                              const data = await docSeriesApi.listCounters(row.id)
+                              setCounters(data)
+                            }}
+                          />
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
+                ))}
+              </tbody>
+            )}
+          </table>
+        </div>
+      </div>
+
+      {/* ── Modal ── */}
+      {modalOpen && (
+        <SeriesModal
+          editing={editing}
+          tCodes={tCodes}
+          forms={forms}
+          modules={modules}
+          onClose={() => setModal(false)}
+          onSaved={() => {
+            setModal(false)
+            qc.invalidateQueries({ queryKey: ['doc-series'] })
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+// ─── Counters panel ───────────────────────────────────────────────────────────
+
+function CountersPanel({ counters, onClose, onReset }) {
+  return (
+    <div className="px-6 py-4">
+      <div className="flex items-center justify-between mb-3">
+        <div className="flex items-center gap-2">
+          <History className="h-3.5 w-3.5 text-indigo-500" />
+          <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Period Counters</span>
+        </div>
+        <button onClick={onClose} className="p-1 text-slate-300 hover:text-slate-500 rounded transition-colors">
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      {counters.length === 0 ? (
+        <p className="text-xs text-slate-400 italic py-2">No counters yet — numbers have not been generated for this series.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="min-w-full text-xs">
+            <thead>
+              <tr className="border-b border-indigo-100">
+                {['Period', 'Sequence Name', 'Max Used', 'Last Reset', ''].map(h => (
+                  <th key={h} className="pb-2 pr-8 text-left text-[10px] font-bold text-slate-400 uppercase tracking-widest">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {counters.map(c => (
+                <tr key={c.id} className="border-b border-indigo-50 last:border-0">
+                  <td className="py-2 pr-8">
+                    <span className="font-mono font-semibold text-indigo-700 bg-indigo-100 px-2 py-0.5 rounded">{c.period_key}</span>
+                  </td>
+                  <td className="py-2 pr-8">
+                    <span className="font-mono text-slate-500">{c.seq_name}</span>
+                  </td>
+                  <td className="py-2 pr-8">
+                    <span className="font-mono font-bold text-emerald-700">{c.last_value ?? '—'}</span>
+                  </td>
+                  <td className="py-2 pr-8 text-slate-400">
+                    {c.reset_at ? new Date(c.reset_at).toLocaleString() : '—'}
+                  </td>
+                  <td className="py-2">
+                    <button
+                      onClick={() => onReset(c.period_key)}
+                      className="px-2.5 py-1 text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 hover:bg-amber-100 rounded-lg transition-colors"
+                    >
+                      Reset
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ─── Series Modal ─────────────────────────────────────────────────────────────
+
+function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
+  const qc = useQueryClient()
+  const { user } = useAuth()
+  const isSuperAdmin = user?.is_superuser === true
+  const isEdit   = !!editing
+  const isLocked = editing?.is_locked ?? false
+
+  const [form, setForm]     = useState(EMPTY)
+  const [modSel, setModSel] = useState('')
+  const [columns, setColumns] = useState([])
+  const [colsLoading, setColsLoading] = useState(false)
+  const [err, setErr]       = useState('')
+
+  const { data: tenants = [] } = useQuery({
+    queryKey: ['doc-series-tenants'],
+    queryFn:  docSeriesApi.listTenants,
+    enabled:  isSuperAdmin,
+    staleTime: 120_000,
+  })
+
+  // preview
+  const preview = buildPreview(form)
+
+  useEffect(() => {
+    if (editing) {
+      setForm({
+        tenant_id:            editing.tenant_id || '',
+        trans_type_code:      editing.trans_type_code || '',
+        form_code:            editing.form_code,
+        prefix:               editing.prefix,
+        separator:            editing.separator,
+        zero_padding:         editing.zero_padding,
+        start_from:           editing.start_from,
+        reset_period:         editing.reset_period,
+        fy_start_month:       editing.fy_start_month,
+        include_period_in_no: editing.include_period_in_no,
+        period_format:        editing.period_format,
+        scope_level:          editing.scope_level,
+        scope_entity_id:      editing.scope_entity_id || '',
+        scope_branch_id:      editing.scope_branch_id || '',
+        target_column:        editing.target_column || '',
+        is_active:            editing.is_active,
+      })
+      const f = forms.find(x => x.form_code === editing.form_code)
+      setModSel(f?.module_code || '')
+    } else {
+      setForm(EMPTY)
+      setModSel('')
+    }
+    setErr('')
+  }, [editing, forms])
+
+  // Load columns when form_code changes
+  useEffect(() => {
+    if (!form.form_code) { setColumns([]); return }
+    setColsLoading(true)
+    docSeriesApi.listColumns(form.form_code)
+      .then(setColumns)
+      .catch(() => setColumns([]))
+      .finally(() => setColsLoading(false))
+  }, [form.form_code])
+
+  const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
+  const disabled = (field) => isLocked && field !== 'is_active'
+
+  const filteredForms = modSel ? forms.filter(f => f.module_code === modSel) : forms
+
+  const saveMut = useMutation({
+    mutationFn: (payload) => isEdit
+      ? docSeriesApi.update(editing.id, payload)
+      : docSeriesApi.create(payload),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['doc-series'] })
+      onSaved()
+    },
+    onError: (e) => setErr(e?.response?.data?.detail || 'Save failed'),
+  })
+
+  const handleSave = () => {
+    setErr('')
+    if (isSuperAdmin && !isEdit && !form.tenant_id) return setErr('Please select a tenant')
+    if (!form.form_code)    return setErr('Please select a form')
+    if (!form.prefix.trim()) return setErr('Prefix is required')
+    if (!form.reset_period) return setErr('Reset period is required')
+    saveMut.mutate({
+      ...form,
+      tenant_id:       form.tenant_id ? Number(form.tenant_id) : null,
+      scope_entity_id: form.scope_entity_id || null,
+      scope_branch_id: form.scope_branch_id || null,
+      trans_type_code: form.trans_type_code || null,
+      target_column:   form.target_column || null,
+      zero_padding:    Number(form.zero_padding),
+      start_from:      Number(form.start_from),
+      fy_start_month:  Number(form.fy_start_month),
+    })
+  }
+
+  return (
+    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-start justify-center z-50 overflow-y-auto pt-8 pb-10 px-4">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl ring-1 ring-slate-200/60 overflow-hidden">
+
+        {/* Header */}
+        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-gradient-to-r from-slate-50 to-white">
+          <div className="flex items-center gap-3">
+            <div className={`h-8 w-8 rounded-xl flex items-center justify-center ${isLocked ? 'bg-amber-50' : 'bg-indigo-50'}`}>
+              {isLocked
+                ? <Lock className="h-4 w-4 text-amber-500" />
+                : <Hash className="h-4 w-4 text-indigo-500" />}
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-slate-800">
+                {isEdit ? 'Edit Series' : 'New Document Series'}
+              </h2>
+              {isLocked && (
+                <p className="text-[11px] text-amber-600 font-medium mt-0.5">
+                  This series is in use — only Active status can be changed
+                </p>
+              )}
+            </div>
+          </div>
+          <button onClick={onClose} className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="px-6 py-5 space-y-5">
+
+          {/* Error */}
+          {err && (
+            <div className="flex items-center gap-2 px-4 py-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700">
+              <AlertTriangle className="h-4 w-4 flex-shrink-0" />
+              {err}
+            </div>
+          )}
+
+          {/* Preview banner */}
+          {preview && (
+            <div className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-indigo-50 to-violet-50 border border-indigo-100 rounded-xl">
+              <div className="flex items-center gap-2">
+                <Eye className="h-3.5 w-3.5 text-indigo-400" />
+                <span className="text-[11px] font-bold text-indigo-400 uppercase tracking-wider">First number preview</span>
+              </div>
+              <span className="font-mono text-base font-bold text-indigo-700 tracking-wider">{preview}</span>
+            </div>
+          )}
+
+          {/* Locked notice */}
+          {isLocked && (
+            <div className="flex items-center gap-2 px-4 py-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-700">
+              <Shield className="h-3.5 w-3.5 flex-shrink-0" />
+              Series is locked after first use. Only the <strong>Active</strong> toggle can be changed.
+            </div>
+          )}
+
+          {/* ── Row 1: T-Code + Active ── */}
+          <div className="grid grid-cols-2 gap-x-6 gap-y-4">
+
+            {/* Tenant — superadmin only */}
+            {isSuperAdmin && (
+              <div className="col-span-2">
+                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                  Tenant <span className="text-red-400">*</span>
+                  <span className="ml-2 text-[10px] font-normal text-amber-600 normal-case">
+                    — assign so branch users can match this series
+                  </span>
+                </label>
+                <div className="relative">
+                  <select
+                    value={form.tenant_id}
+                    onChange={e => set('tenant_id', e.target.value)}
+                    disabled={isEdit && !!editing?.tenant_id}
+                    className={`input w-full pr-8 appearance-none ${!form.tenant_id ? 'border-amber-300 bg-amber-50' : ''}`}
+                  >
+                    <option value="">— Select tenant —</option>
+                    {tenants.map(t => (
+                      <option key={t.tenant_id} value={t.tenant_id}>
+                        [{t.tenant_code}] {t.tenant_name}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
+                </div>
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                Transaction Type Code
+              </label>
+              <div className="relative">
+                <select
+                  value={form.trans_type_code}
+                  onChange={e => set('trans_type_code', e.target.value)}
+                  disabled={disabled('trans_type_code')}
+                  className="input w-full pr-8 appearance-none"
+                >
+                  <option value="">— None —</option>
+                  {tCodes.map(t => (
+                    <option key={t.trans_type_code} value={t.trans_type_code}>
+                      {t.trans_type_code} — {t.trans_type_name}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
+              </div>
+            </div>
+
+            <div className="flex items-end pb-1">
+              <label className="flex items-center gap-3 cursor-pointer select-none">
+                <div
+                  onClick={() => !disabled('is_active') && set('is_active', !form.is_active)}
+                  className={`relative h-6 w-11 rounded-full transition-colors duration-200 cursor-pointer ${form.is_active ? 'bg-emerald-500' : 'bg-slate-300'}`}
+                >
+                  <span className={`absolute top-0.5 left-0.5 h-5 w-5 bg-white rounded-full shadow transition-transform duration-200 ${form.is_active ? 'translate-x-5' : 'translate-x-0'}`} />
+                </div>
+                <span className="text-sm font-semibold text-slate-700">Active</span>
+              </label>
+            </div>
+
+            {/* Module filter */}
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                Module <span className="text-slate-300 font-normal normal-case">(filter forms)</span>
+              </label>
+              <div className="relative">
+                <select
+                  value={modSel}
+                  onChange={e => { setModSel(e.target.value); set('form_code', '') }}
+                  disabled={disabled('form_code')}
+                  className="input w-full pr-8 appearance-none"
+                >
+                  <option value="">All Modules</option>
+                  {modules.map(m => <option key={m} value={m}>{m}</option>)}
+                </select>
+                <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
+              </div>
+            </div>
+
+            {/* Form */}
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                Form <span className="text-red-400">*</span>
+              </label>
+              <div className="relative">
+                <select
+                  value={form.form_code}
+                  onChange={e => set('form_code', e.target.value)}
+                  disabled={disabled('form_code')}
+                  className="input w-full pr-8 appearance-none"
+                  required
+                >
+                  <option value="">Select a form…</option>
+                  {filteredForms.map(f => <option key={f.form_code} value={f.form_code}>{f.display_name}</option>)}
+                </select>
+                <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
+              </div>
+            </div>
+
+            {/* Prefix */}
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                Prefix <span className="text-red-400">*</span>
+              </label>
+              <input
+                type="text"
+                value={form.prefix}
+                onChange={e => set('prefix', e.target.value.toUpperCase())}
+                disabled={disabled('prefix')}
+                placeholder="e.g. PO, INV, GRN"
+                className="input w-full font-mono font-bold tracking-widest"
+              />
+            </div>
+
+            {/* Separator */}
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Separator</label>
+              <div className="relative">
+                <select
+                  value={form.separator}
+                  onChange={e => set('separator', e.target.value)}
+                  disabled={disabled('separator')}
+                  className="input w-full pr-8 appearance-none font-mono"
+                >
+                  {SEPARATORS.map(s => <option key={s.value || '__none'} value={s.value}>{s.label}</option>)}
+                </select>
+                <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
+              </div>
+            </div>
+
+            {/* Number digits */}
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Number Digits (padding)</label>
+              <input
+                type="number"
+                min="1" max="10"
+                value={form.zero_padding}
+                onChange={e => set('zero_padding', Math.max(1, parseInt(e.target.value) || 1))}
+                disabled={disabled('zero_padding')}
+                className="input w-full font-mono"
+              />
+              <p className="text-[11px] text-slate-400 mt-1 font-mono">
+                Example: {String(1).padStart(form.zero_padding || 5, '0')}
+              </p>
+            </div>
+
+            {/* Start From */}
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Start From</label>
+              <input
+                type="number"
+                min="1"
+                value={form.start_from}
+                onChange={e => set('start_from', Math.max(1, parseInt(e.target.value) || 1))}
+                disabled={disabled('start_from')}
+                className="input w-full font-mono"
+              />
+              <p className="text-[11px] text-slate-400 mt-1">First number in the sequence (e.g. 1000)</p>
+            </div>
+
+            {/* Reset period */}
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                Reset Period <span className="text-red-400">*</span>
+              </label>
+              <div className="relative">
+                <select
+                  value={form.reset_period}
+                  onChange={e => set('reset_period', e.target.value)}
+                  disabled={disabled('reset_period')}
+                  className="input w-full pr-8 appearance-none"
+                >
+                  {RESET_PERIODS.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
+                </select>
+                <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
+              </div>
+            </div>
+
+            {/* FY Start Month */}
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">FY Start Month</label>
+              <input
+                type="number"
+                min="1" max="12"
+                value={form.fy_start_month}
+                onChange={e => set('fy_start_month', Math.min(12, Math.max(1, parseInt(e.target.value) || 4)))}
+                disabled={disabled('fy_start_month')}
+                className="input w-full"
+              />
+              <p className="text-[11px] text-slate-400 mt-1">1 = Jan, 4 = Apr (India standard)</p>
+            </div>
+
+            {/* Period format */}
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Period Format</label>
+              <div className="relative">
+                <select
+                  value={form.period_format}
+                  onChange={e => set('period_format', e.target.value)}
+                  disabled={disabled('period_format')}
+                  className="input w-full pr-8 appearance-none"
+                >
+                  {PERIOD_FORMATS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
+                </select>
+                <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
+              </div>
+            </div>
+
+            {/* Include period toggle */}
+            <div className="flex items-center">
+              <label className="flex items-center gap-3 cursor-pointer select-none">
+                <div
+                  onClick={() => !disabled('include_period_in_no') && set('include_period_in_no', !form.include_period_in_no)}
+                  className={`relative h-6 w-11 rounded-full transition-colors duration-200 cursor-pointer ${form.include_period_in_no ? 'bg-indigo-500' : 'bg-slate-300'} ${disabled('include_period_in_no') ? 'opacity-50 cursor-not-allowed' : ''}`}
+                >
+                  <span className={`absolute top-0.5 left-0.5 h-5 w-5 bg-white rounded-full shadow transition-transform duration-200 ${form.include_period_in_no ? 'translate-x-5' : 'translate-x-0'}`} />
+                </div>
+                <span className="text-sm text-slate-700">Include period in number</span>
+              </label>
+            </div>
+
+            {/* Scope */}
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Scope</label>
+              <div className="relative">
+                <select
+                  value={form.scope_level}
+                  onChange={e => set('scope_level', e.target.value)}
+                  disabled={disabled('scope_level')}
+                  className="input w-full pr-8 appearance-none"
+                >
+                  {SCOPE_LEVELS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
+                </select>
+                <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
+              </div>
+            </div>
+
+            {/* Target column */}
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                Save Number Into Column
+                {colsLoading && <Loader2 className="inline h-3 w-3 animate-spin ml-2 text-slate-400" />}
+              </label>
+              <div className="relative">
+                <select
+                  value={form.target_column}
+                  onChange={e => set('target_column', e.target.value)}
+                  disabled={disabled('target_column') || colsLoading}
+                  className="input w-full pr-8 appearance-none font-mono"
+                >
+                  <option value="">— Don't save —</option>
+                  {columns.map(c => (
+                    <option key={c.column_code} value={c.column_code}>
+                      {c.column_code}  ({c.column_label})
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
+              </div>
+            </div>
+
+          </div>
+
+          {/* ── Footer buttons ── */}
+          <div className="flex gap-2 justify-end pt-4 border-t border-slate-100">
+            <button
+              onClick={onClose}
+              className="px-4 py-2.5 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleSave}
+              disabled={saveMut.isPending}
+              className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 rounded-xl transition-all shadow-sm shadow-indigo-200 active:scale-95"
+            >
+              {saveMut.isPending
+                ? <><Loader2 className="h-4 w-4 animate-spin" /> Saving…</>
+                : isEdit ? 'Save Changes' : 'Create Series'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

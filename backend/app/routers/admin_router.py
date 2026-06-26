@@ -1,0 +1,667 @@
+from __future__ import annotations
+from typing import Optional, List
+from fastapi import APIRouter, Depends, HTTPException, Body
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, delete, or_
+from pydantic import BaseModel
+import httpx
+from app.core.database import get_db
+from app.core.dependencies import get_current_user
+from app.core.config import settings
+from app.models.config_models import (
+    CfgGenTable, CfgGenColumn, CfgGenMigration,
+    CfgWorkflow, CfgModule, CfgCustomMaster,
+)
+
+router = APIRouter(prefix="/admin", tags=["Admin"])
+
+
+BUILTIN_MASTER_TABLES = [
+    {"code": "financial_years", "name": "Financial Years",  "group": "Core"},
+    {"code": "departments",     "name": "Departments",       "group": "Core"},
+    {"code": "offices",         "name": "Offices",           "group": "Core"},
+    {"code": "budget_heads",    "name": "Budget Heads",      "group": "Core"},
+    {"code": "app_users",       "name": "Users",             "group": "Core"},
+    {"code": "roles",           "name": "Roles",             "group": "Core"},
+    {"code": "countries",       "name": "Countries",         "group": "Geographic"},
+    {"code": "states",          "name": "States / UTs",      "group": "Geographic"},
+    {"code": "cities",          "name": "Cities",            "group": "Geographic"},
+]
+
+
+# ─── Schemas ──────────────────────────────────────────────────────────────────
+
+class TableCreate(BaseModel):
+    table_code:        str
+    table_name:        str
+    display_name:      str
+    module_code:       str
+    icon:              Optional[str]  = None
+    workflow_code:     Optional[str]  = None
+    number_prefix:     Optional[str]  = None
+    order_index:       int            = 0
+    form_type:         str            = 'SINGLE'   # SINGLE | HEAD_LINES | VARIANT
+    lines_table_code:  Optional[str]  = None        # used when form_type=HEAD_LINES
+    base_table_code:   Optional[str]  = None        # used when form_type=VARIANT
+    fixed_filters:     Optional[dict] = None        # used when form_type=VARIANT e.g. {"transaction_type": "RECEIPT"}
+    is_backend_only:   bool           = False       # table only — no form UI or router generated
+
+
+class OrderUpdate(BaseModel):
+    order_index: int
+
+
+class ColumnCreate(BaseModel):
+    column_code:         str
+    column_label:        str
+    data_type:           str
+    is_required:         bool            = False
+    is_nullable:         bool            = True
+    default_value:       Optional[str]   = None
+    ref_type:            Optional[str]   = None
+    ref_target:          Optional[str]   = None
+    ref_filter:          Optional[str]   = None
+    ref_display_fields:  Optional[str]   = None
+    static_options:      Optional[list]  = None
+    ref_config:          Optional[dict]  = None
+    show_in_list:        bool            = False
+    show_in_form:        bool            = True
+    is_list_filter:      bool            = False
+    section_name:        Optional[str]   = None
+    help_text:           Optional[str]   = None
+    placeholder:         Optional[str]   = None
+    col_span:            int             = 1
+    order_index:         int             = 0
+    code_snippet:        Optional[str]   = None
+    is_multi_select:     bool            = False
+    is_shuttle_field:    bool            = False
+    lookup_limit:        Optional[int]   = None
+    is_encrypted:        bool            = False
+
+
+# ─── Lookup endpoints ──────────────────────────────────────────────────────────
+
+@router.get("/modules")
+async def list_modules(
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    result = await db.execute(
+        select(CfgModule)
+        .where(CfgModule.is_active == True)
+        .order_by(CfgModule.order_index, CfgModule.module_code)
+    )
+    return [
+        {"module_code": m.module_code, "module_name": m.module_name, "icon": m.icon}
+        for m in result.scalars().all()
+    ]
+
+
+@router.get("/master-tables")
+async def list_master_tables(
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    result = await db.execute(
+        select(CfgCustomMaster).where(CfgCustomMaster.is_active == True).order_by(CfgCustomMaster.master_name)
+    )
+    custom = [
+        {"code": m.table_name, "name": m.master_name, "group": "Custom"}
+        for m in result.scalars().all()
+    ]
+    return BUILTIN_MASTER_TABLES + custom
+
+
+@router.get("/field-library")
+async def list_field_library(
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    from app.models.config_models import CfgFieldLibrary
+    result = await db.execute(select(CfgFieldLibrary).order_by(CfgFieldLibrary.order_hint))
+    return [_flib_to_dict(f) for f in result.scalars().all()]
+
+
+@router.post("/field-library", status_code=201)
+async def create_field_library(
+    payload: dict,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    from app.models.config_models import CfgFieldLibrary
+    exists = await db.execute(
+        select(CfgFieldLibrary).where(CfgFieldLibrary.field_code == payload.get("field_code"))
+    )
+    if exists.scalar_one_or_none():
+        raise HTTPException(400, f"Field code '{payload.get('field_code')}' already exists")
+    fld = CfgFieldLibrary(**{k: v for k, v in payload.items() if k != "id"})
+    db.add(fld)
+    await db.commit()
+    await db.refresh(fld)
+    return _flib_to_dict(fld)
+
+
+@router.put("/field-library/{field_id}")
+async def update_field_library(
+    field_id: int,
+    payload: dict,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    from app.models.config_models import CfgFieldLibrary
+    result = await db.execute(select(CfgFieldLibrary).where(CfgFieldLibrary.id == field_id))
+    fld = result.scalar_one_or_none()
+    if not fld:
+        raise HTTPException(404, "Field not found")
+    for k, v in payload.items():
+        if k not in ("id", "field_code", "created_at") and hasattr(fld, k):
+            setattr(fld, k, v)
+    await db.commit()
+    await db.refresh(fld)
+    return _flib_to_dict(fld)
+
+
+def _flib_to_dict(f) -> dict:
+    return {
+        "id":                  f.id,
+        "field_code":          f.field_code,
+        "field_label":         f.field_label,
+        "data_type":           f.data_type,
+        "ref_type":            f.ref_type,
+        "ref_target":          f.ref_target,
+        "ref_filter":          f.ref_filter,
+        "ref_display_fields":  f.ref_display_fields,
+        "static_options":      f.static_options,
+        "is_required":         f.is_required,
+        "show_in_list":        f.show_in_list,
+        "show_in_form":        f.show_in_form if f.show_in_form is not None else True,
+        "is_common_field":     f.is_common_field,
+        "default_value":       f.default_value,
+        "category":            f.category,
+        "order_hint":          f.order_hint,
+        "help_text":           f.help_text,
+    }
+
+
+# ─── Table CRUD ───────────────────────────────────────────────────────────────
+
+@router.get("/tables")
+async def list_tables(
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    # Exclude LINES sub-tables — they are managed through the parent HEAD form
+    result = await db.execute(
+        select(CfgGenTable)
+        .where(or_(CfgGenTable.form_type.is_(None), CfgGenTable.form_type != 'LINES'))
+        .order_by(CfgGenTable.module_code, CfgGenTable.order_index)
+    )
+    tables = result.scalars().all()
+    out = []
+    for t in tables:
+        # count columns
+        col_result = await db.execute(
+            select(CfgGenColumn).where(CfgGenColumn.table_code == t.table_code)
+        )
+        cols = col_result.scalars().all()
+        out.append({
+            "id":               t.id,
+            "table_code":       t.table_code,
+            "table_name":       t.table_name,
+            "display_name":     t.display_name,
+            "module_code":      t.module_code,
+            "icon":             t.icon,
+            "workflow_code":    t.workflow_code,
+            "number_prefix":    t.number_prefix,
+            "is_generated":     t.is_generated,
+            "is_active":        t.is_active,
+            "is_backend_only":        getattr(t, 'is_backend_only', False),
+            "save_button_position":   getattr(t, 'save_button_position', 'BOTTOM'),
+            "order_index":      t.order_index,
+            "form_type":        t.form_type if t.form_type else 'SINGLE',
+            "lines_table_code": t.lines_table_code,
+            "base_table_code":  t.base_table_code,
+            "fixed_filters":    t.fixed_filters or {},
+            "column_count":     len(cols),
+            "created_at":       t.created_at.isoformat() if t.created_at else None,
+        })
+    return out
+
+
+@router.post("/tables", status_code=201)
+async def create_table(
+    payload: TableCreate,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    # Check code not already used
+    exists = await db.execute(
+        select(CfgGenTable).where(CfgGenTable.table_code == payload.table_code)
+    )
+    if exists.scalar_one_or_none():
+        raise HTTPException(400, f"Table code '{payload.table_code}' already exists")
+
+    # For HEAD_LINES: auto-derive lines_table_code before saving
+    data = payload.model_dump()
+    if data.get('form_type') == 'HEAD_LINES':
+        data['lines_table_code'] = f"{data['table_code']}_lines"
+
+    table = CfgGenTable(**data)
+    db.add(table)
+    await db.commit()
+    await db.refresh(table)
+
+    # ── Auto-add common fields from field library (HEAD fields only; skip for variants) ──────
+    if table.base_table_code:
+        # VARIANT form — columns come from the base table at generation time; skip auto-add
+        return _table_to_dict(table)
+
+    from app.models.config_models import CfgFieldLibrary
+    lib_result = await db.execute(
+        select(CfgFieldLibrary)
+        .where(CfgFieldLibrary.is_common_field == True)  # noqa: E712
+        .order_by(CfgFieldLibrary.order_hint)
+    )
+    common_fields = lib_result.scalars().all()
+    for idx, fld in enumerate(common_fields):
+        db.add(CfgGenColumn(
+            table_code=table.table_code,
+            column_code=fld.field_code,
+            column_label=fld.field_label,
+            data_type=fld.data_type,
+            ref_type=fld.ref_type,
+            ref_target=fld.ref_target,
+            is_required=fld.is_required,
+            show_in_list=fld.show_in_list,
+            show_in_form=True,
+            order_index=idx,
+        ))
+    if common_fields:
+        await db.commit()
+
+    # ── HEAD_LINES: auto-create the lines sub-table ───────────────────────
+    if table.form_type == 'HEAD_LINES' and table.lines_table_code:
+        lines_code = table.lines_table_code
+        existing_lines = await db.execute(
+            select(CfgGenTable).where(CfgGenTable.table_code == lines_code)
+        )
+        if not existing_lines.scalar_one_or_none():
+            lines_tbl = CfgGenTable(
+                table_code=lines_code,
+                table_name=f"{table.display_name} Lines",
+                display_name=f"{table.display_name} Lines",
+                module_code=table.module_code,
+                form_type='LINES',
+                number_prefix=f"{(table.number_prefix or table.table_code.upper())}-LN",
+                is_generated=False,
+                is_active=True,
+                order_index=0,
+            )
+            db.add(lines_tbl)
+            await db.flush()
+            # Auto-inject head_id FK column so SQL generation creates the FK automatically
+            db.add(CfgGenColumn(
+                table_code=lines_code,
+                column_code='head_id',
+                column_label='Head Reference',
+                data_type='INTEGER',
+                ref_type='FORM',
+                ref_target=table.table_code,
+                is_required=True,
+                is_nullable=False,
+                show_in_form=False,
+                show_in_list=False,
+                order_index=0,
+            ))
+            await db.commit()
+
+    return _table_to_dict(table)
+
+
+@router.get("/tables/{table_code}")
+async def get_table(
+    table_code: str,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    t = await _get_table_or_404(table_code, db)
+    col_result = await db.execute(
+        select(CfgGenColumn)
+        .where(CfgGenColumn.table_code == table_code)
+        .order_by(CfgGenColumn.order_index)
+    )
+    cols = col_result.scalars().all()
+    d = _table_to_dict(t)
+    d["columns"] = [_col_to_dict(c) for c in cols]
+    return d
+
+
+@router.put("/tables/{table_code}")
+async def update_table(
+    table_code: str,
+    payload: TableCreate,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    t = await _get_table_or_404(table_code, db)
+    # workflow_code is managed exclusively by WorkflowDesigner — never let a
+    # TableEditor save accidentally override it with a stale in-memory value.
+    for k, v in payload.model_dump(exclude={"table_code", "workflow_code"}).items():
+        setattr(t, k, v)
+    await db.commit()
+    await db.refresh(t)
+    return _table_to_dict(t)
+
+
+@router.patch("/tables/{table_code}/backend-only")
+async def set_backend_only(
+    table_code: str,
+    payload: dict = Body(...),
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    t = await _get_table_or_404(table_code, db)
+    t.is_backend_only = bool(payload.get("is_backend_only", False))
+    await db.commit()
+    await db.refresh(t)
+    return _table_to_dict(t)
+
+
+@router.patch("/tables/{table_code}/save-button-position")
+async def set_save_button_position(
+    table_code: str,
+    payload: dict = Body(...),
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    t = await _get_table_or_404(table_code, db)
+    pos = payload.get("save_button_position", "BOTTOM")
+    if pos not in ("HEADER", "BOTTOM", "BOTH"):
+        pos = "BOTTOM"
+    t.save_button_position = pos
+    await db.commit()
+    await db.refresh(t)
+    return _table_to_dict(t)
+
+
+@router.patch("/tables/{table_code}/order")
+async def update_table_order(
+    table_code: str,
+    payload: OrderUpdate,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """Update just the order_index of a form (used by Module Manager drag/reorder)."""
+    t = await _get_table_or_404(table_code, db)
+    t.order_index = payload.order_index
+    await db.commit()
+    return {"ok": True, "table_code": table_code, "order_index": t.order_index}
+
+
+@router.delete("/tables/{table_code}", status_code=204)
+async def delete_table(
+    table_code: str,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    t = await _get_table_or_404(table_code, db)
+    if t.is_generated:
+        raise HTTPException(400, "Cannot delete a generated table. Drop the DB table manually first.")
+    await db.execute(delete(CfgGenColumn).where(CfgGenColumn.table_code == table_code))
+    await db.delete(t)
+    await db.commit()
+
+
+# ─── Column CRUD ─────────────────────────────────────────────────────────────
+
+@router.get("/tables/{table_code}/columns")
+async def list_columns(
+    table_code: str,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    await _get_table_or_404(table_code, db)
+    result = await db.execute(
+        select(CfgGenColumn)
+        .where(CfgGenColumn.table_code == table_code)
+        .order_by(CfgGenColumn.order_index)
+    )
+    return [_col_to_dict(c) for c in result.scalars().all()]
+
+
+@router.post("/tables/{table_code}/columns", status_code=201)
+async def add_column(
+    table_code: str,
+    payload: ColumnCreate,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    await _get_table_or_404(table_code, db)
+    col = CfgGenColumn(table_code=table_code, **payload.model_dump())
+    db.add(col)
+    await db.commit()
+    await db.refresh(col)
+    return _col_to_dict(col)
+
+
+@router.put("/tables/{table_code}/columns/{column_id}")
+async def update_column(
+    table_code: str,
+    column_id: int,
+    payload: ColumnCreate,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    col = await _get_col_or_404(column_id, table_code, db)
+    for k, v in payload.model_dump().items():
+        setattr(col, k, v)
+    await db.commit()
+    await db.refresh(col)
+    return _col_to_dict(col)
+
+
+@router.delete("/tables/{table_code}/columns/{column_id}", status_code=204)
+async def delete_column(
+    table_code: str,
+    column_id: int,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    col = await _get_col_or_404(column_id, table_code, db)
+    await db.delete(col)
+    await db.commit()
+
+
+# ─── Generate ─────────────────────────────────────────────────────────────────
+
+@router.post("/tables/{table_code}/generate")
+async def generate_table(
+    table_code: str,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    from app.generator.engine import generate_table as gen
+    result = await gen(table_code, db)
+    if not result["success"]:
+        raise HTTPException(400, result.get("error", "Generation failed"))
+    return result
+
+
+@router.get("/tables/{table_code}/preview-sql")
+async def preview_sql(
+    table_code: str,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    from app.generator.engine import preview_sql as prev
+    sql = await prev(table_code, db)
+    return {"sql": sql}
+
+
+@router.get("/tables/{table_code}/migrations")
+async def list_migrations(
+    table_code: str,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    result = await db.execute(
+        select(CfgGenMigration)
+        .where(CfgGenMigration.table_code == table_code)
+        .order_by(CfgGenMigration.applied_at.desc())
+    )
+    return [
+        {
+            "id":             m.id,
+            "migration_type": m.migration_type,
+            "status":         m.status,
+            "applied_at":     m.applied_at.isoformat() if m.applied_at else None,
+            "migration_sql":  m.migration_sql,
+        }
+        for m in result.scalars().all()
+    ]
+
+
+# ─── Helpers ─────────────────────────────────────────────────────────────────
+
+async def _get_table_or_404(table_code: str, db: AsyncSession) -> CfgGenTable:
+    result = await db.execute(
+        select(CfgGenTable).where(CfgGenTable.table_code == table_code)
+    )
+    t = result.scalar_one_or_none()
+    if not t:
+        raise HTTPException(404, f"Table '{table_code}' not found")
+    return t
+
+
+async def _get_col_or_404(col_id: int, table_code: str, db: AsyncSession) -> CfgGenColumn:
+    result = await db.execute(
+        select(CfgGenColumn).where(
+            CfgGenColumn.id == col_id,
+            CfgGenColumn.table_code == table_code,
+        )
+    )
+    c = result.scalar_one_or_none()
+    if not c:
+        raise HTTPException(404, "Column not found")
+    return c
+
+
+def _table_to_dict(t: CfgGenTable) -> dict:
+    return {
+        "id":               t.id,
+        "table_code":       t.table_code,
+        "table_name":       t.table_name,
+        "display_name":     t.display_name,
+        "module_code":      t.module_code,
+        "icon":             t.icon,
+        "workflow_code":    t.workflow_code,
+        "number_prefix":    t.number_prefix,
+        "is_generated":     t.is_generated,
+        "is_active":        t.is_active,
+        "is_backend_only":        getattr(t, 'is_backend_only', False),
+        "save_button_position":   getattr(t, 'save_button_position', 'BOTTOM'),
+        "order_index":      t.order_index,
+        "form_type":        t.form_type if t.form_type else 'SINGLE',
+        "lines_table_code": t.lines_table_code,
+        "base_table_code":  t.base_table_code,
+        "fixed_filters":    t.fixed_filters or {},
+        "created_at":       t.created_at.isoformat() if t.created_at else None,
+    }
+
+
+def _col_to_dict(c: CfgGenColumn) -> dict:
+    return {
+        "id":                c.id,
+        "table_code":        c.table_code,
+        "column_code":       c.column_code,
+        "column_label":      c.column_label,
+        "data_type":         c.data_type,
+        "is_required":       c.is_required,
+        "is_nullable":       c.is_nullable,
+        "default_value":     c.default_value,
+        "ref_type":          c.ref_type,
+        "ref_target":        c.ref_target,
+        "ref_filter":        c.ref_filter,
+        "ref_display_fields":c.ref_display_fields,
+        "static_options":    c.static_options,
+        "ref_config":        c.ref_config,
+        "show_in_list":      c.show_in_list,
+        "show_in_form":      c.show_in_form,
+        "is_list_filter":    c.is_list_filter,
+        "section_name":      c.section_name,
+        "help_text":         c.help_text,
+        "placeholder":       c.placeholder,
+        "col_span":          c.col_span if c.col_span is not None else 1,
+        "order_index":       c.order_index,
+        "code_snippet":      c.code_snippet,
+        "is_multi_select":   c.is_multi_select if c.is_multi_select is not None else False,
+        "is_shuttle_field":  getattr(c, 'is_shuttle_field', False) or False,
+        "lookup_limit":      c.lookup_limit,
+        "is_encrypted":      c.is_encrypted if c.is_encrypted is not None else False,
+        "created_at":        c.created_at.isoformat() if c.created_at else None,
+    }
+
+
+# ─── AI: Generate regex ───────────────────────────────────────────────────────
+
+class RegexGenIn(BaseModel):
+    description: str
+    field_label: str = ""
+
+@router.post("/ai/regex")
+async def ai_generate_regex(payload: RegexGenIn, user=Depends(get_current_user)):
+    if not settings.LLM_ENABLED or not settings.LLM_BASE_URL:
+        raise HTTPException(503, "AI is not configured. Set LLM_BASE_URL and LLM_API_KEY in backend .env")
+
+    system = (
+        "You are a regex expert for Indian government financial forms. "
+        "Given a plain-English description, respond with ONLY a JSON object (no markdown, no code fences) "
+        "in this exact format: {\"regex\": \"<pattern>\", \"error_message\": \"<user-facing error>\"}. "
+        "The regex must be a valid JavaScript regex pattern (no flags, no delimiters). "
+        "Keep it practical — avoid over-engineering."
+    )
+    user_msg = f"Field: {payload.field_label}\nRequirement: {payload.description}"
+
+    base_url = settings.LLM_BASE_URL.rstrip("/")
+    async with httpx.AsyncClient(timeout=30.0) as http:
+        resp = await http.post(
+            f"{base_url}/chat/completions",
+            headers={"Authorization": f"Bearer {settings.LLM_API_KEY}", "Content-Type": "application/json"},
+            json={
+                "model":       settings.REGEX_MODEL,
+                "messages":    [{"role": "system", "content": system}, {"role": "user", "content": user_msg}],
+                "max_tokens":  256,
+                "temperature": 0.1,
+                "stream":      False,
+            },
+        )
+
+    if resp.status_code != 200:
+        try:    err = resp.json().get("error", {}).get("message", resp.text)
+        except Exception: err = resp.text
+        raise HTTPException(502, f"AI error: {err}")
+
+    import json, re
+    content = resp.json()["choices"][0]["message"]["content"].strip()
+    # Strip accidental markdown fences
+    content = re.sub(r"^```[a-z]*\n?", "", content).rstrip("` \n")
+
+    # Fix invalid JSON escape sequences the LLM emits (e.g. \d, \w, \s in regex values).
+    # Python's json.loads is strict: only \", \\, \/, \b, \f, \n, \r, \t, \uXXXX are valid.
+    def _fix_escapes(s: str) -> str:
+        valid = set('"\\\/bfnrtu')
+        out, i = [], 0
+        while i < len(s):
+            if s[i] == '\\' and i + 1 < len(s) and s[i + 1] not in valid:
+                out.append('\\\\')  # double-escape so json.loads sees \\d → \d
+                i += 1
+            else:
+                out.append(s[i])
+                i += 1
+        return ''.join(out)
+
+    try:
+        data = json.loads(_fix_escapes(content))
+        return {"regex": data["regex"], "error_message": data.get("error_message", "")}
+    except Exception:
+        raise HTTPException(502, f"AI returned invalid JSON: {content[:200]}")

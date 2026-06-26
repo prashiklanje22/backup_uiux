@@ -1,0 +1,37 @@
+/**
+ * LookupLabel — resolves a FK id to its display label in list views.
+ *
+ * Uses React Query with a long staleTime so repeated IDs in a list
+ * don't fire duplicate requests — all cached after first fetch.
+ *
+ * Props:
+ *   refType    — "MASTER" | "FORM"
+ *   refTarget  — master table name OR form table_code
+ *   id         — the stored FK value (integer)
+ *   fallback   — what to show if id is null/undefined (default "—")
+ */
+import React from 'react'
+import { useQuery } from '@tanstack/react-query'
+import client from '../core/api/client'
+
+export default function LookupLabel({ refType, refTarget, id, fallback = '—' }) {
+  const { data: label, isLoading } = useQuery({
+    queryKey: ['lookup-label', refType, refTarget, id],
+    queryFn: async () => {
+      if (!id && id !== 0) return null
+      const url = refType === 'MASTER'
+        ? `/masters/${refTarget}/lookup?id=${id}`
+        : `/forms/${refTarget.replace(/_/g, '-')}/lookup?id=${id}`
+      const res = await client.get(url)
+      const items = Array.isArray(res.data) ? res.data : []
+      return items[0]?.display ?? null
+    },
+    enabled:   !!refTarget && (id !== null && id !== undefined),
+    staleTime: 5 * 60 * 1000,   // cache 5 minutes — many rows share the same master values
+    gcTime:    10 * 60 * 1000,
+  })
+
+  if (!id && id !== 0) return <span className="text-slate-300">{fallback}</span>
+  if (isLoading) return <span className="text-slate-300 animate-pulse">…</span>
+  return <span>{label ?? id}</span>
+}

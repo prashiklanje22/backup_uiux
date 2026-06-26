@@ -1,0 +1,449 @@
+import React from 'react'
+import SearchableDropdown from './SearchableDropdown'
+import MultiSelectDropdown from './MultiSelectDropdown'
+import client from '../core/api/client'
+import { useAuth } from '../core/auth/AuthContext'
+
+/**
+ * FieldRenderer — renders any form field based on its config object.
+ *
+ * config shape:
+ *   code            string   — column_code
+ *   label           string   — column_label
+ *   dataType        string   — VARCHAR|TEXT|INTEGER|NUMERIC|DATE|BOOLEAN|TIMESTAMP
+ *   refType         string?  — MASTER|FORM|STATIC|null
+ *   refTarget       string?  — table name (MASTER) or table_code (FORM)
+ *   refFilter       string?  — status filter for FORM lookups (e.g. "APPROVED")
+ *   refDisplayFields string? — comma-separated fields to show
+ *   staticOptions   array?   — [{value, label}] for STATIC
+ *   required        bool
+ *   helpText        string?
+ *
+ * Extra props for auto-fill:
+ *   onFormRefSelected(recordData) — called when a FORM ref is selected with the full record
+ *
+ * Cascade filter props:
+ *   cascadeRules    array?   — [{source_column, target_column, action}] from cfg_gen_dependencies
+ *   fieldConfigs    object?  — {col_code: {refTarget, ...}} — all fields in this form
+ */
+
+// Derive the cascade_col param from a parent table name.
+// e.g. "countries" → "country_id", "states" → "state_id"
+function deriveFilterCol(refTarget) {
+  if (!refTarget) return null
+  const singular = refTarget.endsWith('ies')
+    ? refTarget.slice(0, -3) + 'y'   // countries → country
+    : refTarget.replace(/s$/, '')     // states → state, departments → department
+  return `${singular}_id`
+}
+
+export default function FieldRenderer({
+  config,
+  value,
+  onChange,
+  error,
+  disabled = false,
+  onFormRefSelected,
+  dateMin,
+  dateMax,
+  formValues,
+  cascadeRules = [],
+  fieldConfigs = {},
+}) {
+  const { user } = useAuth() || {}
+  const { dataType, refType, refTarget, refFilter, refDisplayFields, staticOptions, isMultiSelect, lookupLimit } = config
+
+  // ── MASTER reference → searchable dropdown ────────────────────────────────
+  if (refType === 'MASTER' && refTarget) {
+    // Compute cascade filter URL if this field is a CASCADE_FILTER target
+    const cascadeRule = cascadeRules.find(
+      r => r.action === 'CASCADE_FILTER' && r.target_column === config.code
+    )
+    let masterFetchUrl = `/masters/${refTarget}/lookup`
+    let cascadeDisabled = false
+    if (cascadeRule) {
+      const triggerVal = formValues?.[cascadeRule.source_column]
+      if (triggerVal) {
+        const triggerCfg = fieldConfigs[cascadeRule.source_column]
+        const filterCol  = deriveFilterCol(triggerCfg?.refTarget || triggerCfg?.ref_target)
+        if (filterCol) {
+          masterFetchUrl = `/masters/${refTarget}/lookup?cascade_col=${filterCol}&cascade_val=${triggerVal}`
+        }
+      } else {
+        // Parent not selected yet — disable child so it doesn't show unfiltered data
+        cascadeDisabled = true
+      }
+    }
+
+    if (isMultiSelect) {
+      return (
+        <FieldWrap config={config} error={error}>
+          <MultiSelectDropdown
+            value={value}
+            onChange={onChange}
+            fetchUrl={masterFetchUrl}
+            placeholder={`Select ${config.label}…`}
+            disabled={disabled || cascadeDisabled}
+            limit={lookupLimit}
+          />
+        </FieldWrap>
+      )
+    }
+    return (
+      <FieldWrap config={config} error={error}>
+        <SearchableDropdown
+          value={value}
+          onChange={onChange}
+          fetchUrl={masterFetchUrl}
+          placeholder={cascadeDisabled ? `Select ${fieldConfigs[cascadeRule?.source_column]?.label || 'parent'} first…` : `Select ${config.label}…`}
+          disabled={disabled || cascadeDisabled}
+        />
+      </FieldWrap>
+    )
+  }
+
+  // ── Custom API dropdown ───────────────────────────────────────────────────
+  if (refType === 'API' && config.refConfig?.url) {
+    const rc = config.refConfig
+    const url = rc.url
+    const valueKey  = rc.value_key  || 'id'
+    const labelKey  = rc.label_key  || 'display'
+
+    const normalise = (items) => (items || []).map(item => ({
+      id:      item[valueKey],
+      display: Array.isArray(labelKey)
+        ? labelKey.map(k => item[k]).filter(Boolean).join(' — ')
+        : item[labelKey] || item.display || String(item[valueKey]),
+    }))
+
+    const fetchUrl = (`${url}${url.includes('?') ? '&' : '?'}` +
+      Object.entries(rc.extra_params || {}).map(([k, v]) => `${k}=${v}`).join('&'))
+      .replace(/\?$/, '')
+
+    if (isMultiSelect) {
+      return (
+        <FieldWrap config={config} error={error}>
+          <MultiSelectDropdown
+            value={value}
+            onChange={onChange}
+            fetchUrl={fetchUrl}
+            normaliseItems={normalise}
+            placeholder={`Select ${config.label}…`}
+            disabled={disabled}
+            limit={lookupLimit}
+          />
+        </FieldWrap>
+      )
+    }
+    return (
+      <FieldWrap config={config} error={error}>
+        <SearchableDropdown
+          value={value}
+          onChange={onChange}
+          fetchUrl={fetchUrl}
+          placeholder={`Select ${config.label}…`}
+          disabled={disabled}
+          normaliseItems={normalise}
+        />
+      </FieldWrap>
+    )
+  }
+
+  // ── INTEGRATION reference → calls /api/integrations/run/{name} ──────────────
+  if (refType === 'INTEGRATION' && refTarget) {
+    const valueKey  = refFilter || 'id'
+    const labelKeys = config.refDisplayFields
+      ? config.refDisplayFields.split(',').map(k => k.trim())
+      : ['name', 'display']
+
+    const normalise = (resp) => {
+      const items = Array.isArray(resp) ? resp : (resp?.data || [])
+      const hasExplicitKey = !!config.refDisplayFields
+      return items.map(item => ({
+        id:      item[valueKey],
+        display: labelKeys.map(k => item[k]).filter(Boolean).join(' — ')
+                 || (!hasExplicitKey && (item.name || item.display))
+                 || String(item[valueKey] ?? ''),
+      }))
+    }
+
+    const fetchUrl = `/integrations/run/${refTarget}`
+
+    if (isMultiSelect) {
+      return (
+        <FieldWrap config={config} error={error}>
+          <MultiSelectDropdown
+            value={value}
+            onChange={onChange}
+            fetchUrl={fetchUrl}
+            normaliseItems={normalise}
+            placeholder={`Select ${config.label}…`}
+            disabled={disabled}
+            limit={lookupLimit}
+          />
+        </FieldWrap>
+      )
+    }
+    return (
+      <FieldWrap config={config} error={error}>
+        <SearchableDropdown
+          value={value}
+          onChange={onChange}
+          fetchUrl={fetchUrl}
+          normaliseItems={normalise}
+          placeholder={`Select ${config.label}…`}
+          disabled={disabled}
+        />
+      </FieldWrap>
+    )
+  }
+
+  // ── FORM reference → searchable dropdown + auto-fill callback ─────────────
+  if (refType === 'FORM' && refTarget) {
+    const kebab      = refTarget.replace(/_/g, '-')
+    const statusParam= refFilter ? `status=${refFilter}` : 'status=APPROVED'
+
+    const valueKey = config.refConfig?.value_key || 'id'
+    const labelKey = config.refConfig?.label_key || 'record_number'
+
+    const normalise = (items) => (items || []).map(item => {
+      const display = labelKey.split(',')
+        .map(k => k.trim())
+        .map(k => item[k])
+        .filter(v => v !== null && v !== undefined && v !== '')
+        .join(' — ')
+      return {
+        id:      item[valueKey] ?? item.id,
+        display: display || item.display || item.record_number || `#${item.id}`,
+      }
+    })
+
+    if (isMultiSelect) {
+      return (
+        <FieldWrap config={config} error={error}>
+          <MultiSelectDropdown
+            value={value}
+            onChange={onChange}
+            fetchUrl={`/forms/${kebab}/lookup?${statusParam}`}
+            normaliseItems={normalise}
+            placeholder={`Select ${config.label}…`}
+            disabled={disabled}
+            limit={lookupLimit}
+          />
+        </FieldWrap>
+      )
+    }
+
+    const handleSelect = async (id) => {
+      onChange(id)
+      if (onFormRefSelected && id) {
+        try {
+          const res = await client.get(`/forms/${kebab}/records/${id}`)
+          onFormRefSelected(config.code, res.data)
+        } catch { /* silent */ }
+      }
+    }
+
+    return (
+      <FieldWrap config={config} error={error}>
+        <SearchableDropdown
+          value={value}
+          onChange={handleSelect}
+          fetchUrl={`/forms/${kebab}/lookup?${statusParam}`}
+          placeholder={`Select ${config.label}…`}
+          disabled={disabled}
+          normaliseItems={normalise}
+        />
+      </FieldWrap>
+    )
+  }
+
+  // ── LOOKUP (named SQL query with param mappings) ──────────────────────────
+  if (refType === 'LOOKUP' && config.refConfig?.lookup_code) {
+    const { lookup_code, param_mappings = [] } = config.refConfig
+    const qParams = new URLSearchParams()
+    param_mappings.forEach(({ param, source, source_value }) => {
+      let val = null
+      if (source === 'form_field')   val = formValues?.[source_value]
+      if (source === 'current_user') val = user?.[source_value]
+      if (source === 'fixed')        val = source_value
+      if (source === 'today')        val = new Date().toISOString().split('T')[0]
+      if (val !== null && val !== undefined && val !== '') qParams.set(param, String(val))
+    })
+    const paramStr = qParams.toString()
+    const fetchUrl = `/lookups/${lookup_code}${paramStr ? '?' + paramStr : ''}`
+    if (isMultiSelect) {
+      return (
+        <FieldWrap config={config} error={error}>
+          <MultiSelectDropdown
+            value={value}
+            onChange={onChange}
+            fetchUrl={fetchUrl}
+            placeholder={`Select ${config.label}…`}
+            disabled={disabled}
+            limit={lookupLimit}
+          />
+        </FieldWrap>
+      )
+    }
+    return (
+      <FieldWrap config={config} error={error}>
+        <SearchableDropdown
+          value={value}
+          onChange={onChange}
+          fetchUrl={fetchUrl}
+          placeholder={`Select ${config.label}…`}
+          disabled={disabled}
+        />
+      </FieldWrap>
+    )
+  }
+
+  // ── STATIC dropdown ───────────────────────────────────────────────────────
+  if (refType === 'STATIC' && Array.isArray(staticOptions)) {
+    if (isMultiSelect) {
+      return (
+        <FieldWrap config={config} error={error}>
+          <MultiSelectDropdown
+            value={value}
+            onChange={onChange}
+            staticOptions={staticOptions}
+            placeholder={`Select ${config.label}…`}
+            disabled={disabled}
+          />
+        </FieldWrap>
+      )
+    }
+    return (
+      <FieldWrap config={config} error={error}>
+        <select
+          value={value ?? ''}
+          onChange={e => onChange(e.target.value || null)}
+          disabled={disabled}
+          className="input"
+        >
+          <option value="">— Select {config.label} —</option>
+          {staticOptions.map(opt => (
+            <option key={opt.value} value={opt.value}>{opt.label}</option>
+          ))}
+        </select>
+      </FieldWrap>
+    )
+  }
+
+  // ── TEXT / large string ───────────────────────────────────────────────────
+  if (dataType === 'TEXT') {
+    return (
+      <FieldWrap config={config} error={error}>
+        <textarea
+          value={value ?? ''}
+          onChange={e => onChange(e.target.value)}
+          disabled={disabled}
+          rows={3}
+          className="input resize-none"
+          placeholder={config.label}
+        />
+      </FieldWrap>
+    )
+  }
+
+  // ── BOOLEAN ───────────────────────────────────────────────────────────────
+  if (dataType === 'BOOLEAN') {
+    return (
+      <FieldWrap config={config} error={error} inline>
+        <input
+          type="checkbox"
+          checked={!!value}
+          onChange={e => onChange(e.target.checked)}
+          disabled={disabled}
+          className="h-4 w-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500"
+        />
+      </FieldWrap>
+    )
+  }
+
+  // ── DATE ──────────────────────────────────────────────────────────────────
+  if (dataType === 'DATE') {
+    return (
+      <FieldWrap config={config} error={error}>
+        <input
+          type="date"
+          value={value ?? ''}
+          onChange={e => onChange(e.target.value)}
+          disabled={disabled}
+          className="input"
+          min={dateMin}
+          max={dateMax}
+        />
+      </FieldWrap>
+    )
+  }
+
+  // ── NUMERIC ───────────────────────────────────────────────────────────────
+  if (dataType === 'NUMERIC') {
+    return (
+      <FieldWrap config={config} error={error}>
+        <input
+          type="number"
+          step="0.01"
+          value={value ?? ''}
+          onChange={e => onChange(e.target.value === '' ? null : parseFloat(e.target.value))}
+          disabled={disabled}
+          className="input"
+          placeholder="0.00"
+        />
+      </FieldWrap>
+    )
+  }
+
+  // ── INTEGER (non-reference) ───────────────────────────────────────────────
+  if (dataType === 'INTEGER') {
+    return (
+      <FieldWrap config={config} error={error}>
+        <input
+          type="number"
+          step="1"
+          value={value ?? ''}
+          onChange={e => onChange(e.target.value === '' ? null : parseInt(e.target.value, 10))}
+          disabled={disabled}
+          className="input"
+          placeholder="Enter number"
+        />
+      </FieldWrap>
+    )
+  }
+
+  // ── Default: text input ───────────────────────────────────────────────────
+  return (
+    <FieldWrap config={config} error={error}>
+      <input
+        type="text"
+        value={value ?? ''}
+        onChange={e => onChange(e.target.value)}
+        disabled={disabled}
+        className="input"
+        placeholder={config.label}
+      />
+    </FieldWrap>
+  )
+}
+
+// ─── Label + help + error wrapper ────────────────────────────────────────────
+function FieldWrap({ config, error, inline = false, children }) {
+  return (
+    <div>
+      <label className={`label ${inline ? 'flex items-center gap-2 cursor-pointer' : ''}`}>
+        {inline ? (
+          <>{children}{config.label}{config.required && <span className="text-red-500">*</span>}</>
+        ) : (
+          <>{config.label}{config.required && <span className="text-red-500 ml-0.5">*</span>}</>
+        )}
+      </label>
+      {!inline && children}
+      {error && <p className="text-xs text-red-500 mt-1">{error}</p>}
+      {config.helpText && config.helpText !== 'None' && (
+        <p className="text-xs text-slate-400 mt-1">{config.helpText}</p>
+      )}
+    </div>
+  )
+}

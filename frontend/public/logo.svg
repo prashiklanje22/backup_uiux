@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 90" fill="none">
+  <!-- Connected squares icon -->
+  <!-- Square 1 – large, bottom-left, filled -->
+  <rect x="194" y="22" width="36" height="36" rx="6" fill="#7DC63B"/>
+  <!-- Square 2 – medium, middle, outline only -->
+  <rect x="211" y="8"  width="28" height="28" rx="5" fill="none" stroke="#7DC63B" stroke-width="3"/>
+  <!-- Square 3 – small, top-right, filled -->
+  <rect x="224" y="0"  width="20" height="20" rx="4" fill="#7DC63B"/>
+
+  <!-- "virtual" – thin white -->
+  <text x="2" y="62"
+    font-family="Arial,Helvetica,sans-serif"
+    font-size="38"
+    font-weight="300"
+    letter-spacing="-0.5"
+    fill="white"
+    opacity="0.90">virtual</text>
+
+  <!-- "galaxy" – bold red -->
+  <text x="2" y="88"
+    font-family="Arial,Helvetica,sans-serif"
+    font-size="42"
+    font-weight="900"
+    letter-spacing="-1"
+    fill="#D12B2B">galaxy</text>
+</svg>

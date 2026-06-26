@@ -1,0 +1,178 @@
+import React, { useState, useEffect, useRef, useCallback } from 'react'
+import { ChevronDown, X, Search, Loader2 } from 'lucide-react'
+import client from '../core/api/client'
+
+/**
+ * Generic searchable dropdown.
+ *
+ * Props:
+ *   value        — current selected ID (number | string | null)
+ *   onChange     — called with the selected ID (or null on clear)
+ *   fetchUrl     — API endpoint to call, appends ?q=<search>&limit=50
+ *                  e.g. "/masters/financial_years/lookup"
+ *                       "/forms/budget-allocation/lookup?status=APPROVED"
+ *   placeholder  — shown when nothing selected
+ *   disabled     — makes field read-only
+ *   required     — shows red asterisk in placeholder
+ */
+export default function SearchableDropdown({
+  value,
+  onChange,
+  fetchUrl,
+  placeholder = 'Search…',
+  disabled = false,
+  normaliseItems,   // optional: (rawItems) => [{id, display}]
+  limit = 100,
+}) {
+  const [open, setOpen]           = useState(false)
+  const [query, setQuery]         = useState('')
+  const [options, setOptions]     = useState([])
+  const [loading, setLoading]     = useState(false)
+  const [displayText, setDisplay] = useState('')
+  const containerRef              = useRef(null)
+  const inputRef                  = useRef(null)
+  const debounceRef               = useRef(null)
+
+  // Resolve display text for a stored ID on mount / value change
+  useEffect(() => {
+    if (!value) { setDisplay(''); return }
+    // Check if we already have the display in current options
+    const found = options.find(o => String(o.id) === String(value))
+    if (found) { setDisplay(found.display); return }
+    // Fetch by ID
+    client.get(`${fetchUrl}${fetchUrl.includes('?') ? '&' : '?'}id=${value}`)
+      .then(r => {
+        const items = Array.isArray(r.data) ? r.data : []
+        if (items[0]) setDisplay(items[0].display)
+      })
+      .catch(() => setDisplay(`#${value}`))
+  }, [value]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Fetch options when dropdown opens or query changes
+  const fetchOptions = useCallback(async (q) => {
+    setLoading(true)
+    try {
+      const sep = fetchUrl.includes('?') ? '&' : '?'
+      const url = q ? `${fetchUrl}${sep}q=${encodeURIComponent(q)}&limit=${limit}` : `${fetchUrl}${sep}limit=${limit}`
+      const res = await client.get(url)
+      const raw = Array.isArray(res.data) ? res.data : res.data?.items || []
+      setOptions(normaliseItems ? normaliseItems(raw) : raw)
+    } catch {
+      setOptions([])
+    } finally {
+      setLoading(false)
+    }
+  }, [fetchUrl])
+
+  // Re-fetch options when fetchUrl changes (e.g. a LOOKUP param value changed) if already open
+  useEffect(() => {
+    if (open) fetchOptions(query)
+  }, [fetchUrl]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleOpen = () => {
+    if (disabled) return
+    setOpen(true)
+    setQuery('')
+    fetchOptions('')
+    setTimeout(() => inputRef.current?.focus(), 50)
+  }
+
+  const handleSearch = (e) => {
+    const q = e.target.value
+    setQuery(q)
+    clearTimeout(debounceRef.current)
+    debounceRef.current = setTimeout(() => fetchOptions(q), 250)
+  }
+
+  const handleSelect = (item) => {
+    onChange(item.id)
+    setDisplay(item.display)
+    setOpen(false)
+    setQuery('')
+  }
+
+  const handleClear = (e) => {
+    e.stopPropagation()
+    onChange(null)
+    setDisplay('')
+  }
+
+  // Close on outside click
+  useEffect(() => {
+    const handler = (e) => {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [])
+
+  return (
+    <div ref={containerRef} className="relative dropdown-wrap">
+      {/* Trigger */}
+      <button
+        type="button"
+        onClick={handleOpen}
+        disabled={disabled}
+        className={`dropdown-trigger w-full flex items-center justify-between border rounded-lg px-3 py-2 text-sm text-left transition-colors
+          ${disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer focus:outline-none'}
+          ${open ? 'ring-2' : ''}
+        `}
+      >
+        <span className={`dropdown-trigger-text ${displayText ? 'dropdown-has-value' : 'dropdown-placeholder'}`}>
+          {displayText || placeholder}
+        </span>
+        <span className="flex items-center gap-1 flex-shrink-0 ml-2">
+          {value && !disabled && (
+            <span onClick={handleClear} className="dropdown-clear p-0.5 rounded">
+              <X className="h-3.5 w-3.5" />
+            </span>
+          )}
+          <ChevronDown className={`dropdown-chevron h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+        </span>
+      </button>
+
+      {/* Dropdown */}
+      {open && (
+        <div className="dropdown-panel absolute z-50 w-full mt-1 rounded-xl shadow-xl overflow-hidden">
+          {/* Search input */}
+          <div className="dropdown-search-box flex items-center gap-2 px-3 py-2 border-b">
+            <Search className="dropdown-icon h-4 w-4 flex-shrink-0" />
+            <input
+              ref={inputRef}
+              type="text"
+              value={query}
+              onChange={handleSearch}
+              placeholder="Type to search…"
+              className="dropdown-search flex-1 text-sm outline-none bg-transparent"
+            />
+            {loading && <Loader2 className="h-4 w-4 text-indigo-500 animate-spin flex-shrink-0" />}
+          </div>
+
+          {/* Options list */}
+          <div className="max-h-52 overflow-y-auto">
+            {options.length === 0 ? (
+              <p className="dropdown-empty px-4 py-3 text-sm text-center">
+                {loading ? 'Searching…' : 'No results found'}
+              </p>
+            ) : (
+              options.map(opt => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => handleSelect(opt)}
+                  className={`dropdown-option w-full text-left px-4 py-2.5 text-sm transition-colors
+                    ${String(opt.id) === String(value) ? 'dropdown-option-selected font-medium' : ''}
+                  `}
+                >
+                  {opt.display}
+                </button>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

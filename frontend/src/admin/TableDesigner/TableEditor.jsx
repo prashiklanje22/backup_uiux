@@ -1,0 +1,1372 @@
+import React, { useState, useEffect, useMemo } from 'react'
+import { useNavigate, useParams, useLocation } from 'react-router-dom'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { adminApi } from '../../core/api/adminApi'
+import client from '../../core/api/client'
+import ColumnEditor from './ColumnEditor'
+import {
+  ArrowLeft, Plus, Edit2, Trash2, ArrowUp, ArrowDown,
+  Zap, Eye, Loader2, CheckCircle, Layout, BookOpen, Check, X, Layers, Search,
+  ListOrdered, AlignStartVertical, PanelTopOpen, ChevronDown, ChevronRight,
+} from 'lucide-react'
+
+const EMPTY_TABLE = {
+  table_code: '', table_name: '', display_name: '',
+  module_code: '', icon: '', workflow_code: '', number_prefix: '', order_index: 0,
+  form_type: 'SINGLE', lines_table_code: '',
+  base_table_code: '', fixed_filters: {},
+}
+
+// ─── Steps / Tabs Manager (kept for reference; rendering moved to FormBuilder) ──
+
+function StepsManager({ formType, columns, tableCode, onColumnsUpdated, pendingSteps, onPendingStepsChange }) {
+  const [renaming,    setRenaming]    = useState(null) // { type:'step'|'section', stepName, secName?, newName }
+  const [saving,      setSaving]      = useState(false)
+  const [expanded,    setExpanded]    = useState(new Set())
+  const [addingStep,  setAddingStep]  = useState(false)
+  const [newStepName, setNewStepName] = useState('')
+
+  // Build hierarchy: step → sections → field counts
+  const stepsData = useMemo(() => {
+    const map = new Map()
+    columns.forEach(col => {
+      const sn   = col.section_name || ''
+      const step = sn.includes('||') ? sn.split('||')[0].trim() : sn.trim()
+      const sec  = sn.includes('||') ? sn.split('||').slice(1).join('||').trim() : ''
+      if (!step) return
+      if (!map.has(step)) map.set(step, { total: 0, secMap: new Map(), unsectioned: 0 })
+      const d = map.get(step)
+      d.total++
+      if (sec) d.secMap.set(sec, (d.secMap.get(sec) || 0) + 1)
+      else     d.unsectioned++
+    })
+    return [...map.entries()].map(([name, d]) => ({
+      name,
+      total:       d.total,
+      unsectioned: d.unsectioned,
+      sections:    [...d.secMap.entries()].map(([sn, cnt]) => ({ name: sn, count: cnt })),
+    }))
+  }, [columns])
+
+  // Auto-expand steps that have sections
+  useEffect(() => {
+    setExpanded(new Set(stepsData.filter(s => s.sections.length > 0).map(s => s.name)))
+  }, []) // eslint-disable-line
+
+  const toggle = name => setExpanded(prev => {
+    const n = new Set(prev); n.has(name) ? n.delete(name) : n.add(name); return n
+  })
+
+  const addStep = () => {
+    const name = newStepName.trim()
+    if (!name) return
+    if (stepsData.find(s => s.name === name) || pendingSteps.includes(name)) return
+    onPendingStepsChange(prev => [...prev, name])
+    setNewStepName('')
+    setAddingStep(false)
+  }
+
+  const deletePendingStep = name => onPendingStepsChange(prev => prev.filter(s => s !== name))
+
+  const deleteRealStep = async (step) => {
+    const msg = `Delete step "${step.name}"? The ${step.total} column${step.total !== 1 ? 's' : ''} in this step will have their step assignment cleared.`
+    if (!window.confirm(msg)) return
+    setSaving(true)
+    const updatedCols = [...columns]
+    const toUpdate = columns.filter(col => {
+      const sn = col.section_name || ''
+      const s  = sn.includes('||') ? sn.split('||')[0].trim() : sn.trim()
+      return s === step.name
+    })
+    try {
+      for (const col of toUpdate) {
+        await adminApi.updateColumn(tableCode, col.id, { ...col, section_name: '' })
+        const i = updatedCols.findIndex(c => c.id === col.id)
+        if (i !== -1) updatedCols[i] = { ...updatedCols[i], section_name: '' }
+      }
+      onColumnsUpdated([...updatedCols])
+    } catch (e) { console.error('Delete step failed', e) }
+    setSaving(false)
+  }
+
+  const doRename = async () => {
+    const newName = renaming?.newName?.trim()
+    if (!newName || !renaming) { setRenaming(null); return }
+    setSaving(true)
+    const updatedCols = [...columns]
+    try {
+      if (renaming.type === 'step') {
+        if (newName === renaming.stepName) { setRenaming(null); setSaving(false); return }
+        const toUpdate = columns.filter(col => {
+          const sn   = col.section_name || ''
+          const step = sn.includes('||') ? sn.split('||')[0].trim() : sn.trim()
+          return step === renaming.stepName
+        })
+        for (const col of toUpdate) {
+          const sn    = col.section_name || ''
+          const newSN = sn.includes('||') ? `${newName} || ${sn.split('||').slice(1).join('||').trim()}` : newName
+          await adminApi.updateColumn(tableCode, col.id, { ...col, section_name: newSN })
+          const i = updatedCols.findIndex(c => c.id === col.id)
+          if (i !== -1) updatedCols[i] = { ...updatedCols[i], section_name: newSN }
+        }
+      } else {
+        if (newName === renaming.secName) { setRenaming(null); setSaving(false); return }
+        const toUpdate = columns.filter(col => {
+          const sn   = col.section_name || ''
+          const step = sn.includes('||') ? sn.split('||')[0].trim() : sn.trim()
+          const sec  = sn.includes('||') ? sn.split('||').slice(1).join('||').trim() : ''
+          return step === renaming.stepName && sec === renaming.secName
+        })
+        for (const col of toUpdate) {
+          const sn    = col.section_name || ''
+          const step  = sn.split('||')[0].trim()
+          const newSN = `${step} || ${newName}`
+          await adminApi.updateColumn(tableCode, col.id, { ...col, section_name: newSN })
+          const i = updatedCols.findIndex(c => c.id === col.id)
+          if (i !== -1) updatedCols[i] = { ...updatedCols[i], section_name: newSN }
+        }
+      }
+      onColumnsUpdated([...updatedCols])
+    } catch (e) { console.error('Rename failed', e) }
+    setSaving(false)
+    setRenaming(null)
+  }
+
+  const entityLabel = formType === 'WIZARD' ? 'Wizard Steps' : 'Tabs'
+  const entitySing  = formType === 'WIZARD' ? 'step' : 'tab'
+
+  const RenameControls = () => (
+    <>
+      <button onClick={doRename} disabled={saving}
+        className="h-6 w-6 flex-shrink-0 flex items-center justify-center bg-indigo-600 text-white rounded hover:bg-indigo-700 disabled:opacity-50">
+        {saving ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
+      </button>
+      <button onClick={() => setRenaming(null)}
+        className="h-6 w-6 flex-shrink-0 flex items-center justify-center text-slate-400 hover:text-slate-600 rounded">
+        <X className="h-3 w-3" />
+      </button>
+    </>
+  )
+
+  const totalSteps = stepsData.length + pendingSteps.filter(n => !stepsData.find(s => s.name === n)).length
+
+  return (
+    <div className="border border-indigo-200 rounded-xl overflow-hidden bg-white">
+      {/* Header */}
+      <div className="px-4 py-2.5 bg-indigo-50/80 border-b border-indigo-200 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 flex-shrink-0">
+          <span className="text-[11px] font-bold text-indigo-600 uppercase tracking-wider">{entityLabel}</span>
+          <span className="text-[10px] text-indigo-400">({totalSteps})</span>
+        </div>
+        {addingStep ? (
+          <div className="flex items-center gap-1 flex-1 justify-end">
+            <input
+              autoFocus
+              className="border border-indigo-300 rounded px-2 py-1 text-xs w-32 focus:outline-none focus:border-indigo-500"
+              placeholder={`${entitySing} name…`}
+              value={newStepName}
+              onChange={e => setNewStepName(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') addStep(); if (e.key === 'Escape') { setAddingStep(false); setNewStepName('') } }}
+            />
+            <button onClick={addStep}
+              className="h-6 w-6 flex items-center justify-center bg-indigo-600 text-white rounded hover:bg-indigo-700">
+              <Check className="h-3 w-3" />
+            </button>
+            <button onClick={() => { setAddingStep(false); setNewStepName('') }}
+              className="h-6 w-6 flex items-center justify-center text-slate-400 hover:text-slate-600 rounded">
+              <X className="h-3 w-3" />
+            </button>
+          </div>
+        ) : (
+          <button
+            onClick={() => setAddingStep(true)}
+            className="flex items-center gap-1 text-[11px] text-indigo-600 hover:text-indigo-800 px-2 py-1 border border-dashed border-indigo-300 rounded hover:bg-indigo-50 transition-colors">
+            <Plus className="h-3 w-3" /> Add {entitySing}
+          </button>
+        )}
+      </div>
+
+      {/* Steps */}
+      <div className="divide-y divide-slate-100">
+        {stepsData.map((step, si) => {
+          const isExp     = expanded.has(step.name)
+          const isRenStep = renaming?.type === 'step' && renaming?.stepName === step.name
+          const hasSecs   = step.sections.length > 0
+
+          const stepFields = columns.filter(col => {
+            const sn = col.section_name || ''
+            const s  = sn.includes('||') ? sn.split('||')[0].trim() : sn.trim()
+            return s === step.name
+          })
+
+          return (
+            <div key={step.name}>
+              {/* ── Step row ── */}
+              <div className="flex items-center gap-2 px-3 py-2.5 hover:bg-slate-50/60 group">
+                {/* Expand toggle */}
+                <button
+                  onClick={() => toggle(step.name)}
+                  className="flex-shrink-0 w-5 h-5 flex items-center justify-center rounded transition-colors cursor-pointer hover:bg-indigo-100 text-slate-400">
+                  {isExp ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                </button>
+
+                {/* Step index */}
+                <span className="text-[11px] font-bold text-indigo-400 w-5 text-center flex-shrink-0">{si + 1}</span>
+
+                {/* Name / rename */}
+                {isRenStep ? (
+                  <div className="flex items-center gap-1.5 flex-1">
+                    <input autoFocus className="input text-sm py-1 px-2 h-7 flex-1"
+                      value={renaming.newName}
+                      onChange={e => setRenaming(r => ({ ...r, newName: e.target.value }))}
+                      onKeyDown={e => { if (e.key === 'Enter') doRename(); if (e.key === 'Escape') setRenaming(null) }}
+                    />
+                    <RenameControls />
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 flex-1 min-w-0">
+                    <span className="text-sm font-semibold text-slate-700 truncate">{step.name}</span>
+                    {hasSecs && (
+                      <span className="text-[10px] bg-indigo-50 border border-indigo-100 text-indigo-500 px-1.5 py-0.5 rounded-full">
+                        {step.sections.length} section{step.sections.length !== 1 ? 's' : ''}
+                      </span>
+                    )}
+                    <span className="text-[10px] text-slate-300 ml-0.5">{step.total} field{step.total !== 1 ? 's' : ''}</span>
+                    <div className="ml-auto flex items-center gap-0.5 flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <button
+                        onClick={() => setRenaming({ type: 'step', stepName: step.name, newName: step.name })}
+                        className="p-1 text-slate-300 hover:text-indigo-500 rounded"
+                        title="Rename step">
+                        <Edit2 className="h-3 w-3" />
+                      </button>
+                      <button
+                        onClick={() => deleteRealStep(step)}
+                        disabled={saving}
+                        className="p-1 text-slate-300 hover:text-red-500 rounded disabled:opacity-40"
+                        title="Delete step">
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* ── Sections within step (expanded) ── */}
+              {isExp && (
+                <div className="bg-slate-50/40 border-t border-dashed border-slate-100 pl-12 pr-3 py-1.5 space-y-0.5">
+                  {!hasSecs && stepFields.map(col => (
+                    <div key={col.id} className="flex items-center gap-2 px-2 py-1">
+                      <div className="w-4 flex-shrink-0 flex items-center">
+                        <div className="h-px w-3 bg-slate-200" />
+                        <div className="h-1.5 w-1.5 rounded-full bg-slate-300 ml-0.5" />
+                      </div>
+                      <span className="text-[11px] text-slate-500 truncate">{col.display_name || col.column_code}</span>
+                      <span className="text-[10px] text-slate-300 ml-auto">{col.column_code}</span>
+                    </div>
+                  ))}
+                  {step.sections.map(sec => {
+                    const isRenSec = renaming?.type === 'section' && renaming?.stepName === step.name && renaming?.secName === sec.name
+                    return (
+                      <div key={sec.name} className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-white hover:shadow-sm group/sec transition-all">
+                        <div className="w-4 flex-shrink-0 flex items-center">
+                          <div className="h-px w-3 bg-indigo-200" />
+                          <div className="h-1.5 w-1.5 rounded-full bg-indigo-300 ml-0.5" />
+                        </div>
+                        {isRenSec ? (
+                          <div className="flex items-center gap-1.5 flex-1">
+                            <input autoFocus className="input text-xs py-0.5 px-2 h-6 flex-1"
+                              value={renaming.newName}
+                              onChange={e => setRenaming(r => ({ ...r, newName: e.target.value }))}
+                              onKeyDown={e => { if (e.key === 'Enter') doRename(); if (e.key === 'Escape') setRenaming(null) }}
+                            />
+                            <RenameControls />
+                          </div>
+                        ) : (
+                          <>
+                            <span className="text-xs text-slate-600 flex-1">{sec.name}</span>
+                            <span className="text-[10px] text-slate-300">{sec.count} field{sec.count !== 1 ? 's' : ''}</span>
+                            <button
+                              onClick={() => setRenaming({ type: 'section', stepName: step.name, secName: sec.name, newName: sec.name })}
+                              className="opacity-0 group-hover/sec:opacity-100 transition-opacity p-0.5 text-slate-300 hover:text-indigo-500 rounded">
+                              <Edit2 className="h-2.5 w-2.5" />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    )
+                  })}
+                  {step.unsectioned > 0 && (
+                    <div className="flex items-center gap-2 px-2 py-1">
+                      <div className="w-4 flex-shrink-0 flex items-center">
+                        <div className="h-px w-3 bg-slate-200" />
+                        <div className="h-1.5 w-1.5 rounded-full bg-slate-200 ml-0.5" />
+                      </div>
+                      <span className="text-[11px] text-slate-400 italic">{step.unsectioned} unsectioned field{step.unsectioned !== 1 ? 's' : ''}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )
+        })}
+
+        {/* Pending (empty) steps */}
+        {pendingSteps
+          .filter(name => !stepsData.find(s => s.name === name))
+          .map((name, i) => (
+            <div key={name} className="flex items-center gap-2 px-3 py-2.5 hover:bg-slate-50/60 group">
+              <span className="flex-shrink-0 w-5 h-5" />
+              <span className="text-[11px] font-bold text-indigo-300 w-5 text-center flex-shrink-0">
+                {stepsData.length + i + 1}
+              </span>
+              <div className="flex items-center gap-2 flex-1 min-w-0">
+                <span className="text-sm font-semibold text-slate-400 truncate">{name}</span>
+                <span className="text-[9px] text-indigo-300 italic">empty</span>
+                <button
+                  onClick={() => deletePendingStep(name)}
+                  className="ml-auto p-1 text-slate-200 hover:text-red-400 rounded opacity-0 group-hover:opacity-100 transition-opacity"
+                  title="Remove">
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              </div>
+            </div>
+          ))}
+
+        {stepsData.length === 0 && pendingSteps.length === 0 && (
+          <div className="px-4 py-5 text-xs text-slate-400">
+            No {entityLabel.toLowerCase()} yet — click <strong>+ Add {entitySing}</strong> or set a <strong>Step</strong> name on any column.
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ─── Library Picker Modal ──────────────────────────────────────────────────────
+
+function LibraryPickerModal({ fieldLibrary, existingColumns, onAdd, onClose }) {
+  const [selected, setSelected] = useState(new Set())
+  const [adding, setAdding] = useState(false)
+  const [search, setSearch] = useState('')
+
+  const existingCodes = new Set(existingColumns.map(c => c.column_code))
+  const available = fieldLibrary.filter(f => !existingCodes.has(f.field_code))
+  const alreadyAdded = fieldLibrary.filter(f => existingCodes.has(f.field_code))
+
+  const q = search.toLowerCase()
+  const filtered = q
+    ? available.filter(f =>
+        f.field_label.toLowerCase().includes(q) ||
+        f.field_code.toLowerCase().includes(q) ||
+        (f.ref_target || '').toLowerCase().includes(q) ||
+        (f.data_type || '').toLowerCase().includes(q)
+      )
+    : available
+  const commonFields = filtered.filter(f => f.is_common_field)
+  const customFields = filtered.filter(f => !f.is_common_field)
+
+  const toggle = (code) => setSelected(s => {
+    const n = new Set(s)
+    n.has(code) ? n.delete(code) : n.add(code)
+    return n
+  })
+
+  const selectAll = () => setSelected(new Set(filtered.map(f => f.field_code)))
+  const clearAll  = () => setSelected(new Set())
+
+  const handleAdd = async () => {
+    if (selected.size === 0) return
+    setAdding(true)
+    const toAdd = fieldLibrary.filter(f => selected.has(f.field_code))
+    await onAdd(toAdd)
+    setAdding(false)
+    onClose()
+  }
+
+  const FieldRow = ({ f }) => {
+    const checked = selected.has(f.field_code)
+    return (
+      <label
+        className={`flex items-center gap-3 px-3 py-2.5 rounded-lg cursor-pointer transition-colors
+          ${checked ? 'bg-indigo-50 border border-indigo-200' : 'bg-white border border-slate-200 hover:bg-slate-50'}`}
+      >
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={() => toggle(f.field_code)}
+          className="h-4 w-4 text-indigo-600 flex-shrink-0"
+        />
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-medium text-slate-800 truncate">
+            {f.is_common_field && <span className="mr-1">⭐</span>}
+            {f.field_label}
+          </p>
+          <p className="text-xs text-slate-400 font-mono truncate">
+            {f.field_code}
+            {f.ref_type && <span className="ml-2 text-blue-500">{f.ref_type}→{f.ref_target}</span>}
+            {!f.ref_type && <span className="ml-2">{f.data_type}</span>}
+          </p>
+        </div>
+        {f.is_required && (
+          <span className="text-[10px] text-red-500 font-semibold flex-shrink-0">REQ</span>
+        )}
+      </label>
+    )
+  }
+
+  return (
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg flex flex-col max-h-[85vh]">
+        {/* Header */}
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 flex-shrink-0">
+          <div>
+            <h2 className="font-semibold text-slate-800 flex items-center gap-2">
+              <BookOpen className="h-4 w-4 text-indigo-600" />
+              Add from Field Library
+            </h2>
+            <p className="text-xs text-slate-400 mt-0.5">Select fields to add in bulk</p>
+          </div>
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-600">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          {available.length === 0 && alreadyAdded.length === 0 && (
+            <p className="text-center text-slate-400 py-8 text-sm">No fields in the library yet. Add fields via Admin → Field Library.</p>
+          )}
+
+          {/* Search */}
+          {available.length > 0 && (
+            <div className="relative">
+              <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
+              <input
+                className="w-full pl-8 pr-8 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-400"
+                placeholder="Search by name, type, target…"
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                autoFocus
+              />
+              {search && (
+                <button type="button" onClick={() => setSearch('')} className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600">
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          )}
+
+          {available.length > 0 && (
+            <>
+              {/* Select all / clear */}
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-slate-500">{selected.size} selected</span>
+                <div className="flex gap-2">
+                  <button onClick={selectAll} className="text-xs text-indigo-600 hover:underline">Select all</button>
+                  <span className="text-slate-300">|</span>
+                  <button onClick={clearAll} className="text-xs text-slate-500 hover:underline">Clear</button>
+                </div>
+              </div>
+
+              {/* Common fields */}
+              {commonFields.length > 0 && (
+                <div>
+                  <p className="text-[11px] font-semibold text-amber-600 uppercase tracking-wide mb-2">⭐ Common Fields</p>
+                  <div className="space-y-1.5">
+                    {commonFields.map(f => <FieldRow key={f.field_code} f={f} />)}
+                  </div>
+                </div>
+              )}
+
+              {/* Custom fields */}
+              {customFields.length > 0 && (
+                <div>
+                  <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide mb-2">Custom Fields</p>
+                  <div className="space-y-1.5">
+                    {customFields.map(f => <FieldRow key={f.field_code} f={f} />)}
+                  </div>
+                </div>
+              )}
+
+              {/* No search results */}
+              {q && commonFields.length === 0 && customFields.length === 0 && (
+                <p className="text-center text-slate-400 py-6 text-sm">No fields match <strong>"{search}"</strong></p>
+              )}
+            </>
+          )}
+
+          {/* Already added */}
+          {alreadyAdded.length > 0 && (
+            <div>
+              <p className="text-[11px] font-semibold text-slate-300 uppercase tracking-wide mb-2">Already Added</p>
+              <div className="space-y-1">
+                {alreadyAdded.map(f => (
+                  <div key={f.field_code} className="flex items-center gap-3 px-3 py-2 rounded-lg bg-slate-50 opacity-50">
+                    <Check className="h-4 w-4 text-green-500 flex-shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-sm text-slate-500 truncate">{f.field_label}</p>
+                      <p className="text-xs text-slate-300 font-mono truncate">{f.field_code}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="flex gap-2 justify-end px-5 py-4 border-t border-slate-200 flex-shrink-0">
+          <button onClick={onClose} className="btn-secondary">Cancel</button>
+          <button
+            onClick={handleAdd}
+            disabled={selected.size === 0 || adding}
+            className="btn-primary flex items-center gap-1.5 disabled:opacity-50"
+          >
+            {adding ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+            Add {selected.size > 0 ? `${selected.size} Field${selected.size > 1 ? 's' : ''}` : 'Selected'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ─── Main TableEditor ──────────────────────────────────────────────────────────
+
+export default function TableEditor() {
+  const { tableCode } = useParams()
+  const isNew = !tableCode || tableCode === 'new'
+  const navigate = useNavigate()
+  const location = useLocation()
+  const qc = useQueryClient()
+
+  // Pre-fill from New Form setup modal (locks form_type + table_code)
+  const presetData   = location.state?.preset_data  || null
+  // Pre-fill module_code if navigated from "Add Form" in a module section
+  const presetModule = location.state?.module_code  || ''
+  // Pre-fill variant config when user clicks "Copy Variant" on an existing variant
+  const copyFrom     = location.state?.copy_from    || null
+
+  const [tableForm, setTableForm] = useState(() => {
+    if (presetData) {
+      return {
+        ...EMPTY_TABLE,
+        table_code:   presetData.table_code   || '',
+        display_name: presetData.display_name || '',
+        table_name:   presetData.table_name   || '',
+        module_code:  presetData.module_code  || '',
+        form_type:    presetData.form_type    || 'SINGLE',
+      }
+    }
+    if (copyFrom) {
+      return {
+        ...EMPTY_TABLE,
+        module_code:      copyFrom.module_code || presetModule,
+        base_table_code:  copyFrom.base_table_code || '',
+        fixed_filters:    copyFrom.fixed_filters || {},
+      }
+    }
+    return { ...EMPTY_TABLE, module_code: presetModule }
+  })
+  const [metaOpen, setMetaOpen] = useState(isNew || !!presetData)
+  const [columns, setColumns]   = useState([])
+  const [editingCol, setEditingCol] = useState(null)   // null=closed, false=new, obj=edit
+  const [showLibraryPicker, setShowLibraryPicker] = useState(false)
+  const [showSqlPreview, setShowSqlPreview] = useState(false)
+  const [sqlPreview, setSqlPreview]         = useState('')
+  const [genResult, setGenResult] = useState(null)
+  const [generating, setGenerating] = useState(false)
+  const [tableSaved, setTableSaved] = useState(false)
+  const [activeColTab, setActiveColTab]   = useState('HEAD')  // 'HEAD' | 'LINES'
+  const [linesColumns, setLinesColumns]   = useState([])
+  // Use getAllModules so Table Designer always shows every module (even with 0 forms)
+  const { data: modules = [] } = useQuery({ queryKey: ['modules-all'], queryFn: adminApi.getAllModules })
+
+  // All tables (for Lines Table selector in HEAD_LINES mode)
+  const { data: allTables = [] } = useQuery({
+    queryKey: ['admin-tables'],
+    queryFn: () => client.get('/admin/tables').then(r => r.data),
+  })
+
+  // Load lines sub-table columns for HEAD_LINES forms
+  const linesTc = tableCode !== 'new' ? `${tableCode}_lines` : `${tableForm.table_code}_lines`
+  const { data: linesTableData } = useQuery({
+    queryKey: ['admin-table', linesTc],
+    queryFn: () => adminApi.getTable(linesTc),
+    enabled: !isNew && tableForm.form_type === 'HEAD_LINES' && tableSaved,
+  })
+  React.useEffect(() => {
+    if (linesTableData?.columns) setLinesColumns(linesTableData.columns.filter(c => c.column_code !== 'head_id'))
+  }, [linesTableData])
+
+  const { data: fieldLibrary = [] } = useQuery({
+    queryKey: ['field-library-all'],
+    queryFn: () => client.get('/admin/field-library').then(r => r.data),
+  })
+
+  // Load base table columns for Form Variant fixed-filter column picker
+  const { data: baseTableData } = useQuery({
+    queryKey: ['admin-table', tableForm.base_table_code],
+    queryFn: () => adminApi.getTable(tableForm.base_table_code),
+    enabled: !!tableForm.base_table_code,
+  })
+  const baseTableColumns = baseTableData?.columns || []
+
+  const commonFields = fieldLibrary.filter(f => f.is_common_field)
+
+  // Load existing table
+  const { data: existingTable } = useQuery({
+    queryKey: ['admin-table', tableCode],
+    queryFn: () => adminApi.getTable(tableCode),
+    enabled: !isNew,
+  })
+
+  useEffect(() => {
+    if (existingTable) {
+      setTableForm({
+        table_code:       existingTable.table_code,
+        table_name:       existingTable.table_name,
+        display_name:     existingTable.display_name,
+        module_code:      existingTable.module_code,
+        icon:             existingTable.icon || '',
+        workflow_code:    existingTable.workflow_code || '',
+        number_prefix:    existingTable.number_prefix || '',
+        order_index:      existingTable.order_index || 0,
+        form_type:        existingTable.form_type || 'SINGLE',
+        lines_table_code: existingTable.lines_table_code || '',
+        base_table_code:  existingTable.base_table_code  || '',
+        fixed_filters:    existingTable.fixed_filters    || {},
+      })
+      setColumns(existingTable.columns || [])
+      setTableSaved(true)
+    }
+  }, [existingTable])
+
+  const setT = (k, v) => setTableForm(f => ({ ...f, [k]: v }))
+
+  // Save/create table
+  const tableMutation = useMutation({
+    mutationFn: (data) => isNew ? adminApi.createTable(data) : adminApi.updateTable(tableCode, data),
+    onSuccess: (saved) => {
+      setTableSaved(true)
+      qc.invalidateQueries(['admin-tables'])
+      if (isNew) navigate(`/admin/table-designer/${saved.table_code}`, { replace: true })
+    },
+    onError: (err) => alert(err.response?.data?.detail || 'Save failed'),
+  })
+
+  const handleSaveTable = () => {
+    if (!tableForm.table_code) return alert('Table code is required')
+    if (!tableForm.display_name) return alert('Display name is required')
+    if (!tableForm.module_code) return alert('Module is required')
+    tableMutation.mutate(tableForm)
+  }
+
+  // Column operations — tab-aware (HEAD columns vs LINES columns)
+  const headTc = tableCode !== 'new' ? tableCode : tableForm.table_code
+  const tc = activeColTab === 'LINES' ? linesTc : headTc
+  const activeColumns = activeColTab === 'LINES' ? linesColumns : columns
+
+  const applyToActive = (fn) => {
+    if (activeColTab === 'LINES') setLinesColumns(fn)
+    else setColumns(fn)
+  }
+
+  const colAddMutation = useMutation({
+    mutationFn: (data) => adminApi.addColumn(tc, data),
+    onSuccess: (col) => {
+      applyToActive(c => [...c, col])
+      setEditingCol(null)
+    },
+    onError: (err) => alert(err.response?.data?.detail || 'Failed to add column'),
+  })
+
+  const colUpdateMutation = useMutation({
+    mutationFn: ({ id, data }) => adminApi.updateColumn(tc, id, data),
+    onSuccess: (col) => {
+      applyToActive(c => c.map(x => x.id === col.id ? col : x))
+      setEditingCol(null)
+    },
+    onError: (err) => alert(err.response?.data?.detail || 'Failed to update column'),
+  })
+
+  const colDeleteMutation = useMutation({
+    mutationFn: (id) => adminApi.deleteColumn(tc, id),
+    onSuccess: (_, id) => applyToActive(c => c.filter(x => x.id !== id)),
+  })
+
+  const handleColSave = (data) => {
+    if (editingCol && editingCol !== false) {
+      colUpdateMutation.mutate({ id: editingCol.id, data })
+    } else {
+      colAddMutation.mutate(data)
+    }
+  }
+
+  // Bulk add from library — add sequentially to the active tab's table
+  const handleBulkAddFromLibrary = async (libraryFields) => {
+    const added = []
+    for (const f of libraryFields) {
+      try {
+        const col = await adminApi.addColumn(tc, {
+          column_code:    f.field_code,
+          column_label:   f.field_label,
+          data_type:      f.data_type,
+          ref_type:       f.ref_type  || null,
+          ref_target:     f.ref_target || null,
+          is_required:    f.is_required,
+          show_in_list:   f.show_in_list,
+          show_in_form:   true,
+          help_text:      f.help_text || '',
+          section_name:   'Details',
+          order_index:    activeColumns.length + added.length,
+        })
+        added.push(col)
+      } catch (err) {
+        console.error(`Failed to add ${f.field_code}:`, err)
+      }
+    }
+    if (added.length > 0) applyToActive(c => [...c, ...added])
+  }
+
+  const moveCol = async (idx, dir) => {
+    const arr = [...activeColumns]
+    const swap = idx + dir
+    if (swap < 0 || swap >= arr.length) return
+    ;[arr[idx], arr[swap]] = [arr[swap], arr[idx]]
+    // Reassign contiguous order_index and persist
+    const updated = arr.map((col, i) => ({ ...col, order_index: i * 10 }))
+    applyToActive(() => updated)
+    try {
+      await Promise.all(updated.map(col => adminApi.updateColumn(tc, col.id, { ...col })))
+    } catch (err) {
+      console.error('Failed to persist column order:', err)
+    }
+  }
+
+  // Preview SQL
+  const handlePreviewSql = async () => {
+    if (!tc) return alert('Save the table first')
+    const res = await adminApi.previewSql(tc)
+    setSqlPreview(res.sql)
+    setShowSqlPreview(true)
+  }
+
+  // Generate
+  const handleGenerate = async () => {
+    if (!tc) return alert('Save the table first')
+    if (columns.length === 0 && !tableForm.base_table_code) return alert('Add at least one column before generating (or configure this as a Form Variant using a base form)')
+    setGenerating(true)
+    try {
+      const res = await adminApi.generate(tc)
+      setGenResult(res)
+      qc.invalidateQueries(['admin-tables'])
+    } catch (err) {
+      alert(err.response?.data?.detail || 'Generation failed')
+    } finally {
+      setGenerating(false)
+    }
+  }
+
+  const REF_BADGE = { MASTER: 'bg-blue-50 text-blue-600', FORM: 'bg-purple-50 text-purple-600', STATIC: 'bg-slate-100 text-slate-600' }
+
+  return (
+    <div className="p-6 max-w-4xl">
+      {/* Header */}
+      <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center gap-3">
+          <button onClick={() => navigate('/admin/table-designer')} className="text-slate-500 hover:text-slate-700">
+            <ArrowLeft className="h-5 w-5" />
+          </button>
+          <h1 className="text-xl font-bold text-slate-900">
+            {isNew ? 'New Form' : tableForm.display_name || tableCode}
+          </h1>
+          {existingTable?.is_generated && (
+            <span className="inline-flex items-center gap-1 text-xs text-green-700 bg-green-50 px-2 py-0.5 rounded-full">
+              <CheckCircle className="h-3 w-3" /> Generated
+            </span>
+          )}
+        </div>
+        <div className="flex gap-2">
+          <button onClick={handlePreviewSql} className="btn-secondary flex items-center gap-1.5">
+            <Eye className="h-4 w-4" /> Preview SQL
+          </button>
+          {!isNew && tableSaved && (
+            <button
+              onClick={() => navigate(`/admin/table-designer/${tableCode}/builder`)}
+              className="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 px-3 py-2 rounded-lg text-sm font-medium flex items-center gap-1.5 transition-colors"
+            >
+              <Layout className="h-4 w-4" /> Form Builder
+            </button>
+          )}
+          <button
+            onClick={handleGenerate}
+            disabled={generating}
+            className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium flex items-center gap-1.5 disabled:opacity-50"
+          >
+            {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4" />}
+            Generate
+          </button>
+        </div>
+      </div>
+
+      {/* Quick Setup hint banner */}
+      {isNew && presetData && (
+        <div className="mb-4 flex items-start gap-3 px-4 py-3 bg-violet-50 border border-violet-200 rounded-lg text-sm">
+          <span className="text-violet-600 text-base flex-shrink-0">✨</span>
+          <div>
+            <p className="font-semibold text-violet-800">Quick Setup — Form details pre-filled</p>
+            <p className="text-violet-700 text-xs mt-0.5">
+              Form Code <span className="font-mono font-bold">{presetData.table_code}</span> and Form Type <span className="font-bold">{presetData.form_type}</span> are locked.
+              Add columns below, then click <strong>Save</strong>.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Copy Variant hint banner */}
+      {isNew && copyFrom && (
+        <div className="mb-4 flex items-start gap-3 px-4 py-3 bg-indigo-50 border border-indigo-200 rounded-lg text-sm">
+          <span className="text-indigo-600 text-base flex-shrink-0">⚡</span>
+          <div>
+            <p className="font-semibold text-indigo-800">Copying a Form Variant</p>
+            <p className="text-indigo-700 text-xs mt-0.5">
+              Base form <span className="font-mono font-bold">{copyFrom.base_table_code}</span> is pre-selected.
+              Fill in a unique <strong>Form Code</strong> and <strong>Display Name</strong>,
+              then update the <strong>Fixed Column Value</strong> below to your new value.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Gen result */}
+      {genResult && (
+        <div className="mb-4 p-4 bg-green-50 border border-green-200 rounded-lg">
+          <p className="text-sm font-semibold text-green-800 mb-2">✅ Generation complete</p>
+          <ul className="text-xs text-green-700 space-y-0.5">
+            {genResult.files?.map((f, i) => <li key={i}>• {f}</li>)}
+          </ul>
+          <button onClick={() => setGenResult(null)} className="mt-2 text-xs text-green-600 underline">Dismiss</button>
+        </div>
+      )}
+
+      {/* Form Definition */}
+      <div className="card p-5 mb-5">
+        <button
+          type="button"
+          onClick={() => !isNew && setMetaOpen(o => !o)}
+          className={`w-full flex items-center justify-between ${!isNew ? 'cursor-pointer group' : 'cursor-default'} ${metaOpen ? 'mb-4' : 'mb-0'}`}
+        >
+          <h2 className="text-sm font-semibold text-slate-700 group-hover:text-slate-900 transition-colors">Form Definition</h2>
+          {!isNew && (
+            <div className="flex items-center gap-2 text-slate-400">
+              <span className="text-xs text-slate-400 truncate max-w-[220px]">{tableForm.display_name || tableForm.table_code}</span>
+              {metaOpen
+                ? <ChevronDown className="h-4 w-4 flex-shrink-0" />
+                : <ChevronRight className="h-4 w-4 flex-shrink-0" />
+              }
+            </div>
+          )}
+        </button>
+
+        {(isNew || metaOpen) && (<>
+
+        {/* Form Type selector — FIRST, locked on edit */}
+        <div className={`mb-4 p-4 rounded-lg border ${!isNew ? 'bg-slate-50 border-slate-200' : 'bg-slate-50 border-slate-200'}`}>
+          <div className="flex items-center justify-between mb-2">
+            <label className="label mb-0">Form Type {isNew && <span className="text-red-500 ml-0.5">*</span>}</label>
+            {(!isNew || !!presetData) && (
+              <span className="flex items-center gap-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wide bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full">
+                🔒 Locked after creation
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            {[
+              { val: 'SINGLE',     icon: Layout,             color: '#6366f1', label: 'Single Form',  desc: 'All fields on one page, grouped by section' },
+              { val: 'HEAD_LINES', icon: Layers,             color: '#8b5cf6', label: 'Head + Lines', desc: 'Header fields + dynamic line items grid (two tables)' },
+              { val: 'WIZARD',     icon: ListOrdered,        color: '#0ea5e9', label: 'Wizard / Steps', desc: 'Multi-step form — sections become sequential steps' },
+              { val: 'TABBED',     icon: PanelTopOpen,       color: '#10b981', label: 'Tabbed Form',  desc: 'Sections shown as horizontal tabs, all data saved together' },
+              { val: 'SHUTTLE',    icon: AlignStartVertical, color: '#f59e0b', label: 'Shuttle / Transfer', desc: 'Dual-listbox — move items between Available and Selected panels' },
+            ].map(opt => {
+              const Icon    = opt.icon
+              const active  = tableForm.form_type === opt.val
+              return (
+                <button
+                  key={opt.val}
+                  type="button"
+                  onClick={() => isNew && !presetData && setT('form_type', opt.val)}
+                  disabled={!isNew || !!presetData}
+                  className={`relative flex flex-col gap-2 px-3.5 py-3 rounded-xl border-2 text-left transition-all ${
+                    active
+                      ? 'border-2 bg-white shadow-sm'
+                      : !isNew
+                      ? 'border-slate-200 bg-white text-slate-400 cursor-not-allowed opacity-40'
+                      : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:shadow-sm'
+                  }`}
+                  style={active ? { borderColor: opt.color } : {}}
+                >
+                  <div className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0"
+                      style={{ background: active ? `${opt.color}18` : '#f1f5f9' }}>
+                      <Icon className="h-3.5 w-3.5" style={{ color: active ? opt.color : '#94a3b8' }} />
+                    </div>
+                    <p className="text-xs font-bold" style={{ color: active ? opt.color : '#374151' }}>{opt.label}</p>
+                    {active && (
+                      <div className="ml-auto w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0"
+                        style={{ background: opt.color }}>
+                        <Check className="h-2.5 w-2.5 text-white" />
+                      </div>
+                    )}
+                  </div>
+                  <p className="text-[11px] leading-relaxed" style={{ color: active ? '#6b7280' : '#9ca3af' }}>{opt.desc}</p>
+                </button>
+              )
+            })}
+          </div>
+          {(!isNew || !!presetData) && (
+            <p className="text-xs text-slate-400 mt-2">
+              Form type cannot be changed after creation — re-generate the form to apply a new layout.
+            </p>
+          )}
+
+          {/* Steps / Tabs Manager — shown inside Form Definition for WIZARD/TABBED */}
+          {(tableForm.form_type === 'WIZARD' || tableForm.form_type === 'TABBED') && tableSaved && (
+            <div className="mt-4 text-xs text-indigo-500 bg-indigo-50 border border-indigo-200 rounded-lg px-3 py-2">
+              Manage wizard steps in the <strong>Form Builder</strong> (click the Layout button above).
+            </div>
+          )}
+
+          {/* Lines Table selector — shown only for HEAD_LINES */}
+          {tableForm.form_type === 'HEAD_LINES' && (
+            <div className="mt-4">
+              <label className="label">Lines Table *</label>
+              <select
+                className="input"
+                value={tableForm.lines_table_code}
+                onChange={e => setT('lines_table_code', e.target.value)}
+                disabled={!isNew}
+              >
+                <option value="">— Select Lines Table —</option>
+                {allTables
+                  .filter(t => t.table_code !== (tableCode || tableForm.table_code))
+                  .map(t => (
+                    <option key={t.table_code} value={t.table_code}>
+                      {t.display_name} ({t.table_code})
+                    </option>
+                  ))}
+              </select>
+              <p className="text-xs text-slate-400 mt-1.5">
+                The lines table must have a <code className="bg-slate-100 px-1 rounded">head_id</code> INTEGER column
+                that will link each line to this head record.
+              </p>
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label className="label">Form Code *</label>
+            <input
+              className="input"
+              value={tableForm.table_code}
+              onChange={e => setT('table_code', e.target.value.toLowerCase().replace(/\s+/g, '_').replace(/-/g, '_'))}
+              placeholder="e.g. budget_allocation"
+              disabled={!isNew || !!presetData}
+            />
+            {(!isNew || !!presetData) && <p className="text-xs text-slate-400 mt-0.5">DB table: form_{tableForm.table_code}</p>}
+          </div>
+          <div>
+            <label className="label">Display Name *</label>
+            <input className="input" value={tableForm.display_name} onChange={e => setT('display_name', e.target.value)} placeholder="e.g. Budget Allocation" />
+          </div>
+          <div>
+            <label className="label">Form Name</label>
+            <input className="input" value={tableForm.table_name} onChange={e => setT('table_name', e.target.value)} placeholder="Same as display name" />
+          </div>
+          <div>
+            <label className="label">Module *</label>
+            <select className="input" value={tableForm.module_code} onChange={e => setT('module_code', e.target.value)}>
+              <option value="">— Select Module —</option>
+              {modules.map((m, i) => {
+                const code = m.module_code || m.code
+                const name = m.module_name || m.name || code
+                return <option key={code || i} value={code}>{name}</option>
+              })}
+            </select>
+          </div>
+          <div>
+            <label className="label">Document No</label>
+            <input className="input" value={tableForm.number_prefix} onChange={e => setT('number_prefix', e.target.value)} placeholder="e.g. BGT-ALC" />
+          </div>
+          <div>
+            <label className="label">Icon (emoji)</label>
+            <input className="input" value={tableForm.icon} onChange={e => setT('icon', e.target.value)} placeholder="💰" />
+          </div>
+        </div>
+
+        {/* ── Form Variant ─────────────────────────────────────────── */}
+        <div className="mt-4 p-4 bg-slate-50 border border-slate-200 rounded-lg">
+          <div className="flex items-center justify-between mb-1">
+            <label className="label mb-0">Form Variant</label>
+            <label className="flex items-center gap-2 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                className="h-4 w-4 text-indigo-600"
+                checked={!!tableForm.base_table_code}
+                onChange={e => {
+                  if (!e.target.checked) setT('base_table_code', '')
+                  else {
+                    // pick first available table that is not this one
+                    const first = allTables.find(t => t.table_code !== (tableCode || tableForm.table_code))
+                    setT('base_table_code', first?.table_code || '')
+                  }
+                }}
+              />
+              <span className="text-sm text-slate-600">This form is a variant of another form</span>
+            </label>
+          </div>
+          <p className="text-xs text-slate-400 mb-3">
+            Multiple forms can share the same database table. Each variant auto-filters and auto-sets
+            a fixed column value (e.g. <span className="font-mono">transaction_type = RECEIPT</span>).
+          </p>
+
+          {tableForm.base_table_code && (
+            <div className="space-y-4">
+              {/* Base form selector */}
+              <div>
+                <label className="label">Base Form *</label>
+                <select
+                  className="input"
+                  value={tableForm.base_table_code}
+                  onChange={e => setT('base_table_code', e.target.value)}
+                >
+                  <option value="">— Select Base Form —</option>
+                  {allTables
+                    .filter(t => t.table_code !== (tableCode || tableForm.table_code) && !t.base_table_code)
+                    .map(t => (
+                      <option key={t.table_code} value={t.table_code}>
+                        {t.display_name} ({t.table_code})
+                      </option>
+                    ))}
+                </select>
+                <p className="text-xs text-slate-400 mt-1">
+                  This variant will share the DB table of the selected base form.
+                  Columns are inherited from the base form at generation time.
+                </p>
+              </div>
+
+              {/* Fixed column values editor */}
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <label className="label mb-0">Fixed Column Values</label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const ff = { ...(tableForm.fixed_filters || {}) }
+                      ff[''] = ''
+                      setT('fixed_filters', ff)
+                    }}
+                    className="text-xs text-indigo-600 hover:text-indigo-800 flex items-center gap-1 font-medium"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add filter
+                  </button>
+                </div>
+                <p className="text-xs text-slate-400 mb-2">
+                  These values are automatically applied on list (WHERE) and create (SET).
+                  Users cannot change them.
+                </p>
+
+                {Object.keys(tableForm.fixed_filters || {}).length === 0 && (
+                  <p className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded px-3 py-2">
+                    ⚠ No fixed filters set — this variant will show all records from the base table.
+                  </p>
+                )}
+
+                <div className="space-y-2">
+                  {Object.entries(tableForm.fixed_filters || {}).map(([key, val], idx) => (
+                    <div key={idx} className="flex items-center gap-2">
+                      <select
+                        className="input flex-1 font-mono text-sm"
+                        value={key}
+                        onChange={e => {
+                          const ff = {}
+                          Object.entries(tableForm.fixed_filters || {}).forEach(([k, v], i) => {
+                            ff[i === idx ? e.target.value : k] = v
+                          })
+                          setT('fixed_filters', ff)
+                        }}
+                      >
+                        <option value="">— pick column —</option>
+                        {baseTableColumns.map(c => (
+                          <option key={c.column_code} value={c.column_code}>
+                            {c.column_label} ({c.column_code})
+                          </option>
+                        ))}
+                      </select>
+                      <span className="text-slate-400 font-mono text-sm flex-shrink-0">=</span>
+                      <input
+                        className="input flex-1 font-mono text-sm"
+                        placeholder="hardcoded value"
+                        value={val}
+                        onChange={e => {
+                          const ff = { ...(tableForm.fixed_filters || {}) }
+                          ff[key] = e.target.value
+                          setT('fixed_filters', ff)
+                        }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const ff = { ...(tableForm.fixed_filters || {}) }
+                          delete ff[key]
+                          setT('fixed_filters', ff)
+                        }}
+                        className="text-slate-400 hover:text-red-500 flex-shrink-0"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Common fields auto-add notice */}
+        {isNew && !tableForm.base_table_code && commonFields.length > 0 && (
+          <div className="mt-4 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+            <p className="text-xs font-semibold text-amber-800 mb-1.5">⭐ {commonFields.length} Common Fields will be auto-added on Create:</p>
+            <div className="flex flex-wrap gap-1.5">
+              {commonFields.map(f => (
+                <span key={f.field_code} className="text-xs bg-white border border-amber-200 text-amber-700 px-2 py-0.5 rounded font-medium">
+                  {f.field_label}
+                </span>
+              ))}
+            </div>
+            <p className="text-[10px] text-amber-600 mt-1.5">You can remove or reorder them in the Form Builder after generation.</p>
+          </div>
+        )}
+
+        <div className="mt-4 flex justify-end">
+          <button onClick={handleSaveTable} disabled={tableMutation.isPending} className="btn-primary flex items-center gap-1.5">
+            {tableMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+            {isNew ? 'Create Form' : 'Update Form'}
+          </button>
+        </div>
+        </>)}
+      </div>
+
+      {/* Columns — hidden for variant forms (they inherit base form's columns) */}
+      {tableForm.base_table_code ? (
+        <div className="card p-5">
+          <div className="flex items-center gap-3 text-indigo-700">
+            <div className="w-8 h-8 bg-indigo-100 rounded-lg flex items-center justify-center flex-shrink-0">
+              <Layers className="h-4 w-4" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold">Columns inherited from base form</p>
+              <p className="text-xs text-slate-500 mt-0.5">
+                This variant reuses the column schema of <span className="font-mono font-medium">{tableForm.base_table_code}</span>.
+                Columns are loaded automatically at generation time — no separate column setup needed.
+              </p>
+            </div>
+          </div>
+        </div>
+      ) : (
+      <div className="card">
+        {/* HEAD_LINES: column tab switcher */}
+        {tableForm.form_type === 'HEAD_LINES' && tableSaved && (
+          <div className="flex border-b border-slate-200 bg-slate-50">
+            {[
+              { id: 'HEAD',  label: 'Head Columns',  count: columns.length,      desc: 'Header-level fields' },
+              { id: 'LINES', label: 'Line Columns',   count: linesColumns.length, desc: 'Line item grid fields' },
+            ].map(tab => (
+              <button
+                key={tab.id}
+                onClick={() => setActiveColTab(tab.id)}
+                className={`flex items-center gap-2 px-5 py-3 text-sm font-medium border-b-2 transition-colors ${
+                  activeColTab === tab.id
+                    ? 'border-indigo-500 text-indigo-700 bg-white'
+                    : 'border-transparent text-slate-500 hover:text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                {tab.label}
+                <span className={`text-xs px-1.5 py-0.5 rounded-full font-semibold ${
+                  activeColTab === tab.id ? 'bg-indigo-100 text-indigo-600' : 'bg-slate-200 text-slate-500'
+                }`}>{tab.count}</span>
+                <span className="text-xs text-slate-400 font-normal hidden sm:inline">— {tab.desc}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
+          <h2 className="text-sm font-semibold text-slate-700">
+            {tableForm.form_type === 'HEAD_LINES'
+              ? (activeColTab === 'LINES' ? `Line Columns (${linesColumns.length})` : `Head Columns (${columns.length})`)
+              : `Columns (${columns.length})`}
+          </h2>
+          <div className="flex items-center gap-2">
+            {/* From Library button */}
+            <button
+              onClick={() => setShowLibraryPicker(true)}
+              disabled={!tableSaved}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              title="Add multiple fields from the Field Library"
+            >
+              <BookOpen className="h-4 w-4" />
+              From Library
+            </button>
+            <button
+              onClick={() => setEditingCol(false)}
+              disabled={!tableSaved}
+              className="btn-primary flex items-center gap-1.5 disabled:opacity-50"
+            >
+              <Plus className="h-4 w-4" /> Add Column
+            </button>
+          </div>
+        </div>
+
+        {!tableSaved ? (
+          <p className="text-sm text-slate-400 text-center p-6">Save the table definition first to add columns.</p>
+        ) : activeColumns.length === 0 ? (
+          <div className="p-8 text-center">
+            <p className="text-sm text-slate-400 mb-3">No columns yet.</p>
+            <div className="flex items-center justify-center gap-3">
+              <button
+                onClick={() => setShowLibraryPicker(true)}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+              >
+                <BookOpen className="h-4 w-4" /> Add from Library
+              </button>
+              <span className="text-slate-300 text-xs">or</span>
+              <button
+                onClick={() => setEditingCol(false)}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium btn-secondary"
+              >
+                <Plus className="h-4 w-4" /> Add Custom Column
+              </button>
+            </div>
+          </div>
+        ) : (
+          <table className="min-w-full">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-200">
+                <th className="px-4 py-2 text-xs font-semibold text-slate-500 text-left w-8">#</th>
+                <th className="px-4 py-2 text-xs font-semibold text-slate-500 text-left">Column</th>
+                <th className="px-4 py-2 text-xs font-semibold text-slate-500 text-left">Type</th>
+                <th className="px-4 py-2 text-xs font-semibold text-slate-500 text-left">Reference</th>
+                <th className="px-4 py-2 text-xs font-semibold text-slate-500 text-center">Required</th>
+                <th className="px-4 py-2 text-xs font-semibold text-slate-500 text-center">List</th>
+                <th className="px-4 py-2 text-xs font-semibold text-slate-500 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {activeColumns.map((col, idx) => (
+                <tr key={col.id} className="hover:bg-slate-50">
+                  <td className="px-4 py-2.5 text-xs text-slate-400">
+                    <div className="flex flex-col gap-0.5">
+                      <button onClick={() => moveCol(idx, -1)} disabled={idx === 0} className="disabled:opacity-20">
+                        <ArrowUp className="h-3 w-3" />
+                      </button>
+                      <button onClick={() => moveCol(idx, 1)} disabled={idx === activeColumns.length - 1} className="disabled:opacity-20">
+                        <ArrowDown className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </td>
+                  <td className="px-4 py-2.5">
+                    <p className="text-sm font-medium text-slate-800">{col.column_label}</p>
+                    <p className="text-xs text-slate-400 font-mono">{col.column_code}</p>
+                    {(tableForm.form_type === 'WIZARD' || tableForm.form_type === 'TABBED') && col.section_name && (() => {
+                      const sn   = col.section_name
+                      const step = sn.includes('||') ? sn.split('||')[0].trim() : sn.trim()
+                      const sec  = sn.includes('||') ? sn.split('||').slice(1).join('||').trim() : ''
+                      return (
+                        <p className="text-[10px] text-indigo-500 mt-0.5 flex items-center gap-1">
+                          <span className="bg-indigo-50 border border-indigo-100 px-1 py-0.5 rounded font-medium">{step}</span>
+                          {sec && <span className="text-slate-400">→ {sec}</span>}
+                        </p>
+                      )
+                    })()}
+                  </td>
+                  <td className="px-4 py-2.5">
+                    <code className="text-xs bg-slate-100 px-1.5 py-0.5 rounded text-slate-600">{col.data_type}</code>
+                  </td>
+                  <td className="px-4 py-2.5">
+                    {col.ref_type ? (
+                      <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${REF_BADGE[col.ref_type]}`}>
+                        {col.ref_type}: {col.ref_target}
+                      </span>
+                    ) : <span className="text-xs text-slate-300">—</span>}
+                  </td>
+                  <td className="px-4 py-2.5 text-center text-xs">
+                    {col.is_required ? <span className="text-red-500">✓</span> : <span className="text-slate-300">—</span>}
+                  </td>
+                  <td className="px-4 py-2.5 text-center text-xs">
+                    {col.show_in_list ? <span className="text-green-500">✓</span> : <span className="text-slate-300">—</span>}
+                  </td>
+                  <td className="px-4 py-2.5">
+                    <div className="flex items-center justify-end gap-1">
+                      <button onClick={() => setEditingCol(col)} className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded">
+                        <Edit2 className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        onClick={() => { if (window.confirm('Delete this column?')) colDeleteMutation.mutate(col.id) }}
+                        className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+      )} {/* end variant ternary */}
+
+      {/* Column Editor Modal */}
+      {editingCol !== null && (
+        <ColumnEditor
+          column={editingCol || null}
+          tableCode={tc}
+          formType={tableForm.form_type}
+          existingColumns={activeColumns}
+          onSave={handleColSave}
+          onClose={() => setEditingCol(null)}
+        />
+      )}
+
+      {/* Library Picker Modal */}
+      {showLibraryPicker && (
+        <LibraryPickerModal
+          fieldLibrary={fieldLibrary}
+          existingColumns={activeColumns}
+          onAdd={handleBulkAddFromLibrary}
+          onClose={() => setShowLibraryPicker(false)}
+        />
+      )}
+
+      {/* SQL Preview Modal */}
+      {showSqlPreview && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl mx-4">
+            <div className="flex items-center justify-between px-5 py-4 border-b">
+              <h3 className="font-semibold text-slate-800">SQL Preview</h3>
+              <button onClick={() => setShowSqlPreview(false)} className="text-slate-400 hover:text-slate-600">✕</button>
+            </div>
+            <pre className="p-5 text-xs text-slate-700 font-mono overflow-auto max-h-96 bg-slate-50">
+              {sqlPreview}
+            </pre>
+            <div className="px-5 py-4 border-t flex justify-end">
+              <button onClick={() => setShowSqlPreview(false)} className="btn-secondary">Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

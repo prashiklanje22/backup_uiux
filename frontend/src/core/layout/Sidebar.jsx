@@ -1,0 +1,489 @@
+import React, { useState } from 'react'
+import { NavLink, useNavigate } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import {
+  LayoutDashboard, Settings, ChevronDown, ChevronRight, FileText,
+  BarChart2, Inbox, FolderPlus, FolderOpen,
+  Sparkles, LogOut, FileCode2,
+} from 'lucide-react'
+import { useAuth } from '../auth/AuthContext'
+import { adminApi } from '../api/adminApi'
+import { formWorkflowApi } from '../api/moduleApi'
+import { reportApi } from '../api/reportApi'
+import client from '../api/client'
+import { GENERATED_ROUTES } from '../../generated/routes'
+import { useTheme } from '../context/ThemeContext'
+
+const routesByModule = GENERATED_ROUTES.reduce((acc, r) => {
+  if (!acc[r.module_code]) acc[r.module_code] = []
+  acc[r.module_code].push(r)
+  return acc
+}, {})
+
+// ── Shared active / hover helpers (all use CSS vars) ──────────────────────────
+const activeStyle = {
+  background: 'var(--nav-active-bg)',
+  boxShadow:  'inset 3px 0 0 var(--nav-active-border)',
+  color:      'var(--nav-active-text)',
+}
+const inactiveStyle = { color: 'var(--nav-text)' }
+
+function navEnter(e) {
+  if (!e.currentTarget.style.boxShadow?.includes('inset')) {
+    e.currentTarget.style.background = 'var(--nav-bg-hover)'
+    e.currentTarget.style.color      = 'var(--nav-text-hover)'
+  }
+}
+function navLeave(e) {
+  if (!e.currentTarget.style.boxShadow?.includes('inset')) {
+    e.currentTarget.style.background = ''
+    e.currentTarget.style.color      = 'var(--nav-text)'
+  }
+}
+
+// ── Top-level nav item ─────────────────────────────────────────────────────────
+function NavItem({ to, icon: Icon, label, end = false, badge = null, badgeUrgent = false }) {
+  return (
+    <NavLink to={to} end={end}
+      className="flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium mx-2 transition-all duration-150"
+      style={({ isActive }) => isActive ? activeStyle : inactiveStyle}
+      onMouseEnter={navEnter}
+      onMouseLeave={navLeave}>
+      {({ isActive }) => (
+        <>
+          <span className="flex items-center gap-2.5">
+            <span className="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 transition-colors"
+              style={{ background: isActive ? 'var(--nav-icon-bg-active)' : 'var(--nav-icon-bg)' }}>
+              <Icon className="h-3.5 w-3.5"
+                style={{ color: isActive ? 'var(--nav-icon-color-active)' : 'var(--nav-icon-color)' }} />
+            </span>
+            <span className="truncate leading-tight">{label}</span>
+          </span>
+          {badge != null && badge > 0 && (
+            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full flex-shrink-0 ml-1"
+              style={badgeUrgent
+                ? { background: '#ef4444', color: '#fff' }
+                : { background: 'var(--badge-bg)', color: 'var(--badge-text)' }}>
+              {badge}
+            </span>
+          )}
+        </>
+      )}
+    </NavLink>
+  )
+}
+
+// ── Shared child link (forms + custom pages inside a module) ──────────────────
+function ModuleLink({ to, icon: Icon, label }) {
+  return (
+    <NavLink to={to}
+      className="flex items-center gap-2 px-3 py-1.5 text-[13px] rounded-lg transition-all"
+      style={({ isActive }) => isActive
+        ? { color: 'var(--nav-active-text)', background: 'var(--nav-active-bg)', fontWeight: 600 }
+        : { color: 'var(--nav-text)' }}
+      onMouseEnter={e => {
+        if (e.currentTarget.style.fontWeight !== '600') {
+          e.currentTarget.style.background = 'var(--nav-bg-hover)'
+          e.currentTarget.style.color      = 'var(--nav-text-hover)'
+        }
+      }}
+      onMouseLeave={e => {
+        if (e.currentTarget.style.fontWeight !== '600') {
+          e.currentTarget.style.background = ''
+          e.currentTarget.style.color      = 'var(--nav-text)'
+        }
+      }}>
+      <Icon className="h-3.5 w-3.5 flex-shrink-0" style={{ color: 'var(--nav-icon-color)' }} />
+      <span className="truncate">{label}</span>
+    </NavLink>
+  )
+}
+
+// ── Module accordion group ─────────────────────────────────────────────────────
+function ModuleGroup({ module, forms, customPages = [] }) {
+  const [open, setOpen] = useState(false)
+  const items = [
+    ...forms.map(f => ({ key: f.table_code, to: f.list_path, label: f.display_name, icon: FileText, order: f.order_index ?? 99 })),
+    ...customPages.map(p => ({ key: `cp-${p.page_code}`, to: `/custom/${p.page_code}`, label: p.page_title, icon: FileCode2, order: p.order_index ?? 50 })),
+  ].sort((a, b) => a.order - b.order)
+
+  return (
+    <div className="mx-2">
+      <button type="button" onClick={() => setOpen(o => !o)}
+        className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium transition-all"
+        style={{ color: 'var(--nav-text)' }}
+        onMouseEnter={e => { e.currentTarget.style.background = 'var(--nav-bg-hover)'; e.currentTarget.style.color = 'var(--nav-text-hover)' }}
+        onMouseLeave={e => { e.currentTarget.style.background = ''; e.currentTarget.style.color = 'var(--nav-text)' }}>
+        <span className="flex items-center gap-2.5">
+          <span className="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 text-base"
+            style={{ background: 'var(--nav-icon-bg)' }}>
+            <span style={{ fontSize: 14 }}>{module.icon}</span>
+          </span>
+          <span className="truncate">{module.name}</span>
+        </span>
+        {open
+          ? <ChevronDown className="h-3.5 w-3.5 flex-shrink-0" style={{ color: 'var(--nav-icon-color)' }} />
+          : <ChevronRight className="h-3.5 w-3.5 flex-shrink-0" style={{ color: 'var(--nav-icon-color)' }} />}
+      </button>
+
+      {open && (
+        <div className="ml-3 mt-0.5 pl-6 space-y-0.5"
+          style={{ borderLeft: '2px solid var(--section-line)' }}>
+          {items.map(item => (
+            <ModuleLink key={item.key} to={item.to} icon={item.icon} label={item.label} />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ── Reports accordion ──────────────────────────────────────────────────────────
+function ReportsGroup({ reports }) {
+  const [open, setOpen] = useState(false)
+  if (!reports.length) return null
+  return (
+    <div className="mx-2">
+      <button type="button" onClick={() => setOpen(o => !o)}
+        className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium transition-all"
+        style={{ color: 'var(--nav-text)' }}
+        onMouseEnter={e => { e.currentTarget.style.background = 'var(--nav-bg-hover)'; e.currentTarget.style.color = 'var(--nav-text-hover)' }}
+        onMouseLeave={e => { e.currentTarget.style.background = ''; e.currentTarget.style.color = 'var(--nav-text)' }}>
+        <span className="flex items-center gap-2.5">
+          <span className="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0"
+            style={{ background: 'var(--nav-icon-bg)' }}>
+            <BarChart2 className="h-3.5 w-3.5" style={{ color: 'var(--nav-icon-color)' }} />
+          </span>
+          <span className="truncate">Reports</span>
+          <span className="text-[10px] font-semibold" style={{ color: 'var(--nav-icon-color)' }}>{reports.length}</span>
+        </span>
+        {open
+          ? <ChevronDown className="h-3.5 w-3.5 flex-shrink-0" style={{ color: 'var(--nav-icon-color)' }} />
+          : <ChevronRight className="h-3.5 w-3.5 flex-shrink-0" style={{ color: 'var(--nav-icon-color)' }} />}
+      </button>
+      {open && (
+        <div className="ml-3 mt-0.5 pl-6 space-y-0.5"
+          style={{ borderLeft: '2px solid var(--section-line)' }}>
+          {reports.map(r => (
+            <NavLink key={r.id} to={`/reports/${r.id}`}
+              className="flex items-center gap-2 px-3 py-1.5 text-[13px] rounded-lg transition-all"
+              style={({ isActive }) => isActive
+                ? { color: 'var(--nav-active-text)', background: 'var(--nav-active-bg)', fontWeight: 600 }
+                : { color: 'var(--nav-text)' }}>
+              <BarChart2 className="h-3.5 w-3.5 flex-shrink-0" style={{ color: 'var(--nav-icon-color)' }} />
+              <span className="truncate">{r.report_name}</span>
+            </NavLink>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ── Section label ──────────────────────────────────────────────────────────────
+function SectionLabel({ children }) {
+  return (
+    <div className="flex items-center gap-2 px-4 pt-4 pb-1.5 select-none">
+      <span className="text-[9px] font-bold uppercase tracking-[0.18em] whitespace-nowrap"
+        style={{ color: 'var(--section-label)' }}>
+        {children}
+      </span>
+      <div className="flex-1 h-px" style={{ background: 'var(--section-line)' }} />
+    </div>
+  )
+}
+
+// ── Theme switcher (3 dots) ────────────────────────────────────────────────────
+const THEMES = [
+  { key: 'default', label: 'Default', dot: 'linear-gradient(135deg,#6366f1,#8b5cf6)' },
+  { key: 'dark',    label: 'Dark',    dot: 'linear-gradient(135deg,#0f172a,#1e293b)'  },
+  { key: 'blue',    label: 'Ocean',   dot: 'linear-gradient(135deg,#2563eb,#06b6d4)'  },
+]
+
+function ThemeSwitcher() {
+  const { theme, setTheme } = useTheme()
+  return (
+    <div className="flex items-center gap-1.5">
+      {THEMES.map(t => (
+        <button key={t.key} title={t.label} onClick={() => setTheme(t.key)}
+          style={{
+            width: 14, height: 14, borderRadius: '50%', background: t.dot,
+            outline: theme === t.key ? '2px solid var(--nav-active-border)' : '2px solid transparent',
+            outlineOffset: '1px', transition: 'outline 0.15s',
+            flexShrink: 0,
+          }} />
+      ))}
+    </div>
+  )
+}
+
+// ── Main sidebar ───────────────────────────────────────────────────────────────
+export default function Sidebar({ open = false }) {
+  const { user, logout } = useAuth()
+  const navigate = useNavigate()
+
+  const initials = user?.full_name
+    ?.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() ?? '?'
+
+  const { data: accessibleFormCodes } = useQuery({
+    queryKey: ['my-form-access'],
+    queryFn:  () => client.get('/user/form-access').then(r => r.data),
+    enabled:  !!user,
+    staleTime: 120_000,
+  })
+
+  const { data: dbModules = [] } = useQuery({
+    queryKey: ['modules-all'],
+    queryFn:  adminApi.getAllModules,
+    staleTime: 60_000,
+  })
+
+  const { data: dbForms = [] } = useQuery({
+    queryKey: ['form-workflow-forms'],
+    queryFn:  formWorkflowApi.listForms,
+    staleTime: 60_000,
+  })
+
+  const { data: allCustomPages = [] } = useQuery({
+    queryKey: ['custom-pages'],
+    queryFn:  () => client.get('/admin/custom-pages').then(r => r.data),
+    enabled:  !!user,
+    staleTime: 60_000,
+  })
+  const activeCustomPages = allCustomPages.filter(p => p.is_active)
+
+  const moduleMetaMap = dbModules.reduce((acc, m) => {
+    acc[m.module_code] = { name: m.module_name, icon: m.icon || '📁', order: m.order_index ?? 99 }
+    return acc
+  }, {})
+
+  const formOrderMap = dbForms.reduce((acc, f) => {
+    acc[f.table_code] = f.order_index ?? 99
+    return acc
+  }, {})
+
+  const { data: myReports = [] } = useQuery({
+    queryKey: ['my-reports'],
+    queryFn:  reportApi.myList,
+    enabled:  !!user,
+    staleTime: 0,
+  })
+
+  const { data: inboxItems = [] } = useQuery({
+    queryKey: ['my-inbox'],
+    queryFn:  () => client.get('/applications/inbox').then(r => r.data),
+    enabled:  !!user,
+    staleTime: 30_000,
+    retry: false,
+  })
+
+  const { data: inboxFormCodes = [] } = useQuery({
+    queryKey: ['inbox-form-codes'],
+    queryFn:  () => client.get('/applications/inbox-form-codes').then(r => r.data),
+    enabled:  !!user,
+    staleTime: 120_000,
+    retry: false,
+  })
+
+  const inboxCount   = inboxItems.length
+  const inboxUrgent  = inboxItems.filter(a => ['BREACHED', 'AT_RISK'].includes(a.sla_status)).length
+  const inboxFormSet = new Set(inboxFormCodes)
+
+  const visibleRoutes = !user || user.is_superuser || !accessibleFormCodes
+    ? GENERATED_ROUTES
+    : GENERATED_ROUTES.filter(r => accessibleFormCodes.includes(r.table_code))
+
+  const nonInboxRoutes = visibleRoutes.filter(r => !inboxFormSet.has(r.table_code))
+
+  const activeCodes = [...new Set(nonInboxRoutes.map(r => r.module_code))]
+  const activeModules = activeCodes
+    .map(code => ({
+      code,
+      name:  moduleMetaMap[code]?.name  || code.replace(/_/g, ' '),
+      icon:  moduleMetaMap[code]?.icon  || '📁',
+      order: moduleMetaMap[code]?.order ?? 99,
+    }))
+    .sort((a, b) => a.order - b.order)
+
+  const totalForms = nonInboxRoutes.length
+
+  const handleLogout = () => {
+    logout()
+    navigate('/login')
+  }
+
+  return (
+    <aside
+      className={`w-64 flex flex-col flex-shrink-0 fixed inset-y-0 left-0 z-30 md:relative md:z-auto md:inset-auto transition-transform duration-200 ease-in-out ${
+        open ? 'translate-x-0' : '-translate-x-full'
+      } md:translate-x-0`}
+      style={{
+        background:   'var(--sidebar-bg)',
+        borderRight:  '1px solid var(--sidebar-border)',
+        boxShadow:    '2px 0 20px var(--sidebar-shadow)',
+      }}>
+
+      {/* ── Brand area ── */}
+      <div className="h-14 flex items-center px-4 gap-3 flex-shrink-0 relative overflow-hidden"
+        style={{ background: 'var(--sidebar-brand)' }}>
+        {/* Glow orb */}
+        <div className="absolute pointer-events-none"
+          style={{ top: -20, right: -20, width: 100, height: 100, borderRadius: '50%',
+            background: `radial-gradient(circle, var(--sidebar-glow), transparent 70%)` }} />
+        <div className="relative w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0"
+          style={{ background: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.22)' }}>
+          <Sparkles style={{ width: 15, height: 15, color: '#fff' }} />
+        </div>
+        <div className="relative min-w-0">
+          <img src="/logo.png" alt="GFP" className="h-5 w-auto object-contain"
+            onError={e => { e.currentTarget.style.display = 'none' }} />
+          <p className="text-white font-bold text-sm leading-none hidden" id="logo-fallback-s">GFP Platform</p>
+          <p className="text-[11px] mt-0.5" style={{ color: 'rgba(196,181,253,0.75)' }}>
+            {totalForms} form{totalForms !== 1 ? 's' : ''} active
+          </p>
+        </div>
+      </div>
+
+      {/* ── Navigation ── */}
+      <nav className="flex-1 py-2 overflow-y-auto" style={{ scrollbarWidth: 'thin', scrollbarColor: 'var(--nav-icon-color) transparent' }}>
+
+        {/* Dashboard */}
+        <div className="px-2 mb-1">
+          <NavItem to="/" end icon={LayoutDashboard} label="Dashboard" />
+        </div>
+
+        {/* Applications */}
+        <SectionLabel>Applications</SectionLabel>
+        <div className="space-y-0.5">
+          <NavItem to="/inbox" icon={Inbox} label="My Inbox"
+            badge={inboxCount} badgeUrgent={inboxUrgent > 0} />
+          <NavItem to="/applications"     icon={FolderOpen}  label="My Applications" />
+          <NavItem to="/applications/new" icon={FolderPlus}  label="New Application" />
+        </div>
+
+        {/* Generated modules */}
+        {activeModules.length > 0 && (
+          <>
+            <SectionLabel>Modules</SectionLabel>
+            <div className="space-y-0.5">
+              {activeModules.map(m => (
+                <ModuleGroup
+                  key={m.code}
+                  module={m}
+                  forms={nonInboxRoutes
+                    .filter(r => r.module_code === m.code)
+                    .sort((a, b) => (formOrderMap[a.table_code] ?? 99) - (formOrderMap[b.table_code] ?? 99))
+                  }
+                  customPages={activeCustomPages.filter(p => p.module_code === m.code)}
+                />
+              ))}
+            </div>
+          </>
+        )}
+
+        {/* Custom pages not attached to any module */}
+        {(() => {
+          const unattached = activeCustomPages.filter(p => !p.module_code)
+          if (!unattached.length) return null
+          return (
+            <>
+              <SectionLabel>Pages</SectionLabel>
+              <div className="space-y-0.5 px-2">
+                {unattached
+                  .sort((a, b) => (a.order_index ?? 50) - (b.order_index ?? 50))
+                  .map(p => (
+                    <NavLink key={p.page_code} to={`/custom/${p.page_code}`}
+                      className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium transition-all"
+                      style={({ isActive }) => isActive ? activeStyle : inactiveStyle}
+                      onMouseEnter={navEnter}
+                      onMouseLeave={navLeave}>
+                      <span className="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0"
+                        style={{ background: 'var(--nav-icon-bg)' }}>
+                        <FileCode2 className="h-3.5 w-3.5" style={{ color: 'var(--nav-icon-color)' }} />
+                      </span>
+                      <span className="truncate">{p.page_title}</span>
+                    </NavLink>
+                  ))}
+              </div>
+            </>
+          )
+        })()}
+
+        {/* Empty state */}
+        {totalForms === 0 && user?.is_superuser && (
+          <div className="mt-4 mx-4 p-3 rounded-xl"
+            style={{ border: '1px solid var(--section-line)', background: 'var(--footer-bg)' }}>
+            <p className="text-xs" style={{ color: 'var(--nav-text)' }}>No forms yet.</p>
+            <p className="text-xs mt-0.5" style={{ color: 'var(--nav-icon-color)' }}>
+              Use Admin → Form Designer to generate forms.
+            </p>
+          </div>
+        )}
+
+        {/* Reports */}
+        {myReports.length > 0 && (
+          <>
+            <SectionLabel>Reports</SectionLabel>
+            <div className="space-y-0.5">
+              <ReportsGroup reports={myReports} />
+            </div>
+          </>
+        )}
+
+        {/* Admin */}
+        {user?.is_superuser && (
+          <>
+            <SectionLabel>Admin</SectionLabel>
+            <div className="space-y-0.5">
+              <NavItem to="/admin" icon={Settings} label="Admin Panel" />
+            </div>
+          </>
+        )}
+
+        <div className="h-4" />
+      </nav>
+
+      {/* ── User footer ── */}
+      <div className="p-3 flex-shrink-0"
+        style={{ borderTop: '1px solid var(--sidebar-border)' }}>
+        <div className="flex items-center gap-2.5 px-2.5 py-2.5 rounded-xl"
+          style={{ background: 'var(--footer-bg)', border: '1px solid var(--footer-border)' }}>
+          {/* Avatar */}
+          <div className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 text-white text-xs font-bold"
+            style={{
+              background: 'linear-gradient(135deg,#6366f1,#8b5cf6)',
+              boxShadow: '0 2px 8px rgba(99,102,241,0.4)',
+              letterSpacing: '0.05em',
+            }}>
+            {initials}
+          </div>
+
+          {/* Name + theme switcher */}
+          <div className="flex-1 min-w-0">
+            <p className="text-[12px] font-semibold truncate leading-tight"
+              style={{ color: 'var(--footer-name)' }}>
+              {user?.full_name ?? 'User'}
+            </p>
+            <div className="flex items-center gap-2 mt-0.5">
+              <p className="text-[10px] font-medium leading-tight"
+                style={{ color: 'var(--footer-role)' }}>
+                {user?.is_superuser ? 'Superuser' : (user?.role ?? 'User')}
+              </p>
+              <ThemeSwitcher />
+            </div>
+          </div>
+
+          {/* Logout */}
+          <button onClick={handleLogout} title="Logout"
+            className="p-1.5 rounded-lg transition-all flex-shrink-0"
+            style={{ color: 'var(--nav-icon-color)' }}
+            onMouseEnter={e => { e.currentTarget.style.color = '#ef4444'; e.currentTarget.style.background = 'rgba(239,68,68,0.08)' }}
+            onMouseLeave={e => { e.currentTarget.style.color = 'var(--nav-icon-color)'; e.currentTarget.style.background = '' }}>
+            <LogOut className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+
+    </aside>
+  )
+}

@@ -1,0 +1,1583 @@
+/**
+ * GFP Platform — Visual Form Builder
+ *
+ * 3-panel layout:
+ *   Left  — Section list (manage sections, drag sections to reorder)
+ *   Centre — Form canvas (fields grouped in sections, drag to reorder/move)
+ *   Right  — Field properties panel (label, help, placeholder, col_span, etc.)
+ *
+ * Changes are saved individually per field via PUT /admin/tables/{code}/columns/{id}
+ * After saving layout changes, user clicks "Regenerate" to apply to generated pages.
+ */
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react'
+import { useParams, useNavigate } from 'react-router-dom'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import {
+  ArrowLeft, Zap, Eye, EyeOff, GripVertical,
+  Plus, Trash2, Edit2, Loader2, X,
+  ChevronUp, ChevronDown, ChevronRight, Settings2, Layout, Layers, Check,
+} from 'lucide-react'
+import { adminApi } from '../../core/api/adminApi'
+import client from '../../core/api/client'
+import FieldRenderer from '../../engines/FieldRenderer'
+import FieldConfigPanel from './FieldConfigPanel'
+
+// ─── Status badge ─────────────────────────────────────────────────────────────
+const FIELD_TYPE_COLORS = {
+  VARCHAR:   'bg-blue-50 text-blue-600',
+  TEXT:      'bg-indigo-50 text-indigo-600',
+  INTEGER:   'bg-slate-100 text-slate-600',
+  NUMERIC:   'bg-green-50 text-green-700',
+  DATE:      'bg-amber-50 text-amber-700',
+  BOOLEAN:   'bg-pink-50 text-pink-700',
+  TIMESTAMP: 'bg-purple-50 text-purple-700',
+}
+
+const REF_BADGE = {
+  MASTER: 'bg-teal-50 text-teal-600',
+  FORM:   'bg-violet-50 text-violet-700',
+  STATIC: 'bg-orange-50 text-orange-700',
+}
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+function buildColConfig(col) {
+  return {
+    code:             col.column_code,
+    label:            col.column_label,
+    dataType:         col.data_type,
+    refType:          col.ref_type   || null,
+    refTarget:        col.ref_target || null,
+    refFilter:        col.ref_filter || null,
+    staticOptions:    col.static_options || null,
+    required:         col.is_required,
+    helpText:         col.help_text,
+    placeholder:      col.placeholder,
+    colSpan:          col.col_span || 1,
+    section:          col.section_name || 'Details',
+  }
+}
+
+// ─── Field card on the canvas ─────────────────────────────────────────────────
+
+function FieldCard({
+  col, isSelected, onSelect,
+  onMoveUp, onMoveDown, canMoveUp, canMoveDown,
+  onMoveToSection, sections, isDragging, onDragStart, onDragOver, onDrop,
+  onDeleteField,
+}) {
+  const typeCls  = REF_BADGE[col.ref_type] || FIELD_TYPE_COLORS[col.data_type] || 'bg-slate-100 text-slate-500'
+  const spanVal  = col.col_span || 2
+  const spanLabel = { 1: '25%', 3: '75%', 4: '100%' }[spanVal]
+
+  return (
+    <div
+      draggable
+      onDragStart={() => onDragStart(col.id)}
+      onDragOver={(e) => { e.preventDefault(); onDragOver(col.id) }}
+      onDrop={(e) => { e.preventDefault(); onDrop(col.id) }}
+      onClick={() => onSelect(col)}
+      className={`group relative rounded-lg border-2 px-3 py-2.5 cursor-pointer transition-all select-none
+        ${spanVal === 1 ? 'col-span-1' : spanVal === 3 ? 'col-span-3' : spanVal === 4 ? 'col-span-4' : 'col-span-2'}
+        ${isSelected
+          ? 'border-indigo-500 bg-indigo-50 shadow-sm'
+          : 'border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50'}
+        ${isDragging ? 'opacity-40' : ''}
+      `}
+    >
+      {/* Drag handle */}
+      <div className="absolute left-1.5 top-1/2 -translate-y-1/2 text-slate-300 opacity-0 group-hover:opacity-100 transition-opacity">
+        <GripVertical className="h-4 w-4" />
+      </div>
+
+      <div className="flex items-center justify-between pl-4">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <p className="text-sm font-medium text-slate-800 truncate">{col.column_label}</p>
+            {col.is_required && <span className="text-red-400 text-xs">*</span>}
+            {spanLabel && <span className="text-xs bg-slate-100 text-slate-500 px-1.5 rounded">{spanLabel}</span>}
+          </div>
+          <div className="flex items-center gap-1.5 mt-0.5">
+            <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${typeCls}`}>
+              {col.ref_type || col.data_type}
+            </span>
+            <span className="text-[10px] text-slate-400 font-mono">{col.column_code}</span>
+          </div>
+        </div>
+
+        {/* Right-side actions: move + delete — visible on hover */}
+        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity ml-2">
+          <div className="flex flex-col gap-0.5">
+            <button type="button" onClick={(e) => { e.stopPropagation(); onMoveUp() }}
+              disabled={!canMoveUp} className="p-0.5 text-slate-400 hover:text-indigo-600 disabled:opacity-20">
+              <ChevronUp className="h-3 w-3" />
+            </button>
+            <button type="button" onClick={(e) => { e.stopPropagation(); onMoveDown() }}
+              disabled={!canMoveDown} className="p-0.5 text-slate-400 hover:text-indigo-600 disabled:opacity-20">
+              <ChevronDown className="h-3 w-3" />
+            </button>
+          </div>
+          {/* Delete field button */}
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); onDeleteField(col) }}
+            className="p-1 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded transition-colors"
+            title="Delete field"
+          >
+            <Trash2 className="h-3 w-3" />
+          </button>
+        </div>
+      </div>
+
+      {/* Move to section dropdown */}
+      {sections.length > 1 && (
+        <div className="hidden group-hover:block absolute right-2 bottom-1">
+          <select
+            onClick={(e) => e.stopPropagation()}
+            onChange={(e) => { if (e.target.value) onMoveToSection(col.id, e.target.value) }}
+            className="text-[10px] text-slate-500 bg-transparent border-none outline-none cursor-pointer"
+            value=""
+            title="Move to section"
+          >
+            <option value="">Move to…</option>
+            {sections.filter(s => s !== col.section_name).map(s => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </select>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ─── Section block on the canvas ─────────────────────────────────────────────
+
+function SectionBlock({
+  sectionName, displayName, fields, selectedField, onSelect,
+  onMoveField, onMoveToSection, sections, draggingId, onDragStart, onDragOver, onDrop,
+  onRenameSection, onDeleteSection, canDelete, onDeleteField,
+}) {
+  const shownName = displayName || sectionName
+  const [renaming, setRenaming] = useState(false)
+  const [name, setName] = useState(shownName)
+
+  useEffect(() => { setName(displayName || sectionName) }, [sectionName, displayName])
+
+  const handleRename = () => {
+    if (name.trim() && name.trim() !== shownName) {
+      onRenameSection(sectionName, name.trim())
+    }
+    setRenaming(false)
+  }
+
+  return (
+    <div className="mb-5">
+      {/* Section header */}
+      <div className="flex items-center gap-2 mb-2 group">
+        {renaming ? (
+          <div className="flex items-center gap-2 flex-1">
+            <input
+              autoFocus
+              value={name}
+              onChange={e => setName(e.target.value)}
+              onBlur={handleRename}
+              onKeyDown={e => { if (e.key === 'Enter') handleRename(); if (e.key === 'Escape') setRenaming(false) }}
+              className="text-sm font-semibold border-b border-indigo-400 bg-transparent outline-none text-slate-800 flex-1"
+            />
+          </div>
+        ) : (
+          <div className="flex items-center gap-2 flex-1">
+            <h3 className="text-sm font-semibold text-slate-700">{shownName}</h3>
+            <span className="text-xs text-slate-400">({fields.length} field{fields.length !== 1 ? 's' : ''})</span>
+          </div>
+        )}
+        <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+          <button
+            type="button"
+            onClick={() => setRenaming(true)}
+            className="p-1 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded"
+            title="Rename section"
+          >
+            <Edit2 className="h-3 w-3" />
+          </button>
+          {canDelete && (
+            <button
+              type="button"
+              onClick={() => onDeleteSection(sectionName)}
+              className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded"
+              title="Delete section (fields move to first section)"
+            >
+              <Trash2 className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Fields grid (4-col like the actual form) */}
+      <div
+        className="grid grid-cols-4 gap-3 min-h-[60px] p-3 rounded-xl border-2 border-dashed border-slate-200 bg-slate-50/50"
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => { e.preventDefault(); onDrop(`section:${sectionName}`) }}
+      >
+        {fields.length === 0 ? (
+          <div className="col-span-4 text-center text-sm text-slate-300 py-3">
+            Drop fields here
+          </div>
+        ) : (
+          fields.map((col, idx) => (
+            <FieldCard
+              key={col.id}
+              col={col}
+              isSelected={selectedField?.id === col.id}
+              onSelect={onSelect}
+              onMoveUp={() => onMoveField(col, idx, -1)}
+              onMoveDown={() => onMoveField(col, idx, 1)}
+              canMoveUp={idx > 0}
+              canMoveDown={idx < fields.length - 1}
+              onMoveToSection={onMoveToSection}
+              sections={sections}
+              isDragging={draggingId === col.id}
+              onDragStart={onDragStart}
+              onDragOver={onDragOver}
+              onDrop={onDrop}
+              onDeleteField={onDeleteField}
+            />
+          ))
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ─── Steps / Tabs Manager (for WIZARD and TABBED forms) ──────────────────────
+
+function StepsManager({
+  formType, columns, tableCode, onColumnsUpdated,
+  pendingSteps, onPendingStepsChange,
+  pendingSubSections, onPendingSubSectionsChange,
+  stepOrder, onStepOrderChange,
+}) {
+  const [renaming,         setRenaming]         = useState(null)
+  const [saving,           setSaving]           = useState(false)
+  const [expanded,         setExpanded]         = useState(new Set())
+  const [addingStep,       setAddingStep]       = useState(false)
+  const [newStepName,      setNewStepName]      = useState('')
+  const [addingSubSection, setAddingSubSection] = useState(null)
+  const [newSubSecName,    setNewSubSecName]    = useState('')
+
+  const stepsData = useMemo(() => {
+    const map = new Map()
+    columns.forEach(col => {
+      const sn   = col.section_name || ''
+      const step = sn.includes('||') ? sn.split('||')[0].trim() : sn.trim()
+      const sec  = sn.includes('||') ? sn.split('||').slice(1).join('||').trim() : ''
+      if (!step) return
+      if (!map.has(step)) map.set(step, { total: 0, secMap: new Map(), unsectioned: 0 })
+      const d = map.get(step)
+      d.total++
+      if (sec) d.secMap.set(sec, (d.secMap.get(sec) || 0) + 1)
+      else     d.unsectioned++
+    })
+    return [...map.entries()].map(([name, d]) => ({
+      name, total: d.total, unsectioned: d.unsectioned,
+      sections: [...d.secMap.entries()].map(([sn, cnt]) => ({ name: sn, count: cnt })),
+    }))
+  }, [columns])
+
+  useEffect(() => {
+    setExpanded(new Set(stepsData.filter(s => s.sections.length > 0).map(s => s.name)))
+  }, []) // eslint-disable-line
+
+  const toggle = name => setExpanded(prev => {
+    const n = new Set(prev); n.has(name) ? n.delete(name) : n.add(name); return n
+  })
+
+  const addStep = () => {
+    const name = newStepName.trim()
+    if (!name) return
+    if (stepsData.find(s => s.name === name) || pendingSteps.includes(name)) return
+    onPendingStepsChange(prev => [...prev, name])
+    setNewStepName(''); setAddingStep(false)
+  }
+
+  const deletePendingStep = name => onPendingStepsChange(prev => prev.filter(s => s !== name))
+
+  const moveStep = (stepName, dir) => {
+    onStepOrderChange(prev => {
+      const idx = prev.indexOf(stepName)
+      if (idx === -1) return prev
+      const next = idx + dir
+      if (next < 0 || next >= prev.length) return prev
+      const arr = [...prev]
+      ;[arr[idx], arr[next]] = [arr[next], arr[idx]]
+      return arr
+    })
+  }
+
+  const addSubSection = (stepName) => {
+    const name = newSubSecName.trim()
+    if (!name) { setAddingSubSection(null); return }
+    const existingSecs = stepsData.find(s => s.name === stepName)?.sections || []
+    const pendingSecs  = (pendingSubSections || {})[stepName] || []
+    if (!existingSecs.find(s => s.name === name) && !pendingSecs.includes(name)) {
+      onPendingSubSectionsChange(prev => ({ ...prev, [stepName]: [...(prev[stepName] || []), name] }))
+    }
+    setNewSubSecName('')
+    setAddingSubSection(null)
+  }
+
+  const deletePendingSubSection = (stepName, name) =>
+    onPendingSubSectionsChange(prev => ({ ...prev, [stepName]: (prev[stepName] || []).filter(s => s !== name) }))
+
+  const deleteRealStep = async (step) => {
+    if (!window.confirm(`Delete step "${step.name}"? The ${step.total} column${step.total !== 1 ? 's' : ''} in this step will have their step assignment cleared.`)) return
+    setSaving(true)
+    const updatedCols = [...columns]
+    const toUpdate = columns.filter(col => {
+      const sn = col.section_name || ''
+      const s  = sn.includes('||') ? sn.split('||')[0].trim() : sn.trim()
+      return s === step.name
+    })
+    try {
+      for (const col of toUpdate) {
+        await adminApi.updateColumn(tableCode, col.id, { ...col, section_name: '' })
+        const i = updatedCols.findIndex(c => c.id === col.id)
+        if (i !== -1) updatedCols[i] = { ...updatedCols[i], section_name: '' }
+      }
+      onColumnsUpdated([...updatedCols])
+    } catch (e) { console.error('Delete step failed', e) }
+    setSaving(false)
+  }
+
+  const doRename = async () => {
+    const newName = renaming?.newName?.trim()
+    if (!newName || !renaming) { setRenaming(null); return }
+    setSaving(true)
+    const updatedCols = [...columns]
+    try {
+      if (renaming.type === 'step') {
+        if (newName === renaming.stepName) { setRenaming(null); setSaving(false); return }
+        const toUpdate = columns.filter(col => {
+          const sn   = col.section_name || ''
+          const step = sn.includes('||') ? sn.split('||')[0].trim() : sn.trim()
+          return step === renaming.stepName
+        })
+        for (const col of toUpdate) {
+          const sn    = col.section_name || ''
+          const newSN = sn.includes('||') ? `${newName} || ${sn.split('||').slice(1).join('||').trim()}` : newName
+          await adminApi.updateColumn(tableCode, col.id, { ...col, section_name: newSN })
+          const i = updatedCols.findIndex(c => c.id === col.id)
+          if (i !== -1) updatedCols[i] = { ...updatedCols[i], section_name: newSN }
+        }
+      } else {
+        if (newName === renaming.secName) { setRenaming(null); setSaving(false); return }
+        const toUpdate = columns.filter(col => {
+          const sn   = col.section_name || ''
+          const step = sn.includes('||') ? sn.split('||')[0].trim() : sn.trim()
+          const sec  = sn.includes('||') ? sn.split('||').slice(1).join('||').trim() : ''
+          return step === renaming.stepName && sec === renaming.secName
+        })
+        for (const col of toUpdate) {
+          const sn    = col.section_name || ''
+          const step  = sn.split('||')[0].trim()
+          const newSN = `${step} || ${newName}`
+          await adminApi.updateColumn(tableCode, col.id, { ...col, section_name: newSN })
+          const i = updatedCols.findIndex(c => c.id === col.id)
+          if (i !== -1) updatedCols[i] = { ...updatedCols[i], section_name: newSN }
+        }
+      }
+      onColumnsUpdated([...updatedCols])
+    } catch (e) { console.error('Rename failed', e) }
+    setSaving(false)
+    setRenaming(null)
+  }
+
+  const entityLabel = formType === 'WIZARD' ? 'Wizard Steps' : 'Tabs'
+  const entitySing  = formType === 'WIZARD' ? 'step' : 'tab'
+  const totalSteps  = stepsData.length + pendingSteps.filter(n => !stepsData.find(s => s.name === n)).length
+
+  const RenameControls = () => (
+    <>
+      <button onClick={doRename} disabled={saving}
+        className="h-5 w-5 flex items-center justify-center bg-indigo-600 text-white rounded hover:bg-indigo-700 disabled:opacity-50">
+        {saving ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
+      </button>
+      <button onClick={() => setRenaming(null)}
+        className="h-5 w-5 flex items-center justify-center text-slate-400 hover:text-slate-600 rounded">
+        <X className="h-3 w-3" />
+      </button>
+    </>
+  )
+
+  return (
+    <div className="flex flex-col h-full">
+      {/* Header */}
+      <div className="px-3 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <Layers className="h-3.5 w-3.5 text-indigo-500" />
+          <p className="text-xs font-semibold text-slate-600 uppercase tracking-wider">{entityLabel}</p>
+          <span className="text-[10px] text-slate-400">({totalSteps})</span>
+        </div>
+        {addingStep ? (
+          <div className="flex items-center gap-1">
+            <input autoFocus
+              className="border border-indigo-300 rounded px-1.5 py-0.5 text-xs w-24 focus:outline-none focus:border-indigo-500"
+              placeholder={`${entitySing} name…`}
+              value={newStepName}
+              onChange={e => setNewStepName(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') addStep(); if (e.key === 'Escape') { setAddingStep(false); setNewStepName('') } }}
+            />
+            <button onClick={addStep}
+              className="h-5 w-5 flex items-center justify-center bg-indigo-600 text-white rounded hover:bg-indigo-700">
+              <Check className="h-3 w-3" />
+            </button>
+            <button onClick={() => { setAddingStep(false); setNewStepName('') }}
+              className="h-5 w-5 flex items-center justify-center text-slate-400 hover:text-slate-600 rounded">
+              <X className="h-3 w-3" />
+            </button>
+          </div>
+        ) : (
+          <button onClick={() => setAddingStep(true)}
+            className="flex items-center gap-1 text-[11px] text-indigo-500 hover:text-indigo-700">
+            <Plus className="h-3 w-3" /> Add
+          </button>
+        )}
+      </div>
+
+      {/* Steps list — sorted by stepOrder */}
+      <div className="flex-1 overflow-y-auto py-1">
+        {(() => {
+          // Unified sorted list: real steps + pending steps in stepOrder
+          const realNames    = stepsData.map(s => s.name)
+          const pendingNames = pendingSteps.filter(n => !realNames.includes(n))
+          const allNames     = [...realNames, ...pendingNames]
+          const sorted       = stepOrder.length
+            ? [...allNames].sort((a, b) => {
+                const ai = stepOrder.indexOf(a); const bi = stepOrder.indexOf(b)
+                if (ai === -1 && bi === -1) return 0
+                if (ai === -1) return 1; if (bi === -1) return -1
+                return ai - bi
+              })
+            : allNames
+          return sorted.map((stepName, idx) => {
+            const step = stepsData.find(s => s.name === stepName)
+            const isPending = !step
+
+            if (isPending) return (
+              <div key={stepName} className="flex items-center gap-1 px-2 py-1.5 hover:bg-slate-50 group">
+                <span className="w-3 h-3 block flex-shrink-0" />
+                <span className="text-xs text-slate-400 italic flex-1 truncate">{stepName}</span>
+                <span className="text-[10px] bg-slate-100 text-slate-400 px-1 rounded mr-1">empty</span>
+                <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 flex-shrink-0">
+                  <button onClick={() => moveStep(stepName, -1)} disabled={idx === 0}
+                    className="text-slate-300 hover:text-indigo-500 disabled:opacity-20">
+                    <ChevronUp className="h-3 w-3" />
+                  </button>
+                  <button onClick={() => moveStep(stepName, 1)} disabled={idx === sorted.length - 1}
+                    className="text-slate-300 hover:text-indigo-500 disabled:opacity-20">
+                    <ChevronDown className="h-3 w-3" />
+                  </button>
+                  <button onClick={() => onPendingStepsChange(prev => prev.filter(s => s !== stepName))}
+                    className="text-slate-300 hover:text-red-500">
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              </div>
+            )
+
+            const isExp        = expanded.has(step.name)
+            const isRenStep    = renaming?.type === 'step' && renaming?.stepName === step.name
+            const pendingSecs  = ((pendingSubSections || {})[step.name] || []).filter(n => !step.sections.find(s => s.name === n))
+            const hasSecs      = step.sections.length > 0 || pendingSecs.length > 0
+            const isAddingSub  = addingSubSection === step.name
+            return (
+            <div key={step.name}>
+              <div className="flex items-center gap-1 px-2 py-1.5 hover:bg-slate-50 group">
+                <button onClick={() => toggle(step.name)} className="text-slate-400 flex-shrink-0">
+                  {(hasSecs || isAddingSub)
+                    ? (isExp ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />)
+                    : <span className="w-3 h-3 block" />}
+                </button>
+                {isRenStep ? (
+                  <div className="flex items-center gap-1 flex-1 min-w-0">
+                    <input autoFocus className="border-b border-indigo-400 bg-transparent text-xs font-medium text-slate-700 outline-none flex-1 min-w-0"
+                      value={renaming.newName}
+                      onChange={e => setRenaming(r => ({ ...r, newName: e.target.value }))}
+                      onKeyDown={e => { if (e.key === 'Enter') doRename(); if (e.key === 'Escape') setRenaming(null) }} />
+                    <RenameControls />
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between flex-1 min-w-0 gap-1">
+                    <button onClick={() => setRenaming({ type: 'step', stepName: step.name, newName: step.name })}
+                      className="text-xs font-medium text-slate-700 truncate text-left hover:text-indigo-600 flex-1 min-w-0">
+                      {step.name}
+                    </button>
+                    <div className="flex items-center gap-0.5 flex-shrink-0">
+                      <span className="text-[10px] text-slate-400 mr-0.5">{step.total}f</span>
+                      {/* Up / Down (always visible, dims at boundary) */}
+                      <button title="Move up" onClick={() => moveStep(step.name, -1)} disabled={idx === 0}
+                        className="text-slate-200 hover:text-indigo-400 disabled:opacity-20 opacity-0 group-hover:opacity-100">
+                        <ChevronUp className="h-3 w-3" />
+                      </button>
+                      <button title="Move down" onClick={() => moveStep(step.name, 1)} disabled={idx === sorted.length - 1}
+                        className="text-slate-200 hover:text-indigo-400 disabled:opacity-20 opacity-0 group-hover:opacity-100">
+                        <ChevronDown className="h-3 w-3" />
+                      </button>
+                      {/* + sub-section button (hover) */}
+                      <button
+                        title="Add sub-section"
+                        onClick={() => { setAddingSubSection(step.name); setNewSubSecName(''); setExpanded(prev => { const n = new Set(prev); n.add(step.name); return n }) }}
+                        className="opacity-0 group-hover:opacity-100 text-slate-300 hover:text-indigo-500">
+                        <Plus className="h-3 w-3" />
+                      </button>
+                      <button onClick={() => deleteRealStep(step)} disabled={saving}
+                        className="opacity-0 group-hover:opacity-100 text-slate-300 hover:text-red-500 disabled:opacity-30">
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Sub-sections (real + pending) + add input */}
+              {(isExp || isAddingSub) && (
+                <>
+                  {step.sections.map(sec => {
+                    const isRenSec = renaming?.type === 'section' && renaming?.stepName === step.name && renaming?.secName === sec.name
+                    return (
+                      <div key={sec.name} className="flex items-center gap-1 pl-6 pr-2 py-1 hover:bg-slate-50 group">
+                        <span className="w-2 h-px bg-slate-200 flex-shrink-0 mr-1" />
+                        {isRenSec ? (
+                          <div className="flex items-center gap-1 flex-1 min-w-0">
+                            <input autoFocus className="border-b border-indigo-400 bg-transparent text-xs text-slate-600 outline-none flex-1 min-w-0"
+                              value={renaming.newName}
+                              onChange={e => setRenaming(r => ({ ...r, newName: e.target.value }))}
+                              onKeyDown={e => { if (e.key === 'Enter') doRename(); if (e.key === 'Escape') setRenaming(null) }} />
+                            <RenameControls />
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-between flex-1 min-w-0">
+                            <button onClick={() => setRenaming({ type: 'section', stepName: step.name, secName: sec.name, newName: sec.name })}
+                              className="text-xs text-slate-500 truncate hover:text-indigo-600 text-left flex-1 min-w-0">
+                              {sec.name}
+                            </button>
+                            <span className="text-[10px] text-slate-400 flex-shrink-0 ml-1">{sec.count}f</span>
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+
+                  {/* Pending sub-sections */}
+                  {pendingSecs.map(name => (
+                    <div key={name} className="flex items-center gap-1 pl-6 pr-2 py-1 hover:bg-slate-50 group">
+                      <span className="w-2 h-px bg-slate-200 flex-shrink-0 mr-1" />
+                      <span className="text-xs text-slate-400 italic flex-1 truncate">{name}</span>
+                      <span className="text-[10px] bg-slate-100 text-slate-400 px-1 rounded mr-0.5">empty</span>
+                      <button onClick={() => deletePendingSubSection(step.name, name)}
+                        className="opacity-0 group-hover:opacity-100 text-slate-300 hover:text-red-500">
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+
+                  {/* Inline add sub-section input */}
+                  {isAddingSub ? (
+                    <div className="flex items-center gap-1 pl-6 pr-2 py-1">
+                      <span className="w-2 h-px bg-indigo-200 flex-shrink-0 mr-1" />
+                      <input autoFocus
+                        className="border border-indigo-300 rounded px-1.5 py-0.5 text-xs flex-1 min-w-0 focus:outline-none focus:border-indigo-500"
+                        placeholder="Sub-section name…"
+                        value={newSubSecName}
+                        onChange={e => setNewSubSecName(e.target.value)}
+                        onKeyDown={e => { if (e.key === 'Enter') addSubSection(step.name); if (e.key === 'Escape') { setAddingSubSection(null); setNewSubSecName('') } }}
+                      />
+                      <button onClick={() => addSubSection(step.name)}
+                        className="h-5 w-5 flex items-center justify-center bg-indigo-600 text-white rounded hover:bg-indigo-700">
+                        <Check className="h-3 w-3" />
+                      </button>
+                      <button onClick={() => { setAddingSubSection(null); setNewSubSecName('') }}
+                        className="h-5 w-5 flex items-center justify-center text-slate-400 hover:text-slate-600 rounded">
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => { setAddingSubSection(step.name); setNewSubSecName('') }}
+                      className="flex items-center gap-1 pl-7 pr-2 py-0.5 text-[11px] text-slate-400 hover:text-indigo-500 w-full">
+                      <Plus className="h-3 w-3" /> Sub-section
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+            )
+          })
+        })()}
+
+        {stepsData.length === 0 && pendingSteps.length === 0 && (
+          <p className="text-[11px] text-slate-400 px-3 py-3">
+            No {entityLabel.toLowerCase()} yet. Click fields on the canvas to assign them to steps via the right panel.
+          </p>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// (FieldProperties replaced by FieldConfigPanel component — see FieldConfigPanel.jsx)
+// ─── [removed] ───────────────────────────────────────────────────────────────
+
+function FieldProperties({ col, onSave, isSaving }) {
+  const [form, setForm] = useState({
+    column_label: col.column_label,
+    help_text:    col.help_text    || '',
+    placeholder:  col.placeholder  || '',
+    col_span:     col.col_span     || 1,
+    is_required:  col.is_required,
+    show_in_list: col.show_in_list,
+    show_in_form: col.show_in_form,
+    section_name: col.section_name || 'Details',
+    order_index:  col.order_index  || 0,
+  })
+
+  // Reset when different field selected
+  useEffect(() => {
+    setForm({
+      column_label: col.column_label,
+      help_text:    col.help_text    || '',
+      placeholder:  col.placeholder  || '',
+      col_span:     col.col_span     || 1,
+      is_required:  col.is_required,
+      show_in_list: col.show_in_list,
+      show_in_form: col.show_in_form,
+      section_name: col.section_name || 'Details',
+      order_index:  col.order_index  || 0,
+    })
+  }, [col.id])
+
+  const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
+  const dirty = JSON.stringify(form) !== JSON.stringify({
+    column_label: col.column_label,
+    help_text:    col.help_text    || '',
+    placeholder:  col.placeholder  || '',
+    col_span:     col.col_span     || 1,
+    is_required:  col.is_required,
+    show_in_list: col.show_in_list,
+    show_in_form: col.show_in_form,
+    section_name: col.section_name || 'Details',
+    order_index:  col.order_index  || 0,
+  })
+
+  return (
+    <div className="h-full overflow-y-auto">
+      <div className="px-4 py-3 border-b border-slate-200 flex items-center gap-2">
+        <Settings2 className="h-4 w-4 text-indigo-500" />
+        <p className="text-sm font-semibold text-slate-800">Field Properties</p>
+      </div>
+
+      <div className="px-4 py-4 space-y-4">
+        {/* Field identity (read-only) */}
+        <div className="bg-slate-50 rounded-lg p-3 space-y-1">
+          <p className="text-xs text-slate-500">Column Code</p>
+          <p className="font-mono text-sm text-slate-700">{col.column_code}</p>
+          <p className="text-xs text-slate-500 mt-1">Data Type</p>
+          <p className="text-sm text-slate-700">{col.ref_type ? `${col.data_type} → ${col.ref_type}:${col.ref_target}` : col.data_type}</p>
+        </div>
+
+        {/* Display label */}
+        <div>
+          <label className="label">Display Label</label>
+          <input
+            className="input"
+            value={form.column_label}
+            onChange={e => set('column_label', e.target.value)}
+          />
+        </div>
+
+        {/* Placeholder */}
+        {!['BOOLEAN', 'DATE'].includes(col.data_type) && !col.ref_type && (
+          <div>
+            <label className="label">Placeholder</label>
+            <input
+              className="input"
+              value={form.placeholder}
+              onChange={e => set('placeholder', e.target.value)}
+              placeholder="Hint text inside the field…"
+            />
+          </div>
+        )}
+
+        {/* Help text */}
+        <div>
+          <label className="label">Help Text</label>
+          <input
+            className="input"
+            value={form.help_text}
+            onChange={e => set('help_text', e.target.value)}
+            placeholder="Shown below the field…"
+          />
+        </div>
+
+        {/* Column width */}
+        <div>
+          <label className="label">Field Width</label>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => set('col_span', 1)}
+              className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg border-2 text-sm transition-all ${
+                form.col_span !== 2
+                  ? 'border-indigo-500 bg-indigo-50 text-indigo-700 font-medium'
+                  : 'border-slate-200 text-slate-600 hover:border-slate-300'
+              }`}
+            >
+              <Columns className="h-4 w-4" />
+              Half (50%)
+            </button>
+            <button
+              type="button"
+              onClick={() => set('col_span', 2)}
+              className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-lg border-2 text-sm transition-all ${
+                form.col_span === 2
+                  ? 'border-indigo-500 bg-indigo-50 text-indigo-700 font-medium'
+                  : 'border-slate-200 text-slate-600 hover:border-slate-300'
+              }`}
+            >
+              <AlignLeft className="h-4 w-4" />
+              Full (100%)
+            </button>
+          </div>
+        </div>
+
+        {/* Checkboxes */}
+        <div className="space-y-2 pt-1">
+          {[
+            { key: 'is_required',  label: 'Required field' },
+            { key: 'show_in_form', label: 'Show in form' },
+            { key: 'show_in_list', label: 'Show in list view' },
+          ].map(({ key, label }) => (
+            <label key={key} className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={!!form[key]}
+                onChange={e => set(key, e.target.checked)}
+                className="h-4 w-4 text-indigo-600 rounded border-slate-300"
+              />
+              <span className="text-sm text-slate-700">{label}</span>
+            </label>
+          ))}
+        </div>
+
+        {/* Save button */}
+        {dirty && (
+          <button
+            onClick={() => onSave(col.id, form)}
+            disabled={isSaving}
+            className="btn-primary w-full flex items-center justify-center gap-2"
+          >
+            {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            Save Changes
+          </button>
+        )}
+        {!dirty && (
+          <p className="text-xs text-slate-400 text-center">No unsaved changes</p>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ─── Form Preview panel ───────────────────────────────────────────────────────
+
+function FormPreview({ columns }) {
+  const sections = [...new Set(columns.filter(c => c.show_in_form).map(c => c.section_name || 'Details'))]
+
+  return (
+    <div className="p-6 overflow-y-auto">
+      <div className="max-w-3xl">
+        {sections.map(sec => {
+          const sFields = columns.filter(c => c.show_in_form && (c.section_name || 'Details') === sec)
+          return (
+            <div key={sec} className="card p-6 mb-4">
+              <h3 className="text-sm font-semibold text-slate-700 mb-4 pb-2 border-b border-slate-100">{sec}</h3>
+              <div className="grid grid-cols-4 gap-5">
+                {sFields.map(col => {
+                  const cfg = buildColConfig(col)
+                  return (
+                    <div key={col.id} className={
+                      (col.col_span || 2) === 1 ? 'col-span-1' :
+                      (col.col_span || 2) === 3 ? 'col-span-3' :
+                      (col.col_span || 2) === 4 ? 'col-span-4' :
+                      'col-span-2'
+                    }>
+                      <FieldRenderer config={cfg} value={null} onChange={() => {}} disabled={true} />
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+// ─── Main Form Builder ────────────────────────────────────────────────────────
+
+export default function FormBuilder() {
+  const { tableCode } = useParams()
+  const navigate = useNavigate()
+  const qc = useQueryClient()
+
+  const [selectedField, setSelectedField] = useState(null)
+  const [draggingId, setDraggingId] = useState(null)
+  const [dragOverId, setDragOverId] = useState(null)
+  const [preview, setPreview] = useState(false)
+  const [localColumns, setLocalColumns] = useState([])
+  const [linesLocalColumns, setLinesLocalColumns] = useState([])
+  const [activeTab, setActiveTab] = useState('HEAD')   // 'HEAD' | 'LINES'
+  const [saving, setSaving] = useState(null)  // column id being saved
+  const [generating, setGenerating] = useState(false)
+  const [needsRegen, setNeedsRegen] = useState(false)
+  const [confirmBackendOnly, setConfirmBackendOnly] = useState(false)  // true after any column move/rename
+  const [newSectionName, setNewSectionName] = useState('')
+  const [showAddSection, setShowAddSection] = useState(false)
+  const [extraSections, setExtraSections] = useState([])   // empty sections not yet backed by a column
+  const [pendingSteps,       setPendingSteps]       = useState([])   // wizard steps not yet backed by a column
+  const [pendingSubSections, setPendingSubSections] = useState({})   // { stepName: [subSecName, ...] }
+  const [stepOrder,          setStepOrder]          = useState([])   // explicit step display order
+
+  // Load table metadata
+  const { data: tableData, isLoading } = useQuery({
+    queryKey: ['admin-table', tableCode],
+    queryFn: () => adminApi.getTable(tableCode),
+  })
+
+  useEffect(() => {
+    if (tableData?.columns) {
+      setLocalColumns([...tableData.columns].sort((a, b) => a.order_index - b.order_index))
+    }
+  }, [tableData])
+
+  // HEAD+LINES: also load lines sub-table columns
+  const isHeadLines    = tableData?.form_type === 'HEAD_LINES'
+  const linesTableCode = tableCode + '_lines'
+
+  const { data: linesTableData } = useQuery({
+    queryKey: ['admin-table', linesTableCode],
+    queryFn:  () => adminApi.getTable(linesTableCode),
+    enabled:  !!isHeadLines,
+  })
+  useEffect(() => {
+    if (linesTableData?.columns) {
+      setLinesLocalColumns(
+        [...linesTableData.columns]
+          .filter(c => c.column_code !== 'head_id')
+          .sort((a, b) => a.order_index - b.order_index)
+      )
+    }
+  }, [linesTableData])
+
+  // Effective table code + column set for whichever tab is active
+  const effectiveTc              = activeTab === 'LINES' ? linesTableCode : tableCode
+  const effectiveLocalColumns    = activeTab === 'LINES' ? linesLocalColumns : localColumns
+  const setEffectiveLocalColumns = activeTab === 'LINES' ? setLinesLocalColumns : setLocalColumns
+
+  // Sections derived from active tab's columns + any user-added empty sections
+  const sections = [...new Set([
+    ...effectiveLocalColumns.map(c => c.section_name || 'Details'),
+    ...extraSections,
+  ])]
+
+  // Grouped columns per section
+  const grouped = {}
+  sections.forEach(s => { grouped[s] = [] })
+  effectiveLocalColumns.forEach(c => {
+    const sec = c.section_name || 'Details'
+    if (!grouped[sec]) grouped[sec] = []
+    grouped[sec].push(c)
+  })
+
+  const isWizardLike = tableData?.form_type === 'WIZARD' || tableData?.form_type === 'TABBED'
+
+  // Derive step names from columns (for stepOrder sync)
+  const allColumnStepNames = useMemo(() => {
+    if (!isWizardLike) return []
+    return [...new Set(effectiveLocalColumns.map(c => {
+      const sn = c.section_name || ''
+      return sn.includes('||') ? sn.split('||')[0].trim() : sn.trim()
+    }).filter(Boolean))]
+  }, [isWizardLike, effectiveLocalColumns])
+
+  // Keep stepOrder in sync: preserve existing order, append newly seen steps at the end
+  useEffect(() => {
+    if (!isWizardLike) return
+    const allKnown = [...allColumnStepNames, ...pendingSteps.filter(n => !allColumnStepNames.includes(n))]
+    setStepOrder(prev => {
+      const kept    = prev.filter(n => allKnown.includes(n))
+      const newOnes = allKnown.filter(n => !prev.includes(n))
+      return [...kept, ...newOnes]
+    })
+  }, [allColumnStepNames, pendingSteps, isWizardLike]) // eslint-disable-line
+
+  // For WIZARD/TABBED: group sections by step, sorted by stepOrder
+  const wizardGroups = isWizardLike ? (() => {
+    const stepsMap = new Map()
+    sections.forEach(sec => {
+      const hasDelim = sec.includes('||')
+      const step = hasDelim ? sec.split('||')[0].trim() : sec
+      const sub  = hasDelim ? sec.split('||').slice(1).join('||').trim() : null
+      if (!stepsMap.has(step)) stepsMap.set(step, [])
+      stepsMap.get(step).push({ fullName: sec, displayName: sub })
+    })
+    const entries = [...stepsMap.entries()].map(([step, subs]) => ({ step, subs }))
+    return entries.sort((a, b) => {
+      const ai = stepOrder.indexOf(a.step)
+      const bi = stepOrder.indexOf(b.step)
+      if (ai === -1 && bi === -1) return 0
+      if (ai === -1) return 1
+      if (bi === -1) return -1
+      return ai - bi
+    })
+  })() : null
+
+  // ── Save a single field's properties ─────────────────────────────────────
+  const handleSaveField = async (colId, updates) => {
+    setSaving(colId)
+    try {
+      const col = effectiveLocalColumns.find(c => c.id === colId)
+      // Use the server's response as ground-truth so local state always
+      // reflects what was actually persisted (no stale-optimistic-merge risk)
+      const saved = await adminApi.updateColumn(effectiveTc, colId, { ...col, ...updates })
+      setEffectiveLocalColumns(prev => prev.map(c => c.id === colId ? saved : c))
+      if (selectedField?.id === colId) setSelectedField(saved)
+      qc.invalidateQueries(['admin-table', effectiveTc])
+    } catch (e) {
+      alert(e.response?.data?.detail || 'Save failed')
+    } finally {
+      setSaving(null)
+    }
+  }
+
+  // ── Move field within its section ─────────────────────────────────────────
+  const handleMoveField = useCallback((col, idx, dir) => {
+    const sec = col.section_name || 'Details'
+    const secFields = [...grouped[sec]]
+    const newIdx = idx + dir
+    if (newIdx < 0 || newIdx >= secFields.length) return
+
+    ;[secFields[idx], secFields[newIdx]] = [secFields[newIdx], secFields[idx]]
+
+    // Reassign order_index for this section and save
+    const updates = secFields.map((f, i) => ({ id: f.id, order_index: i * 10 }))
+    const setter = activeTab === 'LINES' ? setLinesLocalColumns : setLocalColumns
+    setter(prev => {
+      const otherCols = prev.filter(c => (c.section_name || 'Details') !== sec)
+      const updatedSec = secFields.map((f, i) => ({ ...f, order_index: i * 10 }))
+      return [...otherCols, ...updatedSec].sort((a, b) => {
+        if ((a.section_name || 'Details') !== (b.section_name || 'Details')) return 0
+        return a.order_index - b.order_index
+      })
+    })
+
+    // Persist each order change — use Promise.all so we can detect silent failures
+    const savePromises = updates.map(({ id, order_index }) => {
+      const c = effectiveLocalColumns.find(x => x.id === id)
+      if (!c) return Promise.resolve()
+      return adminApi.updateColumn(effectiveTc, id, { ...c, order_index })
+    })
+    Promise.all(savePromises).catch(e => {
+      alert('Failed to save field order: ' + (e?.response?.data?.detail || e?.message || 'Unknown error'))
+    })
+    setNeedsRegen(true)
+  }, [grouped, effectiveLocalColumns, effectiveTc, activeTab])
+
+  // ── Move field to another section ─────────────────────────────────────────
+  const handleMoveToSection = async (colId, newSection) => {
+    const col = effectiveLocalColumns.find(c => c.id === colId)
+    if (!col) return
+    await handleSaveField(colId, { section_name: newSection })
+  }
+
+  // ── Drag and drop ─────────────────────────────────────────────────────────
+  const handleDragStart = (id) => { setDraggingId(id) }
+  const handleDragOver  = (id) => { setDragOverId(id) }
+
+  const handleDrop = async (targetId) => {
+    if (!draggingId || draggingId === targetId) { setDraggingId(null); return }
+
+    // If target is a section placeholder
+    if (typeof targetId === 'string' && targetId.startsWith('section:')) {
+      const newSection = targetId.replace('section:', '')
+      await handleMoveToSection(draggingId, newSection)
+      setDraggingId(null)
+      return
+    }
+
+    // Swap within same section
+    const dragCol  = effectiveLocalColumns.find(c => c.id === draggingId)
+    const dropCol  = effectiveLocalColumns.find(c => c.id === targetId)
+    if (!dragCol || !dropCol) { setDraggingId(null); return }
+
+    if (dragCol.section_name !== dropCol.section_name) {
+      // Move to target's section
+      await handleSaveField(draggingId, { section_name: dropCol.section_name || 'Details' })
+    } else {
+      // Swap order_index within section
+      const dragIdx = dragCol.order_index
+      const dropIdx = dropCol.order_index
+      await Promise.all([
+        handleSaveField(draggingId, { order_index: dropIdx }),
+        handleSaveField(targetId,   { order_index: dragIdx }),
+      ])
+    }
+    setDraggingId(null)
+    setDragOverId(null)
+  }
+
+  // ── Section management ────────────────────────────────────────────────────
+  const [sectionDeleteModal, setSectionDeleteModal] = useState(null) // { sectionName, fields }
+
+  const handleRenameSection = async (oldName, newName) => {
+    const colsInSection = effectiveLocalColumns.filter(c => (c.section_name || 'Details') === oldName)
+    for (const col of colsInSection) {
+      await adminApi.updateColumn(effectiveTc, col.id, { ...col, section_name: newName })
+    }
+    setEffectiveLocalColumns(prev => prev.map(c =>
+      (c.section_name || 'Details') === oldName ? { ...c, section_name: newName } : c
+    ))
+    setExtraSections(prev => prev.map(s => s === oldName ? newName : s))
+    qc.invalidateQueries(['admin-table', effectiveTc])
+  }
+
+  // Open the delete modal instead of deleting immediately
+  const handleDeleteSection = (sectionName) => {
+    const fields = effectiveLocalColumns.filter(c => (c.section_name || 'Details') === sectionName)
+    setSectionDeleteModal({ sectionName, fields })
+  }
+
+  // Delete section only — move its fields to targetSection
+  const handleConfirmDeleteSection = async (sectionName, targetSection) => {
+    const colsInSection = effectiveLocalColumns.filter(c => (c.section_name || 'Details') === sectionName)
+    for (const col of colsInSection) {
+      await adminApi.updateColumn(effectiveTc, col.id, { ...col, section_name: targetSection })
+    }
+    setEffectiveLocalColumns(prev => prev.map(c =>
+      (c.section_name || 'Details') === sectionName ? { ...c, section_name: targetSection } : c
+    ))
+    setExtraSections(prev => prev.filter(s => s !== sectionName))
+    setSectionDeleteModal(null)
+    qc.invalidateQueries(['admin-table', effectiveTc])
+  }
+
+  // Delete section AND all its fields from DB
+  const handleDeleteSectionWithFields = async (sectionName) => {
+    const colsInSection = effectiveLocalColumns.filter(c => (c.section_name || 'Details') === sectionName)
+    for (const col of colsInSection) {
+      await adminApi.deleteColumn(effectiveTc, col.id)
+    }
+    setEffectiveLocalColumns(prev => prev.filter(c => (c.section_name || 'Details') !== sectionName))
+    if (selectedField && (selectedField.section_name || 'Details') === sectionName) setSelectedField(null)
+    setExtraSections(prev => prev.filter(s => s !== sectionName))
+    setSectionDeleteModal(null)
+    qc.invalidateQueries(['admin-table', effectiveTc])
+  }
+
+  // ── Field management ──────────────────────────────────────────────────────
+  const handleDeleteField = async (col) => {
+    if (!window.confirm(`Delete field "${col.column_label}" (${col.column_code})? This cannot be undone.`)) return
+    await adminApi.deleteColumn(effectiveTc, col.id)
+    setEffectiveLocalColumns(prev => prev.filter(c => c.id !== col.id))
+    if (selectedField?.id === col.id) setSelectedField(null)
+    qc.invalidateQueries(['admin-table', effectiveTc])
+  }
+
+  const handleAddSection = () => {
+    const name = newSectionName.trim()
+    if (!name || sections.includes(name)) return
+    setExtraSections(prev => [...prev, name])
+    setNewSectionName('')
+    setShowAddSection(false)
+  }
+
+  // ── Backend-only toggle ───────────────────────────────────────────────────
+  const handleToggleBackendOnly = () => setConfirmBackendOnly(true)
+
+  const doToggleBackendOnly = async () => {
+    const next = !tableData?.is_backend_only
+    setConfirmBackendOnly(false)
+    try {
+      await client.patch(`/admin/tables/${tableCode}/backend-only`, { is_backend_only: next })
+      qc.invalidateQueries({ queryKey: ['admin-table', tableCode] })
+    } catch (e) {
+      const detail = e.response?.data?.detail
+      const status = e.response?.status
+      const msg = typeof detail === 'string' ? detail : (e.message || 'Update failed')
+      console.error('backend-only toggle failed', status, e.response?.data)
+      alert(`Update failed (${status || 'network error'}): ${msg}`)
+    }
+  }
+
+  // ── Save button position ─────────────────────────────────────────────────
+  const handleSaveBtnPos = async (pos) => {
+    try {
+      await client.patch(`/admin/tables/${tableCode}/save-button-position`, { save_button_position: pos })
+      qc.invalidateQueries({ queryKey: ['admin-table', tableCode] })
+      // Auto-regenerate so the baked SAVE_BTN_POS constant in the generated file updates immediately
+      setGenerating(true)
+      await adminApi.generate(tableCode)
+      setNeedsRegen(false)
+    } catch (e) {
+      const detail = e.response?.data?.detail
+      const status = e.response?.status
+      const msg = typeof detail === 'string' ? detail : (e.message || 'Update failed')
+      console.error('save-button-position failed', status, e.response?.data)
+      alert(`Update failed (${status || 'network error'}): ${msg}`)
+    } finally {
+      setGenerating(false)
+    }
+  }
+
+  // ── Generate ──────────────────────────────────────────────────────────────
+  const handleGenerate = async () => {
+    setGenerating(true)
+    try {
+      await adminApi.generate(tableCode)
+      setNeedsRegen(false)
+      alert('Form regenerated successfully! The layout changes are now live.')
+    } catch (e) {
+      alert(e.response?.data?.detail || 'Generation failed')
+    } finally {
+      setGenerating(false)
+    }
+  }
+
+  if (isLoading) return (
+    <div className="flex items-center justify-center h-full p-8 text-slate-400 gap-2">
+      <Loader2 className="h-6 w-6 animate-spin" /> Loading form…
+    </div>
+  )
+
+  return (
+    <div className="flex flex-col h-full overflow-hidden bg-slate-50">
+      {/* ── Top bar ─────────────────────────────────────────────────────── */}
+      <div className="flex items-center justify-between px-4 py-2.5 bg-white border-b border-slate-200 flex-shrink-0">
+        <div className="flex items-center gap-3">
+          <button
+            onClick={() => navigate(`/admin/table-designer/${tableCode}`)}
+            className="text-slate-500 hover:text-slate-700"
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </button>
+          <div>
+            <p className="font-semibold text-slate-800 text-sm">
+              Form Builder — {tableData?.display_name}
+            </p>
+            <p className="text-xs text-slate-400 font-mono">form_{tableCode}</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {/* Preview toggle */}
+          <button
+            onClick={() => setPreview(v => !v)}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+              preview
+                ? 'bg-indigo-600 text-white'
+                : 'bg-white border border-slate-300 text-slate-600 hover:border-indigo-300'
+            }`}
+          >
+            {preview ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            {preview ? 'Exit Preview' : 'Preview'}
+          </button>
+
+          {/* Form Rules */}
+          <button
+            onClick={() => navigate(`/admin/form-rules/${tableCode}`)}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors bg-white border border-slate-300 text-slate-600 hover:border-amber-400 hover:text-amber-600"
+          >
+            <Zap className="h-4 w-4" />
+            Rules
+          </button>
+
+          {/* Backend-only toggle */}
+          <button
+            onClick={handleToggleBackendOnly}
+            title="Backend-only: creates the DB table without generating a form UI or API router"
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors border ${
+              tableData?.is_backend_only
+                ? 'bg-amber-500 border-amber-500 text-white'
+                : 'bg-white border-slate-300 text-slate-600 hover:border-amber-400 hover:text-amber-600'
+            }`}
+          >
+            <Settings2 className="h-4 w-4" />
+            {tableData?.is_backend_only ? 'Backend Only' : 'Backend Only'}
+          </button>
+
+          {/* Save button position */}
+          {!tableData?.is_backend_only && (
+            <div className="flex items-center gap-1 border border-slate-200 rounded-lg overflow-hidden bg-white">
+              {['HEADER', 'BOTH', 'BOTTOM'].map((pos) => {
+                const active = (tableData?.save_button_position ?? 'BOTTOM') === pos
+                return (
+                  <button
+                    key={pos}
+                    onClick={() => handleSaveBtnPos(pos)}
+                    title={`Save button: ${pos}`}
+                    className={`px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                      active ? 'bg-indigo-600 text-white' : 'text-slate-500 hover:bg-slate-50'
+                    }`}
+                  >
+                    {pos === 'HEADER' ? 'Top' : pos === 'BOTTOM' ? 'Bottom' : 'Both'}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+
+          {/* Regenerate */}
+          <button
+            onClick={handleGenerate}
+            disabled={generating}
+            className="bg-green-600 hover:bg-green-700 text-white px-3 py-1.5 rounded-lg text-sm font-medium flex items-center gap-1.5 disabled:opacity-50"
+          >
+            {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4" />}
+            Regenerate
+          </button>
+        </div>
+      </div>
+
+      {/* ── HEAD / LINES tab switcher (HEAD_LINES forms only) ──────────── */}
+      {isHeadLines && (
+        <div className="flex gap-0 border-b border-slate-200 bg-white px-4 flex-shrink-0">
+          {['HEAD', 'LINES'].map(tab => (
+            <button
+              key={tab}
+              onClick={() => { setActiveTab(tab); setSelectedField(null); setExtraSections([]) }}
+              className={`px-5 py-2 text-sm font-medium border-b-2 transition-colors ${
+                activeTab === tab
+                  ? 'border-indigo-600 text-indigo-700'
+                  : 'border-transparent text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              {tab === 'HEAD' ? 'Header Fields' : 'Line Fields'}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* ── Regeneration notice ─────────────────────────────────────────── */}
+      {needsRegen && !preview && (
+        <div className="flex items-center justify-between px-4 py-2 bg-amber-50 border-b border-amber-200 text-amber-800 text-xs flex-shrink-0">
+          <span>⚠ Field order changed — click <strong>Regenerate</strong> to update the live form.</span>
+          <button onClick={handleGenerate} disabled={generating}
+            className="ml-4 px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded text-xs font-medium disabled:opacity-50">
+            {generating ? 'Regenerating…' : 'Regenerate now'}
+          </button>
+        </div>
+      )}
+
+      {/* ── Body ────────────────────────────────────────────────────────── */}
+      {preview ? (
+        <FormPreview columns={effectiveLocalColumns} />
+      ) : (
+        <div className="flex flex-1 overflow-hidden">
+          {/* Left — Wizard Steps (WIZARD/TABBED) or Sections list */}
+          <div className="w-52 border-r border-slate-200 bg-white flex flex-col flex-shrink-0 overflow-hidden">
+            {(tableData?.form_type === 'WIZARD' || tableData?.form_type === 'TABBED') ? (
+              <StepsManager
+                formType={tableData.form_type}
+                columns={effectiveLocalColumns}
+                tableCode={effectiveTc}
+                onColumnsUpdated={setEffectiveLocalColumns}
+                pendingSteps={pendingSteps}
+                onPendingStepsChange={setPendingSteps}
+                pendingSubSections={pendingSubSections}
+                onPendingSubSectionsChange={setPendingSubSections}
+                stepOrder={stepOrder}
+                onStepOrderChange={setStepOrder}
+              />
+            ) : (
+              <>
+                <div className="px-3 py-3 border-b border-slate-100 flex-shrink-0">
+                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Sections</p>
+                </div>
+                <div className="flex-1 py-2 overflow-y-auto">
+                  {sections.map(sec => (
+                    <div
+                      key={sec}
+                      className="flex items-center justify-between px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 rounded-md mx-1"
+                    >
+                      <span className="truncate">{sec}</span>
+                      <span className="text-xs text-slate-400 flex-shrink-0 ml-1">
+                        {(grouped[sec] || []).length}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                {/* Add Section */}
+                {showAddSection ? (
+                  <div className="p-2 border-t border-slate-100 flex-shrink-0">
+                    <input
+                      autoFocus
+                      value={newSectionName}
+                      onChange={e => setNewSectionName(e.target.value)}
+                      onKeyDown={e => { if (e.key === 'Enter') handleAddSection(); if (e.key === 'Escape') setShowAddSection(false) }}
+                      placeholder="Section name…"
+                      className="input text-xs py-1.5 mb-1"
+                    />
+                    <div className="flex gap-1">
+                      <button onClick={handleAddSection} className="flex-1 text-xs bg-indigo-600 text-white py-1 rounded">Add</button>
+                      <button onClick={() => setShowAddSection(false)} className="text-xs text-slate-400 px-2">✕</button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => setShowAddSection(true)}
+                    className="flex items-center gap-2 px-3 py-2 text-sm text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 mx-1 mb-1 rounded-md transition-colors flex-shrink-0"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Add Section
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+
+          {/* Centre — Form canvas */}
+          <div className="flex-1 overflow-y-auto p-6">
+            <div className="max-w-2xl">
+              {isWizardLike ? (
+                (wizardGroups || []).map(({ step, subs }) => (
+                  <div key={step} className="mb-8">
+                    {/* Step header */}
+                    <div className="flex items-center gap-3 mb-4">
+                      <div className="h-px flex-1 bg-indigo-200" />
+                      <span className="text-[11px] font-bold text-indigo-600 uppercase tracking-widest px-3 py-1 bg-indigo-50 border border-indigo-200 rounded-full">
+                        {step}
+                      </span>
+                      <div className="h-px flex-1 bg-indigo-200" />
+                    </div>
+                    {/* Sub-sections / direct step fields */}
+                    {subs.map(({ fullName, displayName }) => (
+                      <SectionBlock
+                        key={fullName}
+                        sectionName={fullName}
+                        displayName={displayName || undefined}
+                        fields={grouped[fullName] || []}
+                        selectedField={selectedField}
+                        onSelect={setSelectedField}
+                        onMoveField={(col, idx, dir) => handleMoveField(col, idx, dir)}
+                        onMoveToSection={handleMoveToSection}
+                        sections={sections}
+                        draggingId={draggingId}
+                        onDragStart={handleDragStart}
+                        onDragOver={handleDragOver}
+                        onDrop={handleDrop}
+                        onRenameSection={(oldFull, newDisplay) => {
+                          const newFull = displayName != null
+                            ? `${step} || ${newDisplay}`
+                            : newDisplay
+                          handleRenameSection(oldFull, newFull)
+                        }}
+                        onDeleteSection={handleDeleteSection}
+                        canDelete={sections.length > 1}
+                        onDeleteField={handleDeleteField}
+                      />
+                    ))}
+                  </div>
+                ))
+              ) : (
+                sections.map(sec => (
+                  <SectionBlock
+                    key={sec}
+                    sectionName={sec}
+                    fields={grouped[sec] || []}
+                    selectedField={selectedField}
+                    onSelect={setSelectedField}
+                    onMoveField={(col, idx, dir) => handleMoveField(col, idx, dir)}
+                    onMoveToSection={handleMoveToSection}
+                    sections={sections}
+                    draggingId={draggingId}
+                    onDragStart={handleDragStart}
+                    onDragOver={handleDragOver}
+                    onDrop={handleDrop}
+                    onRenameSection={handleRenameSection}
+                    onDeleteSection={handleDeleteSection}
+                    canDelete={sections.length > 1}
+                    onDeleteField={handleDeleteField}
+                  />
+                ))
+              )}
+
+              {effectiveLocalColumns.length === 0 && (
+                <div className="text-center py-16 text-slate-400">
+                  <p className="text-sm">No columns defined yet.</p>
+                  <p className="text-xs mt-1">Add columns in the Table Editor first.</p>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Right — Full field config panel (4 tabs) */}
+          <div className="w-72 border-l border-slate-200 bg-white flex-shrink-0">
+            {selectedField ? (
+              <FieldConfigPanel
+                key={selectedField.id}
+                col={selectedField}
+                tableCode={effectiveTc}
+                allColumns={effectiveLocalColumns}
+                existingSections={sections}
+                formType={tableData?.form_type}
+                pendingSteps={pendingSteps}
+                pendingSubSections={pendingSubSections}
+                isLinesColumn={activeTab === 'LINES'}
+                onSave={(updates) => handleSaveField(selectedField.id, updates)}
+                isSaving={saving === selectedField.id}
+              />
+            ) : (
+              <div className="flex flex-col items-center justify-center h-full text-slate-400 px-4 text-center">
+                <Settings2 className="h-8 w-8 mb-3 text-slate-300" />
+                <p className="text-sm font-medium text-slate-500">Field Configuration</p>
+                <p className="text-xs mt-1 leading-relaxed">
+                  Click any field on the canvas to configure:<br />
+                  display, source, validation, and dependencies
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ── Section Delete Modal ────────────────────────────────────────────── */}
+      {sectionDeleteModal && (
+        <SectionDeleteModal
+          sectionName={sectionDeleteModal.sectionName}
+          fieldCount={sectionDeleteModal.fields.length}
+          otherSections={sections.filter(s => s !== sectionDeleteModal.sectionName)}
+          onMoveFields={(target) => handleConfirmDeleteSection(sectionDeleteModal.sectionName, target)}
+          onDeleteWithFields={() => handleDeleteSectionWithFields(sectionDeleteModal.sectionName)}
+          onCancel={() => setSectionDeleteModal(null)}
+        />
+      )}
+
+      {/* ── Backend-only Confirmation Modal ────────────────────────────────── */}
+      {confirmBackendOnly && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+          <div className="bg-white rounded-xl shadow-xl p-6 max-w-sm w-full mx-4">
+            <div className="flex items-start justify-between mb-4">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-full bg-amber-50 border border-amber-200 flex items-center justify-center flex-shrink-0">
+                  <EyeOff className="h-5 w-5 text-amber-600" />
+                </div>
+                <div>
+                  <h3 className="font-semibold text-slate-800 text-sm">
+                    {tableData?.is_backend_only ? 'Restore Full Form?' : 'Mark as Backend Only?'}
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                    {tableData?.is_backend_only
+                      ? 'This will restore the form UI and API router. Regenerate after confirming to apply changes.'
+                      : 'The database table will still be created, but no form UI or API router will be generated. Regenerate after confirming to apply changes.'}
+                  </p>
+                </div>
+              </div>
+              <button onClick={() => setConfirmBackendOnly(false)} className="text-slate-400 hover:text-slate-600 ml-2 flex-shrink-0">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex gap-2 justify-end">
+              <button
+                onClick={() => setConfirmBackendOnly(false)}
+                className="px-4 py-1.5 text-sm text-slate-600 hover:text-slate-800 border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={doToggleBackendOnly}
+                className="px-4 py-1.5 text-sm bg-amber-500 hover:bg-amber-600 text-white rounded-lg font-medium transition-colors"
+              >
+                {tableData?.is_backend_only ? 'Restore Full Form' : 'Mark Backend Only'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ─── Section Delete Confirmation Modal ────────────────────────────────────────
+
+function SectionDeleteModal({ sectionName, fieldCount, otherSections, onMoveFields, onDeleteWithFields, onCancel }) {
+  const [mode, setMode] = useState('move')
+  const [target, setTarget] = useState(otherSections[0] || '')
+
+  return (
+    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-xl shadow-2xl w-full max-w-sm">
+        <div className="px-5 py-4 border-b border-slate-200">
+          <h3 className="font-semibold text-slate-800">Delete section &ldquo;{sectionName}&rdquo;</h3>
+          <p className="text-xs text-slate-500 mt-0.5">
+            This section has <strong>{fieldCount}</strong> field{fieldCount !== 1 ? 's' : ''}.
+          </p>
+        </div>
+
+        <div className="px-5 py-4 space-y-3">
+          {/* Option A: move fields, keep them */}
+          <label className={`flex items-start gap-3 p-3 rounded-lg border-2 cursor-pointer transition-colors ${
+            mode === 'move' ? 'border-indigo-400 bg-indigo-50' : 'border-slate-200 hover:border-slate-300'
+          }`}>
+            <input type="radio" checked={mode === 'move'} onChange={() => setMode('move')}
+              className="mt-0.5 h-4 w-4 text-indigo-600" />
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium text-slate-800">Delete section only</p>
+              <p className="text-xs text-slate-500 mt-0.5">Keep the fields — move them to another section</p>
+              {mode === 'move' && otherSections.length > 0 && (
+                <select
+                  value={target}
+                  onChange={e => setTarget(e.target.value)}
+                  onClick={e => e.stopPropagation()}
+                  className="mt-2 input text-sm w-full"
+                >
+                  {otherSections.map(s => <option key={s} value={s}>{s}</option>)}
+                </select>
+              )}
+              {mode === 'move' && otherSections.length === 0 && (
+                <p className="text-xs text-amber-600 mt-1">No other sections to move fields into.</p>
+              )}
+            </div>
+          </label>
+
+          {/* Option B: delete section + all fields */}
+          <label className={`flex items-start gap-3 p-3 rounded-lg border-2 cursor-pointer transition-colors ${
+            mode === 'delete' ? 'border-red-400 bg-red-50' : 'border-slate-200 hover:border-slate-300'
+          }`}>
+            <input type="radio" checked={mode === 'delete'} onChange={() => setMode('delete')}
+              className="mt-0.5 h-4 w-4 text-red-600" />
+            <div>
+              <p className="text-sm font-medium text-slate-800">Delete section and all fields</p>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Permanently removes all {fieldCount} field{fieldCount !== 1 ? 's' : ''} from the database
+              </p>
+            </div>
+          </label>
+        </div>
+
+        <div className="px-5 py-4 border-t border-slate-200 flex gap-2 justify-end">
+          <button onClick={onCancel} className="btn-secondary text-sm">Cancel</button>
+          <button
+            onClick={() => mode === 'move' ? onMoveFields(target) : onDeleteWithFields()}
+            disabled={mode === 'move' && !target}
+            className={`px-4 py-2 rounded-lg text-sm font-medium text-white transition-colors disabled:opacity-50 ${
+              mode === 'delete' ? 'bg-red-600 hover:bg-red-700' : 'bg-indigo-600 hover:bg-indigo-700'
+            }`}
+          >
+            {mode === 'delete' ? 'Delete Section + Fields' : 'Confirm'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}

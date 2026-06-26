@@ -1,0 +1,105 @@
+from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
+from app.core.config import settings
+
+engine = create_async_engine(
+    settings.DATABASE_URL,
+    echo=settings.DEBUG,
+    pool_pre_ping=True,
+    pool_size=10,
+    max_overflow=20,
+)
+
+AsyncSessionLocal = async_sessionmaker(
+    engine,
+    class_=AsyncSession,
+    expire_on_commit=False,
+)
+
+
+async def get_db():
+    async with AsyncSessionLocal() as session:
+        try:
+            yield session
+        finally:
+            await session.close()
+
+
+async def create_tables():
+    from app.models.base import Base
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    await run_migrations()
+
+
+async def run_migrations():
+    """Add columns that were introduced after initial table creation."""
+    migrations = [
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS save_button_position VARCHAR(20) DEFAULT 'BOTTOM'",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS is_backend_only BOOLEAN DEFAULT false",
+        "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS is_shuttle_field BOOLEAN DEFAULT false",
+        # ── Multi-tenant hierarchy tables ─────────────────────────────────────
+        """CREATE TABLE IF NOT EXISTS tenant_master (
+            tenant_id BIGSERIAL PRIMARY KEY,
+            tenant_code VARCHAR(30) UNIQUE NOT NULL,
+            tenant_name VARCHAR(200) NOT NULL,
+            tenant_status VARCHAR(20) DEFAULT 'ACTIVE',
+            subscription_plan VARCHAR(50),
+            created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+            updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+        )""",
+        """CREATE TABLE IF NOT EXISTS entity_master (
+            entity_id BIGSERIAL PRIMARY KEY,
+            tenant_id BIGINT NOT NULL REFERENCES tenant_master(tenant_id),
+            entity_code VARCHAR(30) NOT NULL,
+            entity_name VARCHAR(250) NOT NULL,
+            legal_name VARCHAR(300),
+            short_name VARCHAR(100),
+            entity_type VARCHAR(30) DEFAULT 'COMPANY',
+            pan_no VARCHAR(20),
+            gstin VARCHAR(20),
+            phone_no VARCHAR(30),
+            email_id VARCHAR(150),
+            addr_line1 VARCHAR(250),
+            city_name VARCHAR(120),
+            state_name VARCHAR(100),
+            pin_code VARCHAR(20),
+            fiscal_year_start_month SMALLINT DEFAULT 4,
+            timezone_name VARCHAR(100) DEFAULT 'Asia/Kolkata',
+            is_head_entity BOOLEAN DEFAULT FALSE,
+            is_active BOOLEAN DEFAULT TRUE,
+            is_deleted BOOLEAN DEFAULT FALSE,
+            created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+            updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+            CONSTRAINT uq_entity_tenant_code UNIQUE (tenant_id, entity_code)
+        )""",
+        """CREATE TABLE IF NOT EXISTS branch_master (
+            branch_id BIGSERIAL PRIMARY KEY,
+            tenant_id BIGINT NOT NULL REFERENCES tenant_master(tenant_id),
+            entity_id BIGINT NOT NULL REFERENCES entity_master(entity_id),
+            branch_code VARCHAR(30) NOT NULL,
+            branch_name VARCHAR(250) NOT NULL,
+            branch_short_name VARCHAR(100),
+            branch_type VARCHAR(30) DEFAULT 'BRANCH',
+            parent_branch_id BIGINT REFERENCES branch_master(branch_id),
+            is_head_office BOOLEAN DEFAULT FALSE,
+            phone_no VARCHAR(30),
+            email_id VARCHAR(150),
+            addr_line1 VARCHAR(250),
+            city_name VARCHAR(120),
+            state_name VARCHAR(100),
+            pin_code VARCHAR(20),
+            manager_name VARCHAR(150),
+            is_active BOOLEAN DEFAULT TRUE,
+            is_deleted BOOLEAN DEFAULT FALSE,
+            created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+            updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+            CONSTRAINT uq_branch_tenant_entity_code UNIQUE (tenant_id, entity_id, branch_code)
+        )""",
+        # ── Add tenant/entity/branch scoping columns to app_users ─────────────
+        "ALTER TABLE app_users ADD COLUMN IF NOT EXISTS tenant_id BIGINT",
+        "ALTER TABLE app_users ADD COLUMN IF NOT EXISTS entity_id BIGINT",
+        "ALTER TABLE app_users ADD COLUMN IF NOT EXISTS branch_id BIGINT",
+    ]
+    async with engine.begin() as conn:
+        for sql in migrations:
+            await conn.execute(__import__('sqlalchemy').text(sql))

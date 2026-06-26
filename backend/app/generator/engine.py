@@ -1,0 +1,640 @@
+"""
+GFP Platform — Code Generator Engine
+Reads cfg_gen_tables + cfg_gen_columns → produces:
+  1. SQL migration (CREATE TABLE / ALTER TABLE)
+  2. SQLAlchemy model file
+  3. FastAPI router file
+  4. JSX List + Form page files (Base + Extension stubs)
+  5. JS API service file
+"""
+from __future__ import annotations
+import os
+import re
+from pathlib import Path
+from typing import Optional
+from jinja2 import Environment, FileSystemLoader
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, text
+
+from app.models.config_models import CfgGenTable, CfgGenColumn, CfgGenMigration
+
+# ─── Paths ───────────────────────────────────────────────────────────────────
+BASE_DIR        = Path(__file__).resolve().parent
+TEMPLATES_DIR   = BASE_DIR / "templates"
+BACKEND_DIR     = BASE_DIR.parent
+GENERATED_BE    = BACKEND_DIR / "generated"
+FRONTEND_DIR    = BACKEND_DIR.parent.parent / "frontend" / "src" / "generated"
+
+# ─── Jinja2 env ──────────────────────────────────────────────────────────────
+jinja_env = Environment(
+    loader=FileSystemLoader(str(TEMPLATES_DIR)),
+    trim_blocks=True,
+    lstrip_blocks=True,
+    keep_trailing_newline=True,
+)
+
+# ─── Data type mappings ──────────────────────────────────────────────────────
+DATATYPE_MAP = {
+    "VARCHAR":   {"sql": "VARCHAR(255)",        "sa": "String(255)",          "mapped": "str",     "js": "string",  "nullable_mapped": "Optional[str]"},
+    "TEXT":      {"sql": "TEXT",                 "sa": "Text",                 "mapped": "str",     "js": "string",  "nullable_mapped": "Optional[str]"},
+    "INTEGER":   {"sql": "INTEGER",              "sa": "Integer",              "mapped": "int",     "js": "number",  "nullable_mapped": "Optional[int]"},
+    "NUMERIC":   {"sql": "NUMERIC(18,2)",        "sa": "Numeric(18,2)",        "mapped": "Decimal", "js": "number",  "nullable_mapped": "Optional[Decimal]"},
+    "DATE":      {"sql": "DATE",                 "sa": "Date",                 "mapped": "date",    "js": "string",  "nullable_mapped": "Optional[date]"},
+    "BOOLEAN":   {"sql": "BOOLEAN",              "sa": "Boolean",              "mapped": "bool",    "js": "boolean", "nullable_mapped": "Optional[bool]"},
+    "TIMESTAMP": {"sql": "TIMESTAMP WITH TIME ZONE", "sa": "DateTime(timezone=True)", "mapped": "datetime", "js": "string", "nullable_mapped": "Optional[datetime]"},
+}
+
+# ─── Helpers ─────────────────────────────────────────────────────────────────
+
+def to_pascal_case(s: str) -> str:
+    return "".join(w.capitalize() for w in s.split("_"))
+
+def to_camel_case(s: str) -> str:
+    parts = s.split("_")
+    return parts[0] + "".join(w.capitalize() for w in parts[1:])
+
+def to_kebab_case(s: str) -> str:
+    return s.replace("_", "-")
+
+def get_fk_ref(col: CfgGenColumn) -> Optional[str]:
+    """Return FK reference string for SQL: 'financial_years(id)' or 'form_budget_allocation(id)'"""
+    if col.ref_type == "MASTER":
+        return f"{col.ref_target}(id)"
+    if col.ref_type == "FORM":
+        return f"form_{col.ref_target}(id)"
+    return None
+
+def get_fk_sa_ref(col: CfgGenColumn) -> Optional[str]:
+    """Return FK reference string for SQLAlchemy: 'financial_years.id'"""
+    if col.ref_type == "MASTER":
+        return f"{col.ref_target}.id"
+    if col.ref_type == "FORM":
+        return f"form_{col.ref_target}.id"
+    return None
+
+def build_column_context(col: CfgGenColumn) -> dict:
+    dtype = DATATYPE_MAP.get(col.data_type, DATATYPE_MAP["VARCHAR"])
+    nullable = col.is_nullable and not col.is_required
+    fk_ref    = get_fk_ref(col)     # SQL syntax: table(id)
+    fk_sa_ref = get_fk_sa_ref(col)  # SQLAlchemy syntax: table.id
+    return {
+        "column_code":   col.column_code,
+        "column_label":  col.column_label,
+        "data_type":     col.data_type,
+        "sql_type":      dtype["sql"],
+        "sa_type":       dtype["sa"],
+        "mapped_type":   dtype["nullable_mapped"] if nullable else dtype["mapped"],
+        "js_type":       dtype["js"],
+        "is_required":   col.is_required,
+        "is_nullable":   nullable,
+        "fk_ref":        fk_ref,
+        "fk_sa_ref":     fk_sa_ref,
+        "ref_type":      col.ref_type,
+        "ref_target":    col.ref_target,
+        "ref_filter":    col.ref_filter,
+        "ref_display":   col.ref_display_fields,
+        "static_options": col.static_options,
+        "show_in_list":   col.show_in_list,
+        "show_in_form":   col.show_in_form,
+        "is_list_filter": col.is_list_filter if hasattr(col, 'is_list_filter') and col.is_list_filter is not None else False,
+        "section_name":   col.section_name or "Details",
+        "help_text":      col.help_text,
+        "placeholder":    col.placeholder,
+        "col_span":        col.col_span if col.col_span is not None else 1,
+        "order_index":     col.order_index,
+        "ref_config":      col.ref_config,
+        "is_multi_select":  col.is_multi_select if col.is_multi_select is not None else False,
+        "is_shuttle_field": getattr(col, 'is_shuttle_field', False) or False,
+        "lookup_limit":    col.lookup_limit,
+        "code_snippet":    col.code_snippet if hasattr(col, 'code_snippet') else None,
+        "is_encrypted":    getattr(col, 'is_encrypted', False) or False,
+    }
+
+
+# ─── Main Generator ──────────────────────────────────────────────────────────
+
+async def generate_table(table_code: str, db: AsyncSession) -> dict:
+    """
+    Full generation pipeline for a single table.
+    Returns dict with status and list of generated files.
+    """
+    # Load table metadata
+    t_result = await db.execute(
+        select(CfgGenTable).where(CfgGenTable.table_code == table_code)
+    )
+    table = t_result.scalar_one_or_none()
+    if not table:
+        return {"success": False, "error": f"Table '{table_code}' not found in metadata"}
+
+    class_name = to_pascal_case(table_code)
+    camel_name = to_camel_case(table_code)
+    kebab_name = to_kebab_case(table_code)
+
+    # Detect form type + variant support
+    form_type        = table.form_type if hasattr(table, 'form_type') and table.form_type else 'SINGLE'
+    lines_table_code = table.lines_table_code if hasattr(table, 'lines_table_code') else None
+    base_table_code  = getattr(table, 'base_table_code', None) or None
+    fixed_filters    = getattr(table, 'fixed_filters', None) or {}
+    is_variant       = bool(base_table_code)
+    is_backend_only  = getattr(table, 'is_backend_only', False) or False
+
+    if is_variant:
+        # VARIANT: reuse base table's DB schema + columns; only the route/UI differ
+        db_table_name   = f"form_{base_table_code}"
+        base_class_name = to_pascal_case(base_table_code)
+        # Load columns from the base table instead (variant has no own columns)
+        bc_result = await db.execute(
+            select(CfgGenColumn)
+            .where(CfgGenColumn.table_code == base_table_code)
+            .order_by(CfgGenColumn.order_index)
+        )
+        base_columns = bc_result.scalars().all()
+        if not base_columns:
+            return {"success": False, "error": f"Base table '{base_table_code}' has no columns defined — generate the base form first"}
+        col_contexts = [build_column_context(c) for c in base_columns]
+    else:
+        db_table_name   = f"form_{table_code}"
+        base_class_name = None
+        # Load columns for non-variant forms
+        c_result = await db.execute(
+            select(CfgGenColumn)
+            .where(CfgGenColumn.table_code == table_code)
+            .order_by(CfgGenColumn.order_index)
+        )
+        columns = c_result.scalars().all()
+        if not columns:
+            return {"success": False, "error": "No columns defined for this table"}
+        col_contexts = [build_column_context(c) for c in columns]
+
+    fixed_filter_keys = list(fixed_filters.keys())
+    has_head_id_col = any(c["column_code"] == "head_id" for c in col_contexts)
+
+    # Exclude fixed-filter fields from the form (they're set automatically)
+    form_columns_visible = [
+        c for c in col_contexts
+        if c["show_in_form"] and c["column_code"] not in fixed_filter_keys
+    ]
+
+    ctx = {
+        "table": {
+            "table_code":          table.table_code,
+            "table_name":          table.table_name,
+            "display_name":        table.display_name,
+            "module_code":         table.module_code,
+            "workflow_code":       table.workflow_code,
+            "number_prefix":       table.number_prefix or table_code.upper(),
+            "db_table_name":       db_table_name,
+            "form_type":           form_type,
+            "save_button_position": getattr(table, 'save_button_position', 'BOTTOM') or 'BOTTOM',
+        },
+        "class_name":        class_name,
+        "camel_name":        camel_name,
+        "kebab_name":        kebab_name,
+        "columns":           col_contexts,
+        "list_columns":      [c for c in col_contexts if c["show_in_list"] and c["column_code"] not in fixed_filter_keys],
+        "form_columns":      form_columns_visible,
+        "filter_columns":      [c for c in col_contexts if c["is_list_filter"] and c["column_code"] not in fixed_filter_keys],
+        "encrypted_columns":   [c for c in col_contexts if c.get("is_encrypted")],
+        "has_head_id_col":     has_head_id_col,
+        # Variant context
+        "is_variant":        is_variant,
+        "base_table_code":   base_table_code,
+        "base_class_name":   base_class_name,
+        "fixed_filters":     fixed_filters,
+        "fixed_filter_keys": fixed_filter_keys,
+    }
+
+    # ── HEAD_LINES: load lines table columns ──────────────────────────────────
+    if form_type == 'HEAD_LINES' and lines_table_code:
+        lt_result = await db.execute(select(CfgGenTable).where(CfgGenTable.table_code == lines_table_code))
+        lines_table = lt_result.scalar_one_or_none()
+        lc_result = await db.execute(
+            select(CfgGenColumn)
+            .where(CfgGenColumn.table_code == lines_table_code)
+            .order_by(CfgGenColumn.order_index)
+        )
+        lines_columns = lc_result.scalars().all()
+        lines_col_contexts = [build_column_context(c) for c in lines_columns]
+        # Exclude head_id from the lines grid (it's set programmatically)
+        lines_form_cols = [c for c in lines_col_contexts if c["show_in_form"] and c["column_code"] != "head_id"]
+        ctx["lines_table"] = {
+            "table_code":   lines_table_code,
+            "table_name":   lines_table.table_name if lines_table else lines_table_code,
+            "display_name": lines_table.display_name if lines_table else lines_table_code,
+        }
+        ctx["lines_table_code"]   = lines_table_code
+        ctx["lines_class_name"]   = to_pascal_case(lines_table_code)
+        ctx["lines_camel_name"]   = to_camel_case(lines_table_code)
+        ctx["lines_kebab_name"]   = to_kebab_case(lines_table_code)
+        ctx["lines_display_name"] = lines_table.display_name if lines_table else lines_table_code
+        ctx["lines_form_columns"] = lines_form_cols
+
+    generated_files = []
+    errors = []
+
+    # ── 1. SQL migration (skipped for variant — reuses base table's DB table) ─
+    if not is_variant:
+        try:
+            stmts = await _generate_sql_statements(db, table_code, db_table_name, col_contexts)
+            if stmts:
+                for stmt in stmts:
+                    await db.execute(text(stmt))
+                await db.commit()
+                # Log migration
+                full_sql = "\n".join(stmts)
+                db.add(CfgGenMigration(
+                    table_code=table_code,
+                    migration_type="CREATE" if any("CREATE TABLE" in s for s in stmts) else "ALTER",
+                    migration_sql=full_sql,
+                    status="APPLIED",
+                ))
+                await db.commit()
+                generated_files.append(f"DB: {db_table_name}")
+        except Exception as e:
+            errors.append(f"SQL migration failed: {e}")
+            return {"success": False, "error": str(e), "files": generated_files}
+    else:
+        generated_files.append(f"DB: skipped (variant reuses {db_table_name})")
+
+    # ── 2. SQLAlchemy model (skipped for variant — router imports base model) ─
+    if not is_variant:
+        try:
+            content = jinja_env.get_template("model.py.j2").render(**ctx)
+            path = GENERATED_BE / "models" / f"{table_code}_model.py"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+            generated_files.append(f"backend/generated/models/{table_code}_model.py")
+        except Exception as e:
+            errors.append(f"Model generation failed: {e}")
+    else:
+        generated_files.append(f"Model: skipped (variant imports {base_class_name} from {base_table_code})")
+
+    if is_backend_only:
+        # Backend-only table: DB table + model only. No router or frontend pages.
+        generated_files.append("Router: skipped (backend-only table)")
+        generated_files.append("Frontend: skipped (backend-only table)")
+    else:
+        # ── 3. FastAPI router ─────────────────────────────────────────────────
+        try:
+            content = jinja_env.get_template("router.py.j2").render(**ctx)
+            path = GENERATED_BE / "routers" / f"{table_code}_router.py"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+            generated_files.append(f"backend/generated/routers/{table_code}_router.py")
+        except Exception as e:
+            errors.append(f"Router generation failed: {e}")
+
+        # ── 4. JSX List Page Base ─────────────────────────────────────────────
+        try:
+            content = jinja_env.get_template("list_page_base.jsx.j2").render(**ctx)
+            path = FRONTEND_DIR / "pages" / f"{class_name}ListPageBase.jsx"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+            generated_files.append(f"frontend/generated/pages/{class_name}ListPageBase.jsx")
+        except Exception as e:
+            errors.append(f"List page base generation failed: {e}")
+
+        # ── 5. JSX Form Page Base ─────────────────────────────────────────────
+        try:
+            _FORM_TMPL_MAP = {
+                'HEAD_LINES': "form_head_lines.jsx.j2" if lines_table_code else "form_page_base.jsx.j2",
+                'WIZARD':     "form_wizard.jsx.j2",
+                'TABBED':     "form_tabbed.jsx.j2",
+                'SHUTTLE':    "form_shuttle.jsx.j2",
+            }
+            form_tmpl = _FORM_TMPL_MAP.get(form_type, "form_page_base.jsx.j2")
+            content = jinja_env.get_template(form_tmpl).render(**ctx)
+            path = FRONTEND_DIR / "pages" / f"{class_name}FormPageBase.jsx"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+            generated_files.append(f"frontend/generated/pages/{class_name}FormPageBase.jsx [{form_tmpl}]")
+        except Exception as e:
+            errors.append(f"Form page base generation failed: {e}")
+
+        # ── 6. JS API Service ─────────────────────────────────────────────────
+        try:
+            api_tmpl = "api_service_head_lines.js.j2" if (form_type == 'HEAD_LINES' and lines_table_code) else "api_service.js.j2"
+            content = jinja_env.get_template(api_tmpl).render(**ctx)
+            path = FRONTEND_DIR / "services" / f"{camel_name}Api.js"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+            generated_files.append(f"frontend/generated/services/{camel_name}Api.js [{api_tmpl}]")
+        except Exception as e:
+            errors.append(f"API service generation failed: {e}")
+
+        # ── 7. Extension stubs (only if they don't exist yet) ─────────────────
+        _write_if_missing(
+            FRONTEND_DIR / "pages" / f"{class_name}ListPage.jsx",
+            jinja_env.get_template("list_page_ext.jsx.j2").render(**ctx),
+            generated_files,
+            f"frontend/generated/pages/{class_name}ListPage.jsx (new)",
+        )
+        _write_if_missing(
+            FRONTEND_DIR / "pages" / f"{class_name}FormPage.jsx",
+            jinja_env.get_template("form_page_ext.jsx.j2").render(**ctx),
+            generated_files,
+            f"frontend/generated/pages/{class_name}FormPage.jsx (new)",
+        )
+
+    # ── 8. Mark as generated ──────────────────────────────────────────────────
+    from sqlalchemy import update
+    await db.execute(
+        update(CfgGenTable)
+        .where(CfgGenTable.table_code == table_code)
+        .values(is_generated=True)
+    )
+    await db.commit()
+
+    # ── 8b. Generate LINES sub-table (if HEAD_LINES) ──────────────────────────
+    if form_type == 'HEAD_LINES' and lines_table_code:
+        try:
+            await _generate_subtable(lines_table_code, db, generated_files, errors)
+        except Exception as e:
+            errors.append(f"Lines sub-table generation failed: {e}")
+
+    # ── 9. Regenerate routes.jsx (all generated tables) ──────────────────────
+    try:
+        await _regenerate_routes_jsx(db)
+        generated_files.append("frontend/generated/routes.jsx")
+    except Exception as e:
+        errors.append(f"routes.jsx generation failed: {e}")
+
+    return {
+        "success": True,
+        "files": generated_files,
+        "errors": errors,
+        "table_code": table_code,
+        "db_table": db_table_name,
+    }
+
+
+async def _regenerate_routes_jsx(db: AsyncSession):
+    """
+    Rewrite frontend/src/generated/routes.jsx with ALL currently generated tables.
+    Called after every generate — Vite HMR picks it up instantly.
+    """
+    result = await db.execute(
+        select(CfgGenTable)
+        .where(CfgGenTable.is_generated == True, CfgGenTable.is_active == True)  # noqa: E712
+        .order_by(CfgGenTable.module_code, CfgGenTable.order_index)
+    )
+    # Exclude LINES sub-tables and backend-only tables — neither has standalone pages
+    tables = [
+        t for t in result.scalars().all()
+        if t.form_type != 'LINES' and not getattr(t, 'is_backend_only', False)
+    ]
+
+    lines = [
+        "// AUTO-GENERATED by GFP Platform Generator",
+        "// DO NOT EDIT — rewritten on every Generate action",
+        "// Add new tables via Admin Panel → Table Designer → Generate",
+        "",
+    ]
+
+    # Imports
+    for t in tables:
+        cn = to_pascal_case(t.table_code)
+        lines.append(f"import {cn}ListPage from './pages/{cn}ListPage'")
+        lines.append(f"import {cn}FormPage from './pages/{cn}FormPage'")
+
+    lines.append("")
+    lines.append("export const GENERATED_ROUTES = [")
+
+    for t in tables:
+        cn   = to_pascal_case(t.table_code)
+        kb   = to_kebab_case(t.table_code)
+        icon = t.icon or ""
+        sbp  = getattr(t, 'save_button_position', None) or 'BOTTOM'
+        lines += [
+            "  {",
+            f"    table_code:    '{t.table_code}',",
+            f"    display_name:  '{t.display_name}',",
+            f"    module_code:   '{t.module_code}',",
+            f"    list_path:     '/forms/{kb}',",
+            f"    form_base_path: '/forms/{kb}',",
+            f"    save_button_position: '{sbp}',",
+            f"    ListPage: {cn}ListPage,",
+            f"    FormPage: {cn}FormPage,",
+            "  },",
+        ]
+
+    lines.append("]")
+    lines.append("")
+
+    routes_path = FRONTEND_DIR / "routes.jsx"
+    routes_path.parent.mkdir(parents=True, exist_ok=True)
+    routes_path.write_text("\n".join(lines), encoding="utf-8")
+
+
+async def regenerate_routes_only(db: AsyncSession):
+    """Standalone function to regenerate routes.jsx — called when a form is toggled active/inactive."""
+    await _regenerate_routes_jsx(db)
+    return {"success": True, "message": "routes.jsx regenerated"}
+
+
+async def _generate_subtable(
+    lines_table_code: str,
+    db: AsyncSession,
+    generated_files: list,
+    errors: list,
+) -> None:
+    """
+    Generate SQL table + SQLAlchemy model + FastAPI router for a LINES sub-table.
+    Called automatically when generating a HEAD_LINES parent form.
+    Does NOT generate JSX pages — lines are embedded inside the head form.
+    """
+    from sqlalchemy import update as sa_update
+
+    lt_result = await db.execute(select(CfgGenTable).where(CfgGenTable.table_code == lines_table_code))
+    lines_table = lt_result.scalar_one_or_none()
+    if not lines_table:
+        errors.append(f"Lines sub-table '{lines_table_code}' not found in cfg_gen_tables — skipped")
+        return
+
+    lc_result = await db.execute(
+        select(CfgGenColumn)
+        .where(CfgGenColumn.table_code == lines_table_code)
+        .order_by(CfgGenColumn.order_index)
+    )
+    lines_columns = lc_result.scalars().all()
+    col_ctxs = [build_column_context(c) for c in lines_columns]
+
+    db_table_name  = f"form_{lines_table_code}"
+    lines_class    = to_pascal_case(lines_table_code)
+    lines_camel    = to_camel_case(lines_table_code)
+    lines_kebab    = to_kebab_case(lines_table_code)
+    has_head_id    = any(c["column_code"] == "head_id" for c in col_ctxs)
+
+    ctx = {
+        "table": {
+            "table_code":    lines_table_code,
+            "table_name":    lines_table.table_name,
+            "display_name":  lines_table.display_name,
+            "module_code":   lines_table.module_code,
+            "workflow_code": None,
+            "number_prefix": lines_table_code.upper(),
+            "db_table_name": db_table_name,
+            "form_type":     "LINES",
+        },
+        "class_name":        lines_class,
+        "camel_name":        lines_camel,
+        "kebab_name":        lines_kebab,
+        "columns":           col_ctxs,
+        "list_columns":      [c for c in col_ctxs if c["show_in_list"]],
+        "form_columns":      [c for c in col_ctxs if c["show_in_form"]],
+        "has_head_id_col":   has_head_id,
+        # Stub lines-of-lines vars (unused for LINES type)
+        "lines_table":       None,
+        "lines_table_code":  None,
+        "lines_class_name":  None,
+        "lines_camel_name":  None,
+        "lines_kebab_name":  None,
+        "lines_display_name": None,
+        "lines_form_columns": [],
+    }
+
+    # ── SQL migration ────────────────────────────────────────────────────
+    try:
+        stmts = await _generate_sql_statements(db, lines_table_code, db_table_name, col_ctxs)
+        if stmts:
+            for stmt in stmts:
+                await db.execute(text(stmt))
+            await db.commit()
+            db.add(CfgGenMigration(
+                table_code=lines_table_code,
+                migration_type="CREATE" if any("CREATE TABLE" in s for s in stmts) else "ALTER",
+                migration_sql="\n".join(stmts),
+                status="APPLIED",
+            ))
+            await db.commit()
+            generated_files.append(f"DB: {db_table_name} (lines)")
+    except Exception as e:
+        errors.append(f"Lines SQL migration failed: {e}")
+        return   # don't attempt model/router if DB failed
+
+    # ── SQLAlchemy model ─────────────────────────────────────────────────
+    try:
+        content = jinja_env.get_template("model.py.j2").render(**ctx)
+        path = GENERATED_BE / "models" / f"{lines_table_code}_model.py"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+        generated_files.append(f"backend/generated/models/{lines_table_code}_model.py")
+    except Exception as e:
+        errors.append(f"Lines model generation failed: {e}")
+
+    # ── FastAPI router (with head_id filter + DELETE) ────────────────────
+    try:
+        content = jinja_env.get_template("router.py.j2").render(**ctx)
+        path = GENERATED_BE / "routers" / f"{lines_table_code}_router.py"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+        generated_files.append(f"backend/generated/routers/{lines_table_code}_router.py")
+    except Exception as e:
+        errors.append(f"Lines router generation failed: {e}")
+
+    # ── Mark lines table as generated ────────────────────────────────────
+    await db.execute(
+        sa_update(CfgGenTable)
+        .where(CfgGenTable.table_code == lines_table_code)
+        .values(is_generated=True)
+    )
+    await db.commit()
+
+
+def _write_if_missing(path: Path, content: str, files: list, label: str):
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+        files.append(label)
+
+
+async def _generate_sql_statements(
+    db: AsyncSession,
+    table_code: str,
+    db_table_name: str,
+    col_contexts: list,
+) -> list[str]:
+    """
+    Returns a LIST of individual SQL statements to execute one by one.
+    Returns empty list if nothing to do.
+    This avoids asyncpg's restriction on multiple commands in one call.
+    """
+    exists_result = await db.execute(text(
+        "SELECT EXISTS (SELECT 1 FROM information_schema.tables "
+        "WHERE table_name = :t AND table_schema = 'public')"
+    ), {"t": db_table_name})
+    table_exists = exists_result.scalar()
+
+    if not table_exists:
+        # Single CREATE TABLE statement
+        col_defs = []
+        col_defs.append("    id SERIAL PRIMARY KEY")
+        col_defs.append("    record_number VARCHAR(50) UNIQUE")
+        for col in col_contexts:
+            parts = [f"    {col['column_code']} {col['sql_type']}"]
+            if col["fk_ref"]:
+                parts.append(f"REFERENCES {col['fk_ref']}")
+            if col["is_required"]:
+                parts.append("NOT NULL")
+            col_defs.append(" ".join(parts))
+        col_defs.append("    status VARCHAR(30) DEFAULT 'DRAFT'")
+        col_defs.append("    tenant_id INTEGER")
+        col_defs.append("    entity_id INTEGER")
+        col_defs.append("    branch_id INTEGER")
+        col_defs.append("    created_by INTEGER")
+        col_defs.append("    updated_by INTEGER")
+        col_defs.append("    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()")
+        col_defs.append("    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()")
+        create_sql = f"CREATE TABLE {db_table_name} (\n" + ",\n".join(col_defs) + "\n)"
+        return [create_sql]
+    else:
+        # One ALTER TABLE per new column — asyncpg requires them separately
+        existing_cols_result = await db.execute(text(
+            "SELECT column_name FROM information_schema.columns "
+            "WHERE table_name = :t AND table_schema = 'public'"
+        ), {"t": db_table_name})
+        existing_cols = {row[0] for row in existing_cols_result.all()}
+
+        stmts = []
+        for col in col_contexts:
+            if col["column_code"] not in existing_cols:
+                stmt = (
+                    f"ALTER TABLE {db_table_name} "
+                    f"ADD COLUMN IF NOT EXISTS {col['column_code']} {col['sql_type']}"
+                )
+                if col["fk_ref"]:
+                    stmt += f" REFERENCES {col['fk_ref']}"
+                stmts.append(stmt)
+        return stmts
+
+
+# Keep the old name as an alias for backward compatibility (returns joined string for preview)
+async def _generate_sql_migration(
+    db: AsyncSession,
+    table_code: str,
+    db_table_name: str,
+    col_contexts: list,
+) -> Optional[str]:
+    stmts = await _generate_sql_statements(db, table_code, db_table_name, col_contexts)
+    return "\n".join(stmts) if stmts else None
+
+
+async def preview_sql(table_code: str, db: AsyncSession) -> str:
+    """Return what SQL would be generated without running it."""
+    t_result = await db.execute(select(CfgGenTable).where(CfgGenTable.table_code == table_code))
+    table = t_result.scalar_one_or_none()
+    if not table:
+        return "-- Table not found"
+
+    c_result = await db.execute(
+        select(CfgGenColumn)
+        .where(CfgGenColumn.table_code == table_code)
+        .order_by(CfgGenColumn.order_index)
+    )
+    columns = c_result.scalars().all()
+    col_contexts = [build_column_context(c) for c in columns]
+    db_table_name = f"form_{table_code}"
+    stmts = await _generate_sql_statements(db, table_code, db_table_name, col_contexts)
+    if not stmts:
+        return f"-- Table '{db_table_name}' is already up to date"
+    return "\n".join(stmts)

@@ -552,9 +552,6 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
   const isLocked = editing?.is_locked ?? false
 
   const [form, setForm]     = useState(EMPTY)
-  const [modSel, setModSel] = useState('')
-  const [columns, setColumns] = useState([])
-  const [colsLoading, setColsLoading] = useState(false)
   const [err, setErr]       = useState('')
 
   const { data: tenants = [] } = useQuery({
@@ -572,7 +569,6 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
       setForm({
         tenant_id:            editing.tenant_id || '',
         trans_type_code:      editing.trans_type_code || '',
-        form_code:            editing.form_code,
         prefix:               editing.prefix,
         separator:            editing.separator,
         zero_padding:         editing.zero_padding,
@@ -584,32 +580,16 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
         scope_level:          editing.scope_level,
         scope_entity_id:      editing.scope_entity_id || '',
         scope_branch_id:      editing.scope_branch_id || '',
-        target_column:        editing.target_column || '',
         is_active:            editing.is_active,
       })
-      const f = forms.find(x => x.form_code === editing.form_code)
-      setModSel(f?.module_code || '')
     } else {
       setForm(EMPTY)
-      setModSel('')
     }
     setErr('')
   }, [editing, forms])
 
-  // Load columns when form_code changes
-  useEffect(() => {
-    if (!form.form_code) { setColumns([]); return }
-    setColsLoading(true)
-    docSeriesApi.listColumns(form.form_code)
-      .then(setColumns)
-      .catch(() => setColumns([]))
-      .finally(() => setColsLoading(false))
-  }, [form.form_code])
-
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
   const disabled = (field) => isLocked && field !== 'is_active'
-
-  const filteredForms = modSel ? forms.filter(f => f.module_code === modSel) : forms
 
   const saveMut = useMutation({
     mutationFn: (payload) => isEdit
@@ -625,16 +605,16 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
   const handleSave = () => {
     setErr('')
     if (isSuperAdmin && !isEdit && !form.tenant_id) return setErr('Please select a tenant')
-    if (!form.form_code)    return setErr('Please select a form')
     if (!form.prefix.trim()) return setErr('Prefix is required')
     if (!form.reset_period) return setErr('Reset period is required')
     saveMut.mutate({
       ...form,
+      form_code:       null,
+      target_column:   null,
       tenant_id:       form.tenant_id ? Number(form.tenant_id) : null,
       scope_entity_id: form.scope_entity_id || null,
       scope_branch_id: form.scope_branch_id || null,
       trans_type_code: form.trans_type_code || null,
-      target_column:   form.target_column || null,
       zero_padding:    Number(form.zero_padding),
       start_from:      Number(form.start_from),
       fy_start_month:  Number(form.fy_start_month),
@@ -764,44 +744,6 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
             </div>
 
             {/* Module filter */}
-            <div>
-              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                Module <span className="text-slate-300 font-normal normal-case">(filter forms)</span>
-              </label>
-              <div className="relative">
-                <select
-                  value={modSel}
-                  onChange={e => { setModSel(e.target.value); set('form_code', '') }}
-                  disabled={disabled('form_code')}
-                  className="input w-full pr-8 appearance-none"
-                >
-                  <option value="">All Modules</option>
-                  {modules.map(m => <option key={m} value={m}>{m}</option>)}
-                </select>
-                <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
-              </div>
-            </div>
-
-            {/* Form */}
-            <div>
-              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                Form <span className="text-red-400">*</span>
-              </label>
-              <div className="relative">
-                <select
-                  value={form.form_code}
-                  onChange={e => set('form_code', e.target.value)}
-                  disabled={disabled('form_code')}
-                  className="input w-full pr-8 appearance-none"
-                  required
-                >
-                  <option value="">Select a form…</option>
-                  {filteredForms.map(f => <option key={f.form_code} value={f.form_code}>{f.display_name}</option>)}
-                </select>
-                <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
-              </div>
-            </div>
-
             {/* Prefix */}
             <div>
               <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
@@ -935,30 +877,6 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
                   className="input w-full pr-8 appearance-none"
                 >
                   {SCOPE_LEVELS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
-                </select>
-                <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
-              </div>
-            </div>
-
-            {/* Target column */}
-            <div>
-              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                Save Number Into Column
-                {colsLoading && <Loader2 className="inline h-3 w-3 animate-spin ml-2 text-slate-400" />}
-              </label>
-              <div className="relative">
-                <select
-                  value={form.target_column}
-                  onChange={e => set('target_column', e.target.value)}
-                  disabled={disabled('target_column') || colsLoading}
-                  className="input w-full pr-8 appearance-none font-mono"
-                >
-                  <option value="">— Don't save —</option>
-                  {columns.map(c => (
-                    <option key={c.column_code} value={c.column_code}>
-                      {c.column_code}  ({c.column_label})
-                    </option>
-                  ))}
                 </select>
                 <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
               </div>

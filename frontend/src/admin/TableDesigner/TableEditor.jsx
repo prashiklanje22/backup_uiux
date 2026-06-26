@@ -15,6 +15,7 @@ const EMPTY_TABLE = {
   module_code: '', icon: '', workflow_code: '', number_prefix: '', order_index: 0,
   form_type: 'SINGLE', lines_table_code: '',
   base_table_code: '', fixed_filters: {},
+  is_transaction: false, t_code_id: '', doc_series_id: '',
 }
 
 // ─── Steps / Tabs Manager (kept for reference; rendering moved to FormBuilder) ──
@@ -621,6 +622,18 @@ export default function TableEditor() {
     queryFn: () => client.get('/admin/field-library').then(r => r.data),
   })
 
+  const { data: tCodes = [] } = useQuery({
+    queryKey: ['t-codes-all'],
+    queryFn: () => client.get('/master-crud/t-codes').then(r => r.data),
+    staleTime: 120_000,
+  })
+
+  const { data: docSeriesList = [] } = useQuery({
+    queryKey: ['doc-series'],
+    queryFn: () => client.get('/doc-series').then(r => r.data),
+    staleTime: 120_000,
+  })
+
   // Load base table columns for Form Variant fixed-filter column picker
   const { data: baseTableData } = useQuery({
     queryKey: ['admin-table', tableForm.base_table_code],
@@ -653,6 +666,9 @@ export default function TableEditor() {
         lines_table_code: existingTable.lines_table_code || '',
         base_table_code:  existingTable.base_table_code  || '',
         fixed_filters:    existingTable.fixed_filters    || {},
+        is_transaction:   existingTable.is_transaction   || false,
+        t_code_id:        existingTable.t_code_id        || '',
+        doc_series_id:    existingTable.doc_series_id    || '',
       })
       setColumns(existingTable.columns || [])
       setTableSaved(true)
@@ -977,6 +993,63 @@ export default function TableEditor() {
                 The lines table must have a <code className="bg-slate-100 px-1 rounded">head_id</code> INTEGER column
                 that will link each line to this head record.
               </p>
+            </div>
+          )}
+        </div>
+
+        {/* ── Transaction Settings ─────────────────────────────────── */}
+        <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg">
+          <label className="flex items-center gap-2.5 cursor-pointer select-none mb-1">
+            <input
+              type="checkbox"
+              checked={!!tableForm.is_transaction}
+              onChange={e => {
+                setT('is_transaction', e.target.checked)
+                if (!e.target.checked) { setT('t_code_id', ''); setT('doc_series_id', '') }
+              }}
+              className="h-4 w-4 rounded text-amber-600"
+            />
+            <span className="text-sm font-semibold text-slate-700">Transaction Form</span>
+            <span className="text-xs text-slate-400">— links this form to a T-Code and document number series</span>
+          </label>
+
+          {tableForm.is_transaction && (
+            <div className="grid grid-cols-2 gap-4 mt-3">
+              <div>
+                <label className="label">Transaction Type (T-Code)</label>
+                <select
+                  className="input"
+                  value={tableForm.t_code_id}
+                  onChange={e => setT('t_code_id', e.target.value ? Number(e.target.value) : '')}
+                >
+                  <option value="">— Select T-Code —</option>
+                  {tCodes.map(t => (
+                    <option key={t.id} value={t.id}>
+                      {t.trans_type_code} — {t.trans_type_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="label">Document Series</label>
+                <select
+                  className="input"
+                  value={tableForm.doc_series_id}
+                  onChange={e => setT('doc_series_id', e.target.value ? Number(e.target.value) : '')}
+                >
+                  <option value="">— Select Series —</option>
+                  {docSeriesList.map(s => (
+                    <option key={s.id} value={s.id}>
+                      {s.prefix}{s.separator}… ({s.trans_type_code || 'any'})
+                    </option>
+                  ))}
+                </select>
+                {tableForm.doc_series_id && (
+                  <p className="text-xs text-amber-700 mt-1">
+                    Number saved into column: <code className="font-mono bg-amber-100 px-1 rounded">record_number</code>
+                  </p>
+                )}
+              </div>
             </div>
           )}
         </div>

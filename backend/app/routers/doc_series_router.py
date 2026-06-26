@@ -21,7 +21,7 @@ router = APIRouter(prefix="/doc-series", tags=["Document Series"])
 class DocSeriesIn(BaseModel):
     tenant_id:            Optional[int]  = None   # admin can assign to a specific tenant
     trans_type_code:      Optional[str]  = None
-    form_code:            str
+    form_code:            Optional[str]  = None
     prefix:               str
     separator:            str            = "/"
     zero_padding:         int            = 5

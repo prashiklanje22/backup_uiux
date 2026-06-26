@@ -144,6 +144,11 @@ async def seed_initial_data():
             "ALTER TABLE cfg_custom_pages ADD COLUMN IF NOT EXISTS order_index INTEGER DEFAULT 50",
             # ── Save button position per form ────────────────────────────────────
             "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS save_button_position VARCHAR(20) DEFAULT 'BOTTOM'",
+            # ── Transaction form linkage ─────────────────────────────────────────
+            "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS is_transaction BOOLEAN DEFAULT FALSE",
+            "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS t_code_id BIGINT",
+            "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS doc_series_id BIGINT",
+            "ALTER TABLE doc_series ALTER COLUMN form_code DROP NOT NULL",
             # ── Document Series (record numbering config) ────────────────────
             """CREATE TABLE IF NOT EXISTS doc_series (
                 id                   BIGSERIAL PRIMARY KEY,

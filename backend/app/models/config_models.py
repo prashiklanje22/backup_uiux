@@ -1,6 +1,6 @@
 from __future__ import annotations
 from typing import Optional
-from sqlalchemy import String, Integer, Boolean, Text, DateTime, ForeignKey, JSON, Float
+from sqlalchemy import String, Integer, BigInteger, Boolean, Text, DateTime, ForeignKey, JSON, Float
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import mapped_column, Mapped
 from sqlalchemy.sql import func
@@ -30,6 +30,9 @@ class CfgGenTable(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     is_backend_only: Mapped[bool] = mapped_column(Boolean, default=False)
     save_button_position: Mapped[str] = mapped_column(String(20), server_default='BOTTOM', default='BOTTOM')
+    is_transaction: Mapped[bool] = mapped_column(Boolean, default=False)
+    t_code_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    doc_series_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     order_index: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[DateTime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[DateTime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

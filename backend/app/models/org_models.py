@@ -159,7 +159,7 @@ class DocSeries(Base):
     id:                   Mapped[int]            = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     tenant_id:            Mapped[Optional[int]]   = mapped_column(BigInteger, ForeignKey("tenant_master.tenant_id"), nullable=True)
     trans_type_code:      Mapped[Optional[str]]   = mapped_column(String(20),  nullable=True)
-    form_code:            Mapped[str]             = mapped_column(String(50),  nullable=False)
+    form_code:            Mapped[Optional[str]]   = mapped_column(String(50),  nullable=True)
     prefix:               Mapped[str]             = mapped_column(String(20),  nullable=False)
     separator:            Mapped[str]             = mapped_column(String(5),   nullable=False, default='/')
     zero_padding:         Mapped[int]             = mapped_column(Integer,     nullable=False, default=5)

@@ -45,6 +45,9 @@ class TableCreate(BaseModel):
     base_table_code:   Optional[str]  = None        # used when form_type=VARIANT
     fixed_filters:     Optional[dict] = None        # used when form_type=VARIANT e.g. {"transaction_type": "RECEIPT"}
     is_backend_only:   bool           = False       # table only — no form UI or router generated
+    is_transaction:    bool           = False
+    t_code_id:         Optional[int]  = None
+    doc_series_id:     Optional[int]  = None
 
 
 class OrderUpdate(BaseModel):
@@ -348,6 +351,15 @@ async def update_table(
     # TableEditor save accidentally override it with a stale in-memory value.
     for k, v in payload.model_dump(exclude={"table_code", "workflow_code"}).items():
         setattr(t, k, v)
+
+    # When a doc series is linked from Form Designer, bind it to this form
+    if payload.doc_series_id:
+        from app.models.org_models import DocSeries
+        ds = await db.get(DocSeries, payload.doc_series_id)
+        if ds:
+            ds.form_code = table_code
+            ds.target_column = "record_number"
+
     await db.commit()
     await db.refresh(t)
     return _table_to_dict(t)
@@ -560,6 +572,9 @@ def _table_to_dict(t: CfgGenTable) -> dict:
         "is_active":        t.is_active,
         "is_backend_only":        getattr(t, 'is_backend_only', False),
         "save_button_position":   getattr(t, 'save_button_position', 'BOTTOM'),
+        "is_transaction":         getattr(t, 'is_transaction', False),
+        "t_code_id":              getattr(t, 't_code_id', None),
+        "doc_series_id":          getattr(t, 'doc_series_id', None),
         "order_index":      t.order_index,
         "form_type":        t.form_type if t.form_type else 'SINGLE',
         "lines_table_code": t.lines_table_code,

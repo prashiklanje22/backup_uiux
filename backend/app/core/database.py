@@ -99,6 +99,30 @@ async def run_migrations():
         "ALTER TABLE app_users ADD COLUMN IF NOT EXISTS tenant_id BIGINT",
         "ALTER TABLE app_users ADD COLUMN IF NOT EXISTS entity_id BIGINT",
         "ALTER TABLE app_users ADD COLUMN IF NOT EXISTS branch_id BIGINT",
+        # ── Geo reference tables ──────────────────────────────────────────────
+        """CREATE TABLE IF NOT EXISTS countries (
+            id BIGSERIAL PRIMARY KEY,
+            country_code VARCHAR(3) UNIQUE NOT NULL,
+            country_name VARCHAR(150) NOT NULL,
+            is_active BOOLEAN DEFAULT TRUE,
+            created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+        )""",
+        """CREATE TABLE IF NOT EXISTS states (
+            id BIGSERIAL PRIMARY KEY,
+            state_code VARCHAR(10) UNIQUE NOT NULL,
+            state_name VARCHAR(150) NOT NULL,
+            country_id BIGINT NOT NULL REFERENCES countries(id),
+            is_active BOOLEAN DEFAULT TRUE,
+            created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+        )""",
+        """CREATE TABLE IF NOT EXISTS cities (
+            id BIGSERIAL PRIMARY KEY,
+            city_name VARCHAR(150) NOT NULL,
+            city_code VARCHAR(30),
+            state_id BIGINT NOT NULL REFERENCES states(id),
+            is_active BOOLEAN DEFAULT TRUE,
+            created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+        )""",
     ]
     async with engine.begin() as conn:
         for sql in migrations:

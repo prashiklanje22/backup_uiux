@@ -154,7 +154,7 @@ export default function AdminShell() {
         {/* ── Navigation ── */}
         <nav
           className="flex-1 overflow-y-auto py-2 px-2"
-          style={{ scrollbarWidth: 'none' }}
+          style={{ scrollbarWidth: 'thin' }}
         >
           {/* Back to User Panel */}
           <button

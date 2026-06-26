@@ -1493,24 +1493,24 @@ async def seed_geo_data(
     user=Depends(get_current_user),
 ):
     """
-    Wipe + reseed Countries, States, and Cities with India data.
-    Safe to re-run — clears existing rows first.
+    Seed Countries, States, and Cities with India data.
+    Safe to re-run — only inserts missing rows, never deletes existing ones.
     """
     if not user.is_superuser:
         raise HTTPException(403, "Admin only")
 
     from app.models.org_models import Country, State, City
+    from sqlalchemy import select
 
-    # ── Wipe in FK order ──────────────────────────────────────────────────────
-    r = await db.execute(delete(City));    deleted_cities   = r.rowcount
-    r = await db.execute(delete(State));   deleted_states   = r.rowcount
-    r = await db.execute(delete(Country)); deleted_countries = r.rowcount
-    await db.commit()
-
-    # ── Countries ─────────────────────────────────────────────────────────────
-    india = Country(country_code="IN", country_name="India", is_active=True)
-    db.add(india)
-    await db.flush()  # get india.id
+    # ── Country: find or create ───────────────────────────────────────────────
+    res = await db.execute(select(Country).where(Country.country_code == "IN"))
+    india = res.scalar_one_or_none()
+    if not india:
+        india = Country(country_code="IN", country_name="India", is_active=True)
+        db.add(india)
+        await db.flush()
+    else:
+        india.country_name = "India"
 
     # ── States / UTs ─────────────────────────────────────────────────────────
     _states_data = [
@@ -1555,8 +1555,13 @@ async def seed_geo_data(
         ("PY", "Puducherry"),
     ]
 
-    state_map: dict[str, int] = {}
+    # Load all existing states in one query
+    existing_states_res = await db.execute(select(State.state_code, State.id))
+    state_map: dict[str, int] = {row.state_code: row.id for row in existing_states_res}
+
     for code, name in _states_data:
+        if code in state_map:
+            continue  # already exists, keep its id
         s = State(state_code=code, state_name=name, country_id=india.id, is_active=True)
         db.add(s)
         await db.flush()
@@ -1602,28 +1607,261 @@ async def seed_geo_data(
         ("PY", ["Puducherry", "Karaikal", "Yanam", "Mahe"]),
     ]
 
+    # Load all existing cities in one query to avoid duplicates
+    existing_cities_res = await db.execute(select(City.city_name, City.state_id))
+    existing_cities: set[tuple[str, int]] = {(r.city_name, r.state_id) for r in existing_cities_res}
+
     city_count = 0
+    new_cities = 0
     for state_code, city_names in _cities_data:
         sid = state_map.get(state_code)
         if not sid:
             continue
         for name in city_names:
-            db.add(City(city_name=name, state_id=sid, is_active=True))
             city_count += 1
+            if (name, sid) not in existing_cities:
+                db.add(City(city_name=name, state_id=sid, is_active=True))
+                existing_cities.add((name, sid))
+                new_cities += 1
 
     await db.commit()
 
     return {
         "ok": True,
-        "deleted": {
-            "countries": deleted_countries,
-            "states":    deleted_states,
-            "cities":    deleted_cities,
-        },
         "inserted": {
             "countries": 1,
             "states":    len(_states_data),
-            "cities":    city_count,
+            "cities":    new_cities,
         },
-        "message": f"Geo master data seeded: 1 country, {len(_states_data)} states/UTs, {city_count} cities.",
+        "total_cities": city_count,
+        "message": f"Geo data seeded: 1 country, {len(_states_data)} states/UTs, {new_cities} new cities added ({city_count} total).",
+    }
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# LOS FIELD LIBRARY SEED
+# ─────────────────────────────────────────────────────────────────────────────
+
+@router.post("/field-library-los")
+async def seed_los_field_library(
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """
+    Wipe all LOS_* entries from cfg_field_library and reseed from the LOS
+    schema dictionary.  No dropdowns / lookup refs — pure data-type fields only.
+    """
+    if not user.is_superuser:
+        raise HTTPException(403, "Admin only")
+
+    from app.models.config_models import CfgFieldLibrary
+
+    r = await db.execute(
+        delete(CfgFieldLibrary).where(CfgFieldLibrary.field_code.like("LOS_%"))
+    )
+    deleted = r.rowcount
+    await db.commit()
+
+    def _fld(code, label, dtype, category, order, req=False, help_text=None):
+        return CfgFieldLibrary(
+            field_code=code, field_label=label, data_type=dtype,
+            ref_type=None, ref_target=None, ref_filter=None,
+            ref_display_fields=None, static_options=None,
+            is_required=req, show_in_list=False, show_in_form=True,
+            is_common_field=False, default_value=None,
+            category=category, order_hint=order, help_text=help_text,
+        )
+
+    fields = [
+        # ── Customer ──────────────────────────────────────────────────────────
+        _fld("LOS_CUST_TYPE",         "Customer Type",              "VARCHAR", "Customer",  10),
+        _fld("LOS_CUST_CODE",         "Customer Code",              "VARCHAR", "Customer",  20, req=True),
+        _fld("LOS_CUST_FIRST_NAME",   "First Name",                 "VARCHAR", "Customer",  30),
+        _fld("LOS_CUST_MIDDLE_NAME",  "Middle Name",                "VARCHAR", "Customer",  40),
+        _fld("LOS_CUST_LAST_NAME",    "Last Name",                  "VARCHAR", "Customer",  50),
+        _fld("LOS_CUST_FULL_NAME",    "Full Name",                  "VARCHAR", "Customer",  60, req=True),
+        _fld("LOS_CUST_GENDER",       "Gender",                     "VARCHAR", "Customer",  70),
+        _fld("LOS_CUST_DOB",          "Date of Birth",              "DATE",    "Customer",  80),
+        _fld("LOS_CUST_MOBILE",       "Mobile Number",              "VARCHAR", "Customer",  90, req=True),
+        _fld("LOS_CUST_EMAIL",        "Email Address",              "VARCHAR", "Customer", 100),
+        _fld("LOS_CUST_PAN",          "PAN Number",                 "VARCHAR", "Customer", 110),
+        _fld("LOS_CUST_AADHAAR",      "Aadhaar Number",             "VARCHAR", "Customer", 120),
+        _fld("LOS_CUST_KYC_STATUS",   "KYC Status",                 "VARCHAR", "Customer", 130),
+        _fld("LOS_CUST_MARITAL",      "Marital Status",             "VARCHAR", "Customer", 140),
+        _fld("LOS_CUST_NATIONALITY",  "Nationality",                "VARCHAR", "Customer", 150),
+        _fld("LOS_CUST_SINCE",        "Customer Since",             "DATE",    "Customer", 160),
+        _fld("LOS_CUST_RISK_CAT",     "Risk Category",              "VARCHAR", "Customer", 170),
+
+        # ── Address ───────────────────────────────────────────────────────────
+        _fld("LOS_ADDR_TYPE",         "Address Type",               "VARCHAR", "Address",   10),
+        _fld("LOS_ADDR_LINE1",        "Address Line 1",             "VARCHAR", "Address",   20, req=True),
+        _fld("LOS_ADDR_LINE2",        "Address Line 2",             "VARCHAR", "Address",   30),
+        _fld("LOS_ADDR_AREA",         "Area / Locality",            "VARCHAR", "Address",   40),
+        _fld("LOS_ADDR_CITY",         "City",                       "VARCHAR", "Address",   50, req=True),
+        _fld("LOS_ADDR_DISTRICT",     "District",                   "VARCHAR", "Address",   60),
+        _fld("LOS_ADDR_STATE",        "State",                      "VARCHAR", "Address",   70, req=True),
+        _fld("LOS_ADDR_COUNTRY",      "Country",                    "VARCHAR", "Address",   80, req=True),
+        _fld("LOS_ADDR_PINCODE",      "Pincode",                    "VARCHAR", "Address",   90, req=True),
+        _fld("LOS_ADDR_RES_TYPE",     "Residence Type",             "VARCHAR", "Address",  100),
+        _fld("LOS_ADDR_STAY_MONTHS",  "Stay Duration (Months)",     "INTEGER", "Address",  110),
+
+        # ── Employment ────────────────────────────────────────────────────────
+        _fld("LOS_EMP_TYPE",          "Employment Type",            "VARCHAR", "Employment",  10, req=True),
+        _fld("LOS_EMP_EMPLOYER",      "Employer Name",              "VARCHAR", "Employment",  20),
+        _fld("LOS_EMP_DESIGNATION",   "Designation",                "VARCHAR", "Employment",  30),
+        _fld("LOS_EMP_DEPARTMENT",    "Department",                 "VARCHAR", "Employment",  40),
+        _fld("LOS_EMP_START_DATE",    "Employment Start Date",       "DATE",    "Employment",  50),
+        _fld("LOS_EMP_MONTHLY_SAL",   "Monthly Salary",             "NUMERIC", "Employment",  60),
+        _fld("LOS_EMP_NET_INCOME",    "Net Monthly Income",         "NUMERIC", "Employment",  70),
+        _fld("LOS_EMP_SAL_MODE",      "Salary Mode",                "VARCHAR", "Employment",  80),
+        _fld("LOS_EMP_OFF_PHONE",     "Office Phone",               "VARCHAR", "Employment",  90),
+        _fld("LOS_EMP_BIZ_NAME",      "Business Name",              "VARCHAR", "Employment", 100),
+        _fld("LOS_EMP_CONSTITUTION",  "Business Constitution",      "VARCHAR", "Employment", 110),
+        _fld("LOS_EMP_VINTAGE_MONTHS","Business Vintage (Months)",  "INTEGER", "Employment", 120),
+        _fld("LOS_EMP_TURNOVER",      "Annual Turnover",            "NUMERIC", "Employment", 130),
+        _fld("LOS_EMP_PROFIT",        "Annual Profit",              "NUMERIC", "Employment", 140),
+        _fld("LOS_EMP_GST",           "GST Number",                 "VARCHAR", "Employment", 150),
+
+        # ── Financial ─────────────────────────────────────────────────────────
+        _fld("LOS_FIN_MONTHLY_INC",   "Monthly Income",             "NUMERIC", "Financial",  10, req=True),
+        _fld("LOS_FIN_OTHER_INC",     "Other Income",               "NUMERIC", "Financial",  20),
+        _fld("LOS_FIN_EXPENSES",      "Monthly Expenses",           "NUMERIC", "Financial",  30),
+        _fld("LOS_FIN_EXISTING_EMI",  "Existing EMI",               "NUMERIC", "Financial",  40),
+        _fld("LOS_FIN_CC_OUTSTANDING","Credit Card Outstanding",    "NUMERIC", "Financial",  50),
+        _fld("LOS_FIN_OTHER_LIAB",    "Other Liabilities",          "NUMERIC", "Financial",  60),
+        _fld("LOS_FIN_BANK_NAME",     "Bank Name",                  "VARCHAR", "Financial",  70),
+        _fld("LOS_FIN_ACC_TYPE",      "Account Type",               "VARCHAR", "Financial",  80),
+        _fld("LOS_FIN_AVG_BALANCE",   "Average Bank Balance",       "NUMERIC", "Financial",  90),
+        _fld("LOS_FIN_ITR_FILED",     "ITR Filed",                  "BOOLEAN", "Financial", 100),
+        _fld("LOS_FIN_CIBIL",         "CIBIL Score",                "INTEGER", "Financial", 110),
+        _fld("LOS_FIN_DTI",           "DTI Ratio",                  "NUMERIC", "Financial", 120),
+        _fld("LOS_FIN_FOIR",          "FOIR Ratio",                 "NUMERIC", "Financial", 130),
+        _fld("LOS_FIN_ELIGIBLE_EMI",  "Net Eligible EMI",           "NUMERIC", "Financial", 140),
+        _fld("LOS_FIN_ASSESSED_ON",   "Assessed On",                "DATE",    "Financial", 150),
+
+        # ── Loan Application ──────────────────────────────────────────────────
+        _fld("LOS_APP_NO",            "Application Number",         "VARCHAR", "Loan Application",  10, req=True),
+        _fld("LOS_APP_DATE",          "Application Date",           "DATE",    "Loan Application",  20, req=True),
+        _fld("LOS_APP_CHANNEL",       "Application Channel",        "VARCHAR", "Loan Application",  30, req=True),
+        _fld("LOS_APP_SOURCED_TYPE",  "Sourced By Type",            "VARCHAR", "Loan Application",  40),
+        _fld("LOS_APP_REQ_AMOUNT",    "Requested Amount",           "NUMERIC", "Loan Application",  50, req=True),
+        _fld("LOS_APP_REQ_TENURE",    "Requested Tenure (Months)",  "INTEGER", "Loan Application",  60, req=True),
+        _fld("LOS_APP_REQ_ROI",       "Requested ROI (%)",          "NUMERIC", "Loan Application",  70),
+        _fld("LOS_APP_EMI_EXPECTED",  "Expected EMI",               "NUMERIC", "Loan Application",  80),
+        _fld("LOS_APP_CURRENCY",      "Currency Code",              "VARCHAR", "Loan Application",  90),
+        _fld("LOS_APP_STATUS",        "Application Status",         "VARCHAR", "Loan Application", 100),
+        _fld("LOS_APP_STAGE",         "Stage Code",                 "VARCHAR", "Loan Application", 110),
+        _fld("LOS_APP_PRIORITY",      "Priority",                   "VARCHAR", "Loan Application", 120),
+        _fld("LOS_APP_REMARKS",       "Remarks",                    "TEXT",    "Loan Application", 130),
+
+        # ── Collateral ────────────────────────────────────────────────────────
+        _fld("LOS_COL_TYPE",          "Collateral Type",            "VARCHAR", "Collateral",  10, req=True),
+        _fld("LOS_COL_SUBTYPE",       "Collateral Sub-Type",        "VARCHAR", "Collateral",  20),
+        _fld("LOS_COL_DESC",          "Description",                "TEXT",    "Collateral",  30),
+        _fld("LOS_COL_EST_VALUE",     "Estimated Value",            "NUMERIC", "Collateral",  40),
+        _fld("LOS_COL_DIST_VALUE",    "Distress Value",             "NUMERIC", "Collateral",  50),
+        _fld("LOS_COL_VAL_DATE",      "Valuation Date",             "DATE",    "Collateral",  60),
+        _fld("LOS_COL_LTV",           "LTV Percent",                "NUMERIC", "Collateral",  70),
+        _fld("LOS_COL_ENCUMBRANCE",   "Encumbrance Flag",           "BOOLEAN", "Collateral",  80),
+        _fld("LOS_COL_INSURANCE",     "Insurance Flag",             "BOOLEAN", "Collateral",  90),
+        _fld("LOS_COL_STATUS",        "Collateral Status",          "VARCHAR", "Collateral", 100),
+
+        # ── Property ──────────────────────────────────────────────────────────
+        _fld("LOS_PROP_TYPE",         "Property Type",              "VARCHAR", "Property",   10, req=True),
+        _fld("LOS_PROP_USAGE",        "Property Usage",             "VARCHAR", "Property",   20),
+        _fld("LOS_PROP_STAGE",        "Purchase Stage",             "VARCHAR", "Property",   30),
+        _fld("LOS_PROP_BUILDER",      "Builder / Seller Name",      "VARCHAR", "Property",   40),
+        _fld("LOS_PROP_PROJECT",      "Project Name",               "VARCHAR", "Property",   50),
+        _fld("LOS_PROP_PLOT_SQFT",    "Plot Area (sqft)",           "NUMERIC", "Property",   60),
+        _fld("LOS_PROP_BUILT_SQFT",   "Built-up Area (sqft)",       "NUMERIC", "Property",   70),
+        _fld("LOS_PROP_CARPET_SQFT",  "Carpet Area (sqft)",         "NUMERIC", "Property",   80),
+        _fld("LOS_PROP_MKT_VALUE",    "Market Value",               "NUMERIC", "Property",   90),
+        _fld("LOS_PROP_AGMT_VALUE",   "Agreement Value",            "NUMERIC", "Property",  100),
+        _fld("LOS_PROP_REG_VALUE",    "Registration Value",         "NUMERIC", "Property",  110),
+        _fld("LOS_PROP_AGE_YRS",      "Property Age (Years)",       "INTEGER", "Property",  120),
+        _fld("LOS_PROP_TITLE_CLEAR",  "Title Clear",                "BOOLEAN", "Property",  130),
+        _fld("LOS_PROP_LEGAL_CLEAR",  "Legal Clear",                "BOOLEAN", "Property",  140),
+        _fld("LOS_PROP_TECH_CLEAR",   "Technical Clear",            "BOOLEAN", "Property",  150),
+
+        # ── Vehicle ───────────────────────────────────────────────────────────
+        _fld("LOS_VEH_TYPE",          "Vehicle Type",               "VARCHAR", "Vehicle",   10, req=True),
+        _fld("LOS_VEH_CONDITION",     "Condition",                  "VARCHAR", "Vehicle",   20, req=True),
+        _fld("LOS_VEH_MAKER",         "Manufacturer",               "VARCHAR", "Vehicle",   30, req=True),
+        _fld("LOS_VEH_MODEL",         "Model",                      "VARCHAR", "Vehicle",   40, req=True),
+        _fld("LOS_VEH_VARIANT",       "Variant",                    "VARCHAR", "Vehicle",   50),
+        _fld("LOS_VEH_EX_PRICE",      "Ex-Showroom Price",          "NUMERIC", "Vehicle",   60),
+        _fld("LOS_VEH_ON_ROAD",       "On-Road Price",              "NUMERIC", "Vehicle",   70),
+        _fld("LOS_VEH_REG_NO",        "Registration Number",        "VARCHAR", "Vehicle",   80),
+        _fld("LOS_VEH_ENGINE_NO",     "Engine Number",              "VARCHAR", "Vehicle",   90),
+        _fld("LOS_VEH_CHASSIS_NO",    "Chassis Number",             "VARCHAR", "Vehicle",  100),
+        _fld("LOS_VEH_MFG_YEAR",      "Manufacture Year",           "INTEGER", "Vehicle",  110),
+        _fld("LOS_VEH_DEALER",        "Dealer Name",                "VARCHAR", "Vehicle",  120),
+        _fld("LOS_VEH_INVOICE_NO",    "Invoice Number",             "VARCHAR", "Vehicle",  130),
+        _fld("LOS_VEH_INVOICE_DATE",  "Invoice Date",               "DATE",    "Vehicle",  140),
+
+        # ── Business ──────────────────────────────────────────────────────────
+        _fld("LOS_BIZ_CONSTITUTION",  "Constitution Type",          "VARCHAR", "Business",  10, req=True),
+        _fld("LOS_BIZ_INDUSTRY",      "Industry Type",              "VARCHAR", "Business",  20),
+        _fld("LOS_BIZ_ACTIVITY",      "Business Activity",          "VARCHAR", "Business",  30),
+        _fld("LOS_BIZ_START_DATE",    "Business Start Date",        "DATE",    "Business",  40),
+        _fld("LOS_BIZ_UDYAM",         "Udyam Registration No.",     "VARCHAR", "Business",  50),
+        _fld("LOS_BIZ_GST",           "GST Number",                 "VARCHAR", "Business",  60),
+        _fld("LOS_BIZ_TURNOVER",      "Annual Turnover",            "NUMERIC", "Business",  70),
+        _fld("LOS_BIZ_NET_PROFIT",    "Net Profit",                 "NUMERIC", "Business",  80),
+        _fld("LOS_BIZ_EXISTING_LOANS","Existing Business Loans",    "NUMERIC", "Business",  90),
+        _fld("LOS_BIZ_WC_CYCLE",      "Working Capital Cycle (Days)","INTEGER","Business", 100),
+        _fld("LOS_BIZ_STOCK",         "Stock Value",                "NUMERIC", "Business", 110),
+        _fld("LOS_BIZ_DEBTOR",        "Debtor Value",               "NUMERIC", "Business", 120),
+        _fld("LOS_BIZ_CREDITOR",      "Creditor Value",             "NUMERIC", "Business", 130),
+        _fld("LOS_BIZ_LOAN_END_USE",  "Loan End Use",               "TEXT",    "Business", 140),
+
+        # ── Credit Assessment ─────────────────────────────────────────────────
+        _fld("LOS_CRED_BUREAU",       "Bureau Name",                "VARCHAR", "Credit Assessment",  10),
+        _fld("LOS_CRED_SCORE",        "Bureau Score",               "INTEGER", "Credit Assessment",  20),
+        _fld("LOS_CRED_BAND",         "Score Band",                 "VARCHAR", "Credit Assessment",  30),
+        _fld("LOS_CRED_REPAY_HIST",   "Repayment History",          "VARCHAR", "Credit Assessment",  40),
+        _fld("LOS_CRED_OVERDUE",      "Overdue Amount",             "NUMERIC", "Credit Assessment",  50),
+        _fld("LOS_CRED_WRITEOFF",     "Write-off Flag",             "BOOLEAN", "Credit Assessment",  60),
+        _fld("LOS_CRED_SUIT",         "Suit Filed Flag",            "BOOLEAN", "Credit Assessment",  70),
+        _fld("LOS_CRED_RPT_DATE",     "CIBIL Report Date",          "DATE",    "Credit Assessment",  80),
+        _fld("LOS_CRED_INT_SCORE",    "Internal Score",             "NUMERIC", "Credit Assessment",  90),
+        _fld("LOS_CRED_RISK_GRADE",   "Final Risk Grade",           "VARCHAR", "Credit Assessment", 100),
+        _fld("LOS_CRED_RECOMMEND",    "Recommendation",             "VARCHAR", "Credit Assessment", 110),
+
+        # ── Loan Sanction ─────────────────────────────────────────────────────
+        _fld("LOS_SANC_NO",           "Sanction Number",            "VARCHAR", "Loan Sanction",  10, req=True),
+        _fld("LOS_SANC_DATE",         "Sanction Date",              "DATE",    "Loan Sanction",  20, req=True),
+        _fld("LOS_SANC_AMOUNT",       "Sanctioned Amount",          "NUMERIC", "Loan Sanction",  30, req=True),
+        _fld("LOS_SANC_TENURE",       "Sanctioned Tenure (Months)", "INTEGER", "Loan Sanction",  40, req=True),
+        _fld("LOS_SANC_ROI",          "Sanction ROI (%)",           "NUMERIC", "Loan Sanction",  50, req=True),
+        _fld("LOS_SANC_FREQ",         "Repayment Frequency",        "VARCHAR", "Loan Sanction",  60, req=True),
+        _fld("LOS_SANC_MORATORIUM",   "Moratorium (Months)",        "INTEGER", "Loan Sanction",  70),
+        _fld("LOS_SANC_CONDITIONS",   "Sanction Conditions",        "TEXT",    "Loan Sanction",  80),
+        _fld("LOS_SANC_STATUS",       "Sanction Status",            "VARCHAR", "Loan Sanction",  90, req=True),
+
+        # ── Disbursement ──────────────────────────────────────────────────────
+        _fld("LOS_DISB_DATE",         "Disbursement Date",          "DATE",    "Disbursement",  10, req=True),
+        _fld("LOS_DISB_AMOUNT",       "Disbursement Amount",        "NUMERIC", "Disbursement",  20, req=True),
+        _fld("LOS_DISB_MODE",         "Disbursement Mode",          "VARCHAR", "Disbursement",  30, req=True),
+        _fld("LOS_DISB_BENEF_NAME",   "Beneficiary Name",           "VARCHAR", "Disbursement",  40),
+        _fld("LOS_DISB_ACC_NO",       "Beneficiary Account No.",    "VARCHAR", "Disbursement",  50),
+        _fld("LOS_DISB_BANK",         "Beneficiary Bank Name",      "VARCHAR", "Disbursement",  60),
+        _fld("LOS_DISB_UTR",          "UTR Number",                 "VARCHAR", "Disbursement",  70),
+        _fld("LOS_DISB_STATUS",       "Disbursement Status",        "VARCHAR", "Disbursement",  80, req=True),
+    ]
+
+    for f in fields:
+        db.add(f)
+    await db.commit()
+
+    cats: dict[str, int] = {}
+    for f in fields:
+        cats[f.category] = cats.get(f.category, 0) + 1
+
+    return {
+        "ok": True,
+        "deleted": deleted,
+        "inserted": len(fields),
+        "by_category": cats,
+        "message": f"LOS field library seeded: {len(fields)} fields across {len(cats)} categories.",
     }

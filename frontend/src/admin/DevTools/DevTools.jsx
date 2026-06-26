@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { Database, RefreshCw, Trash2, BarChart2, CheckCircle, XCircle, Loader2, ChevronDown, ChevronRight, Power, Wifi, WifiOff } from 'lucide-react'
+import { Database, RefreshCw, Trash2, BarChart2, CheckCircle, XCircle, Loader2, ChevronDown, ChevronRight, Power, Wifi, WifiOff, Globe, BookMarked } from 'lucide-react'
 import client from '../../core/api/client'
 
 // ── Utility ──────────────────────────────────────────────────────────────────
@@ -253,6 +253,49 @@ export default function DevTools() {
           dangerous
           onRun={async () => {
             const r = await client.post('/admin/seed/masters')
+            return r.data
+          }}
+        />
+      </div>
+
+      {/* ── Reference Data ──────────────────────────────────────────────── */}
+      <div className="mb-2">
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-3">Reference Data</p>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+        <ActionCard
+          icon={Globe}
+          iconBg="bg-teal-500"
+          title="Seed Geo Data (India)"
+          description="Wipes and reseeds Country, State, and City master tables with India's 28 states + 8 UTs and major cities. Safe to re-run."
+          buttonLabel="Seed Geo Data"
+          buttonColor="bg-teal-600 hover:bg-teal-700 text-white"
+          dangerous
+          onRun={async () => {
+            const r = await client.post('/admin/seed/geo')
+            return r.data
+          }}
+        />
+
+        <ActionCard
+          icon={BookMarked}
+          iconBg="bg-cyan-600"
+          title="Seed LOS Field Library"
+          description={
+            <>
+              Wipes all <code className="bg-slate-100 px-1 rounded text-[11px]">LOS_*</code> entries and reseeds the Field Library from the LOS schema dictionary.
+              <br /><br />
+              <strong>Categories:</strong> Customer, Address, Employment, Financial, Loan Application, Collateral, Property, Vehicle, Business, Credit Assessment, Loan Sanction, Disbursement.
+              <br />
+              <strong>Fields:</strong> ~130 pure data-type fields — no dropdowns.
+            </>
+          }
+          buttonLabel="Seed LOS Fields"
+          buttonColor="bg-cyan-700 hover:bg-cyan-800 text-white"
+          dangerous
+          onRun={async () => {
+            const r = await client.post('/admin/seed/field-library-los')
             return r.data
           }}
         />

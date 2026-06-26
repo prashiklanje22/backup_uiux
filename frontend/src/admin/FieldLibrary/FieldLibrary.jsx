@@ -482,17 +482,17 @@ function FieldModal({ field, onClose }) {
 function SkeletonRows() {
   return Array.from({ length: 8 }).map((_, i) => (
     <tr key={i} className="border-b border-slate-100">
-      <td className="px-5 py-3.5">
+      <td className="px-4 py-1.5">
         <div className="h-3.5 bg-slate-200 rounded animate-pulse w-36 mb-1.5" />
         <div className="h-2.5 bg-slate-100 rounded animate-pulse w-24" />
       </td>
-      <td className="px-5 py-3.5"><div className="h-5 bg-slate-200 rounded animate-pulse w-16" /></td>
-      <td className="px-5 py-3.5"><div className="h-3 bg-slate-100 rounded animate-pulse w-28" /></td>
-      <td className="px-5 py-3.5"><div className="h-3 bg-slate-100 rounded animate-pulse w-20" /></td>
-      <td className="px-5 py-3.5"><div className="h-3 bg-slate-100 rounded animate-pulse w-16" /></td>
-      <td className="px-5 py-3.5 text-center"><div className="h-3.5 w-3.5 bg-slate-200 rounded animate-pulse mx-auto" /></td>
-      <td className="px-5 py-3.5 text-center"><div className="h-3.5 w-3.5 bg-slate-200 rounded animate-pulse mx-auto" /></td>
-      <td className="px-5 py-3.5 text-right"><div className="h-7 w-7 bg-slate-100 rounded-lg animate-pulse ml-auto" /></td>
+      <td className="px-4 py-1.5"><div className="h-5 bg-slate-200 rounded animate-pulse w-16" /></td>
+      <td className="px-4 py-1.5"><div className="h-3 bg-slate-100 rounded animate-pulse w-28" /></td>
+      <td className="px-4 py-1.5"><div className="h-3 bg-slate-100 rounded animate-pulse w-20" /></td>
+      <td className="px-4 py-1.5"><div className="h-3 bg-slate-100 rounded animate-pulse w-16" /></td>
+      <td className="px-4 py-1.5 text-center"><div className="h-3.5 w-3.5 bg-slate-200 rounded animate-pulse mx-auto" /></td>
+      <td className="px-4 py-1.5 text-center"><div className="h-3.5 w-3.5 bg-slate-200 rounded animate-pulse mx-auto" /></td>
+      <td className="px-4 py-1.5 text-right"><div className="h-7 w-7 bg-slate-100 rounded-lg animate-pulse ml-auto" /></td>
     </tr>
   ))
 }
@@ -850,14 +850,14 @@ export default function FieldLibrary() {
             <table className="min-w-full">
               <thead>
                 <tr className="border-b border-slate-100">
-                  <th className="px-5 py-3.5 text-left text-[11px] font-bold text-slate-400 uppercase tracking-widest">Field</th>
-                  <th className="px-5 py-3.5 text-left text-[11px] font-bold text-slate-400 uppercase tracking-widest">Type</th>
-                  <th className="px-5 py-3.5 text-left text-[11px] font-bold text-slate-400 uppercase tracking-widest">Reference</th>
-                  <th className="px-5 py-3.5 text-left text-[11px] font-bold text-slate-400 uppercase tracking-widest">Section</th>
-                  <th className="px-5 py-3.5 text-left text-[11px] font-bold text-slate-400 uppercase tracking-widest">Category</th>
-                  <th className="px-5 py-3.5 text-center text-[11px] font-bold text-slate-400 uppercase tracking-widest">Req</th>
-                  <th className="px-5 py-3.5 text-center text-[11px] font-bold text-slate-400 uppercase tracking-widest">⭐</th>
-                  <th className="px-5 py-3.5 text-right text-[11px] font-bold text-slate-400 uppercase tracking-widest">Actions</th>
+                  <th className="px-4 py-2 text-left text-[11px] font-bold text-slate-400 uppercase tracking-widest">Field</th>
+                  <th className="px-4 py-2 text-left text-[11px] font-bold text-slate-400 uppercase tracking-widest">Type</th>
+                  <th className="px-4 py-2 text-left text-[11px] font-bold text-slate-400 uppercase tracking-widest">Reference</th>
+                  <th className="px-4 py-2 text-left text-[11px] font-bold text-slate-400 uppercase tracking-widest">Section</th>
+                  <th className="px-4 py-2 text-left text-[11px] font-bold text-slate-400 uppercase tracking-widest">Category</th>
+                  <th className="px-4 py-2 text-center text-[11px] font-bold text-slate-400 uppercase tracking-widest">Req</th>
+                  <th className="px-4 py-2 text-center text-[11px] font-bold text-slate-400 uppercase tracking-widest">⭐</th>
+                  <th className="px-4 py-2 text-right text-[11px] font-bold text-slate-400 uppercase tracking-widest">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -891,19 +891,19 @@ export default function FieldLibrary() {
                       f.is_common_field ? 'bg-amber-50/20' : idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/40'
                     }`}
                   >
-                    <td className="px-5 py-3.5">
+                    <td className="px-4 py-1.5">
                       <p className="text-sm font-semibold text-slate-800 leading-tight">{f.field_label}</p>
                       <code className="text-[11px] text-slate-400 font-mono">{f.field_code}</code>
                       {f.default_value && (
                         <span className="ml-2 text-[10px] text-slate-300 font-mono">= {f.default_value}</span>
                       )}
                     </td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-4 py-1.5">
                       <span className={`text-[11px] px-2 py-0.5 rounded-md font-semibold ${TYPE_COLORS[f.data_type] || 'bg-slate-100 text-slate-600'}`}>
                         {f.data_type}
                       </span>
                     </td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-4 py-1.5">
                       {f.ref_type ? (
                         <div>
                           <span className="text-xs text-slate-600 font-medium">{f.ref_type}</span>
@@ -916,29 +916,29 @@ export default function FieldLibrary() {
                         </div>
                       ) : <span className="text-slate-300 text-xs">—</span>}
                     </td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-4 py-1.5">
                       <span className="text-xs text-slate-400">{f.section_name || <span className="text-slate-300">—</span>}</span>
                     </td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-4 py-1.5">
                       {f.category
                         ? <span className="text-[11px] font-semibold text-indigo-600 bg-indigo-50 border border-indigo-100 px-2 py-0.5 rounded-md">{f.category}</span>
                         : <span className="text-slate-300 text-xs">—</span>
                       }
                     </td>
-                    <td className="px-5 py-3.5 text-center">
+                    <td className="px-4 py-1.5 text-center">
                       {f.is_required
                         ? <Check className="h-3.5 w-3.5 text-emerald-500 mx-auto" />
                         : <span className="text-slate-200 text-xs">—</span>}
                     </td>
-                    <td className="px-5 py-3.5 text-center">
+                    <td className="px-4 py-1.5 text-center">
                       {f.is_common_field
                         ? <Star className="h-3.5 w-3.5 text-amber-400 mx-auto fill-amber-400" />
                         : <span className="text-slate-200 text-xs">—</span>}
                     </td>
-                    <td className="px-5 py-3.5 text-right">
+                    <td className="px-4 py-1.5 text-right">
                       <button
                         onClick={() => setModalField(f)}
-                        className="opacity-0 group-hover:opacity-100 p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-100 rounded-lg transition-all"
+                        className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-100 rounded-lg transition-all"
                         title="Edit"
                       >
                         <Edit2 className="h-3.5 w-3.5" />

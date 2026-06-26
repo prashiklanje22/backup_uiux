@@ -1020,7 +1020,7 @@ export default function TableEditor() {
                 <select
                   className="input"
                   value={tableForm.t_code_id}
-                  onChange={e => setT('t_code_id', e.target.value ? Number(e.target.value) : '')}
+                  onChange={e => { setT('t_code_id', e.target.value ? Number(e.target.value) : ''); setT('doc_series_id', '') }}
                 >
                   <option value="">— Select T-Code —</option>
                   {tCodes.map(t => (
@@ -1038,11 +1038,17 @@ export default function TableEditor() {
                   onChange={e => setT('doc_series_id', e.target.value ? Number(e.target.value) : '')}
                 >
                   <option value="">— Select Series —</option>
-                  {docSeriesList.map(s => (
-                    <option key={s.id} value={s.id}>
-                      {s.prefix}{s.separator}… ({s.trans_type_code || 'any'})
-                    </option>
-                  ))}
+                  {(() => {
+                    const selectedTCode = tCodes.find(t => t.id === Number(tableForm.t_code_id))
+                    const filtered = selectedTCode
+                      ? docSeriesList.filter(s => s.trans_type_code === selectedTCode.trans_type_code)
+                      : docSeriesList
+                    return filtered.map(s => (
+                      <option key={s.id} value={s.id}>
+                        {s.prefix}{s.separator}… ({s.trans_type_code || 'any'})
+                      </option>
+                    ))
+                  })()}
                 </select>
                 {tableForm.doc_series_id && (
                   <p className="text-xs text-amber-700 mt-1">

@@ -335,7 +335,7 @@ export default function Sidebar({ open = false }) {
           <Sparkles style={{ width: 15, height: 15, color: '#fff' }} />
         </div>
         <div className="relative min-w-0">
-          <img src="/logo.png" alt="GFP" className="h-5 w-auto object-contain"
+          <img src={`${import.meta.env.BASE_URL}logo.png`} alt="GFP" className="h-5 w-auto object-contain"
             onError={e => { e.currentTarget.style.display = 'none' }} />
           <p className="text-white font-bold text-sm leading-none hidden" id="logo-fallback-s">GFP Platform</p>
           <p className="text-[11px] mt-0.5" style={{ color: 'rgba(196,181,253,0.75)' }}>

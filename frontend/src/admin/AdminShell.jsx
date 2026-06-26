@@ -129,7 +129,7 @@ export default function AdminShell() {
                   <Sparkles style={{ width: 17, height: 17, color: '#fff' }} />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <img src="/logo.png" alt="VG" className="h-5 w-auto object-contain"
+                  <img src={`${import.meta.env.BASE_URL}logo.png`} alt="VG" className="h-5 w-auto object-contain"
                     onError={e => { e.currentTarget.style.display = 'none' }} />
                   <p className="text-white font-extrabold text-sm leading-none hidden" id="logo-fallback">VG Infotech</p>
                 </div>

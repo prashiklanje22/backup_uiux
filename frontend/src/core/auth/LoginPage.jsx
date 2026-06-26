@@ -88,7 +88,7 @@ export default function LoginPage() {
               <Sparkles style={{ width: 20, height: 20, color: '#fff' }} />
             </div>
             <div>
-              <img src="/logo.png" alt="GFP" className="h-5 w-auto object-contain"
+              <img src={`${import.meta.env.BASE_URL}logo.png`} alt="GFP" className="h-5 w-auto object-contain"
                 onError={e => { e.currentTarget.style.display = 'none' }} />
               <p className="text-white font-extrabold text-sm leading-none hidden" id="logo-fb">GFP Platform</p>
             </div>

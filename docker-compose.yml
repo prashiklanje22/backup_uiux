@@ -1,0 +1,44 @@
+version: '3.9'
+
+services:
+
+  # ── FastAPI backend ─────────────────────────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: gfp_backend
+    restart: unless-stopped
+    env_file: ./backend/.env
+    volumes:
+      # Uploaded files persist across restarts
+      - gfp_uploads:/app/uploads
+      # Generated code persists and survives restarts (new forms created at runtime)
+      - gfp_generated:/app/app/generated
+    networks:
+      - gfp_net
+    # Allows containers to reach PostgreSQL running on the host machine
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  # ── React frontend (nginx) ──────────────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: gfp_frontend
+    restart: unless-stopped
+    ports:
+      - "8088:80"        # Access app at http://SERVER_IP:8088
+    depends_on:
+      - backend
+    networks:
+      - gfp_net
+
+networks:
+  gfp_net:
+    driver: bridge
+
+volumes:
+  gfp_uploads:     # File upload storage
+  gfp_generated:   # Backend-generated form code (models + routers)

@@ -142,6 +142,21 @@ export default function DeployPage() {
 
       <div className="flex-1 overflow-auto p-6 space-y-5">
 
+        {/* ── Agent status banner ─────────────────────────────────────── */}
+        {info && (
+          <div className={`flex items-center gap-2.5 px-4 py-2.5 rounded-xl border text-sm font-medium ${
+            info.agent_available
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+              : 'bg-amber-50 border-amber-200 text-amber-700'
+          }`}>
+            <span className={`h-2 w-2 rounded-full shrink-0 ${info.agent_available ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+            {info.agent_available
+              ? 'Deploy Agent is running on the host — Deploy button will work on the server.'
+              : 'Deploy Agent not detected — running in direct mode (dev only). Set up deploy_agent.py on the server for production deploys.'
+            }
+          </div>
+        )}
+
         {/* ── Info cards ──────────────────────────────────────────────── */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
 

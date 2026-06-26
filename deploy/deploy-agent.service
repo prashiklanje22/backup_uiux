@@ -1,0 +1,15 @@
+[Unit]
+Description=GFP Deploy Agent
+After=network.target docker.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/gfp
+ExecStart=/usr/bin/python3 /opt/gfp/deploy_agent.py
+Restart=always
+RestartSec=5
+Environment=DEPLOY_TOKEN=gfp-deploy-2024
+
+[Install]
+WantedBy=multi-user.target

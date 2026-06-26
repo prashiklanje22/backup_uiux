@@ -678,6 +678,7 @@ from app.routers.custom_page_router import router as custom_page_router
 from app.routers.entity_router import router as entity_router
 from app.routers.branch_router import router as branch_router
 from app.routers.doc_series_router import router as doc_series_router
+from app.routers.deploy_router import router as deploy_router
 app.include_router(auth_router, prefix="/api")
 app.include_router(admin_router, prefix="/api")
 app.include_router(masters_router, prefix="/api")
@@ -711,6 +712,7 @@ app.include_router(custom_page_router, prefix="/api")
 app.include_router(entity_router, prefix="/api")
 app.include_router(branch_router, prefix="/api")
 app.include_router(doc_series_router, prefix="/api")
+app.include_router(deploy_router,    prefix="/api")
 
 # ─── Auto-register generated routers ─────────────────────────────────────────
 import app.generated.routers as gen_routers_pkg

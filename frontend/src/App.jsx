@@ -55,6 +55,7 @@ import CustomPageEditor  from './admin/CustomPages/CustomPageEditor'
 import EntityManager from './admin/OrgManager/EntityManager'
 import BranchManager from './admin/OrgManager/BranchManager'
 import DocumentSeries from './admin/DocumentSeries/DocumentSeries'
+import DeployPage from './admin/Deploy/DeployPage'
 import { CUSTOM_PAGE_ROUTES } from './custom-pages/_routes.js'
 import InboxPage          from './pages/InboxPage'
 import NewApplicationPage from './pages/NewApplicationPage'
@@ -283,6 +284,7 @@ export default function App() {
             <Route path="entities"        element={<EntityManager />} />
             <Route path="branches"        element={<BranchManager />} />
             <Route path="doc-series"      element={<DocumentSeries />} />
+            <Route path="deploy"          element={<DeployPage />} />
           </Route>
 
           {/* ── App ───────────────────────────────────────────────────────── */}

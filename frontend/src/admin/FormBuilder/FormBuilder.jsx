@@ -15,7 +15,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowLeft, Zap, Eye, EyeOff, GripVertical,
   Plus, Trash2, Edit2, Loader2, X,
-  ChevronUp, ChevronDown, ChevronRight, Settings2, Layout, Layers, Check,
+  ChevronUp, ChevronDown, ChevronRight, Settings2, Layout, Layers, Check, Palette,
 } from 'lucide-react'
 import { adminApi } from '../../core/api/adminApi'
 import client from '../../core/api/client'
@@ -1120,6 +1120,42 @@ export default function FormBuilder() {
     }
   }
 
+  // ── Theme / style settings ───────────────────────────────────────────────
+  const [showStyle, setShowStyle] = useState(false)
+  const [themeForm, setThemeForm] = useState({
+    primary_color:     tableData?.primary_color     ?? '#6366f1',
+    section_style:     tableData?.section_style     ?? 'card',
+    form_columns:      tableData?.form_columns      ?? 4,
+    form_width:        tableData?.form_width        ?? 'normal',
+    save_button_label: tableData?.save_button_label ?? 'Save',
+  })
+
+  // Sync themeForm when tableData loads
+  useEffect(() => {
+    if (tableData) setThemeForm({
+      primary_color:     tableData.primary_color     ?? '#6366f1',
+      section_style:     tableData.section_style     ?? 'card',
+      form_columns:      tableData.form_columns      ?? 4,
+      form_width:        tableData.form_width        ?? 'normal',
+      save_button_label: tableData.save_button_label ?? 'Save',
+    })
+  }, [tableData])
+
+  const handleThemeApply = async () => {
+    try {
+      await client.patch(`/admin/tables/${tableCode}/theme`, themeForm)
+      qc.invalidateQueries({ queryKey: ['admin-table', tableCode] })
+      setGenerating(true)
+      await adminApi.generate(tableCode)
+      setNeedsRegen(false)
+      setShowStyle(false)
+    } catch (e) {
+      alert(e.response?.data?.detail || 'Theme update failed')
+    } finally {
+      setGenerating(false)
+    }
+  }
+
   // ── Save button position ─────────────────────────────────────────────────
   const handleSaveBtnPos = async (pos) => {
     try {
@@ -1234,6 +1270,112 @@ export default function FormBuilder() {
                   </button>
                 )
               })}
+            </div>
+          )}
+
+          {/* Style / Theme */}
+          {!tableData?.is_backend_only && (
+            <div className="relative">
+              <button
+                onClick={() => setShowStyle(v => !v)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors border ${
+                  showStyle
+                    ? 'border-violet-400 bg-violet-50 text-violet-700'
+                    : 'bg-white border-slate-300 text-slate-600 hover:border-violet-400 hover:text-violet-600'
+                }`}
+              >
+                <Palette className="h-4 w-4" />
+                Style
+              </button>
+
+              {showStyle && (
+                <div className="absolute right-0 top-full mt-1 z-50 bg-white border border-slate-200 rounded-xl shadow-xl p-4 w-72"
+                  style={{ boxShadow: '0 8px 32px rgba(0,0,0,0.14)' }}>
+                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">Form Style</p>
+
+                  {/* Primary color */}
+                  <div className="mb-3">
+                    <label className="text-xs text-slate-600 font-medium block mb-1">Accent Color</label>
+                    <div className="flex items-center gap-2">
+                      <input type="color" value={themeForm.primary_color}
+                        onChange={e => setThemeForm(f => ({ ...f, primary_color: e.target.value }))}
+                        className="h-8 w-10 rounded border border-slate-200 cursor-pointer p-0.5" />
+                      <input type="text" value={themeForm.primary_color}
+                        onChange={e => setThemeForm(f => ({ ...f, primary_color: e.target.value }))}
+                        className="flex-1 text-xs font-mono border border-slate-200 rounded px-2 py-1.5 text-slate-700" />
+                      {['#6366f1','#2563eb','#059669','#dc2626','#d97706','#7c3aed','#0891b2','#334155'].map(c => (
+                        <button key={c} type="button"
+                          onClick={() => setThemeForm(f => ({ ...f, primary_color: c }))}
+                          className="w-5 h-5 rounded-full border-2 flex-shrink-0"
+                          style={{ background: c, borderColor: themeForm.primary_color === c ? '#1e293b' : 'transparent' }} />
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Section style */}
+                  <div className="mb-3">
+                    <label className="text-xs text-slate-600 font-medium block mb-1">Section Style</label>
+                    <div className="flex gap-1">
+                      {[['card','Card'],['flat','Flat'],['bordered','Bordered']].map(([v,l]) => (
+                        <button key={v} type="button"
+                          onClick={() => setThemeForm(f => ({ ...f, section_style: v }))}
+                          className={`flex-1 py-1.5 text-xs rounded-lg font-medium border transition-colors ${
+                            themeForm.section_style === v
+                              ? 'bg-violet-600 text-white border-violet-600'
+                              : 'bg-white text-slate-600 border-slate-200 hover:border-violet-300'
+                          }`}>{l}</button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Form columns */}
+                  <div className="mb-3">
+                    <label className="text-xs text-slate-600 font-medium block mb-1">Grid Columns</label>
+                    <div className="flex gap-1">
+                      {[1,2,3,4].map(n => (
+                        <button key={n} type="button"
+                          onClick={() => setThemeForm(f => ({ ...f, form_columns: n }))}
+                          className={`flex-1 py-1.5 text-xs rounded-lg font-medium border transition-colors ${
+                            themeForm.form_columns === n
+                              ? 'bg-violet-600 text-white border-violet-600'
+                              : 'bg-white text-slate-600 border-slate-200 hover:border-violet-300'
+                          }`}>{n}</button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Form width */}
+                  <div className="mb-3">
+                    <label className="text-xs text-slate-600 font-medium block mb-1">Form Width</label>
+                    <div className="flex gap-1">
+                      {[['compact','Compact'],['normal','Normal'],['wide','Wide'],['full','Full']].map(([v,l]) => (
+                        <button key={v} type="button"
+                          onClick={() => setThemeForm(f => ({ ...f, form_width: v }))}
+                          className={`flex-1 py-1.5 text-xs rounded-lg font-medium border transition-colors ${
+                            themeForm.form_width === v
+                              ? 'bg-violet-600 text-white border-violet-600'
+                              : 'bg-white text-slate-600 border-slate-200 hover:border-violet-300'
+                          }`}>{l}</button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Save button label */}
+                  <div className="mb-4">
+                    <label className="text-xs text-slate-600 font-medium block mb-1">Save Button Label</label>
+                    <input type="text" value={themeForm.save_button_label}
+                      onChange={e => setThemeForm(f => ({ ...f, save_button_label: e.target.value }))}
+                      className="w-full text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700" />
+                  </div>
+
+                  <button onClick={handleThemeApply} disabled={generating}
+                    className="w-full py-2 rounded-lg text-sm font-semibold text-white flex items-center justify-center gap-2 disabled:opacity-50"
+                    style={{ background: 'linear-gradient(135deg,#7c3aed,#6366f1)' }}>
+                    {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Zap className="h-4 w-4" />}
+                    Apply & Regenerate
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

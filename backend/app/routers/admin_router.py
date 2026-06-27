@@ -408,6 +408,24 @@ async def set_save_button_position(
     return _table_to_dict(t)
 
 
+@router.patch("/tables/{table_code}/theme")
+async def update_table_theme(
+    table_code: str,
+    payload: dict = Body(...),
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    t = await _get_table_or_404(table_code, db)
+    if "primary_color"     in payload: t.primary_color     = payload["primary_color"] or '#6366f1'
+    if "section_style"     in payload: t.section_style     = payload["section_style"] or 'card'
+    if "form_columns"      in payload: t.form_columns      = int(payload["form_columns"] or 4)
+    if "form_width"        in payload: t.form_width        = payload["form_width"] or 'normal'
+    if "save_button_label" in payload: t.save_button_label = payload["save_button_label"] or 'Save'
+    await db.commit()
+    await db.refresh(t)
+    return _table_to_dict(t)
+
+
 @router.patch("/tables/{table_code}/order")
 async def update_table_order(
     table_code: str,
@@ -587,6 +605,12 @@ def _table_to_dict(t: CfgGenTable) -> dict:
         "is_transaction":         getattr(t, 'is_transaction', False),
         "t_code_id":              getattr(t, 't_code_id', None),
         "doc_series_id":          getattr(t, 'doc_series_id', None),
+        # UI Theme
+        "primary_color":     getattr(t, 'primary_color',     '#6366f1'),
+        "section_style":     getattr(t, 'section_style',     'card'),
+        "form_columns":      getattr(t, 'form_columns',      4),
+        "form_width":        getattr(t, 'form_width',        'normal'),
+        "save_button_label": getattr(t, 'save_button_label', 'Save'),
         "order_index":      t.order_index,
         "form_type":        t.form_type if t.form_type else 'SINGLE',
         "lines_table_code": t.lines_table_code,

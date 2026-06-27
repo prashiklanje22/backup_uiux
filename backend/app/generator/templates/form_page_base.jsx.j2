@@ -51,6 +51,16 @@ const FIELD_CONFIG = {
 // ─── Sections derived from field configs ─────────────────────────────────────
 const SECTIONS = [...new Set(Object.values(FIELD_CONFIG).map(f => f.section))]
 
+// ─── UI Theme — baked in at generation time ───────────────────────────────────
+const FORM_THEME = {
+  primaryColor:    '{{ table.primary_color }}',
+  sectionStyle:    '{{ table.section_style }}',    // card | flat | bordered
+  formColumns:     {{ table.form_columns }},        // 1 | 2 | 3 | 4
+  formWidth:       '{{ table.form_width }}',        // compact | normal | wide | full
+  saveButtonLabel: '{{ table.save_button_label }}',
+}
+const _FORM_MAX_W = { compact: '36rem', normal: '56rem', wide: '72rem', full: '100%' }[FORM_THEME.formWidth] || '56rem'
+
 // ─── Dependency rules — loaded at runtime from /field-config API ─────────────
 
 const READONLY_STATUSES = ['APPROVED', 'REJECTED', 'CANCELLED', 'VERIFIED']
@@ -308,8 +318,8 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
 
   return (
     <div className="min-h-full">
-      {/* ── Purple gradient header ─────────────────────────────────────── */}
-      <div className="px-4 sm:px-6 py-3 relative overflow-hidden" style={% raw %}{{ background: 'linear-gradient(135deg, #1e1b4b 0%, #3730a3 45%, #6366f1 80%, #8b5cf6 100%)', boxShadow: '0 2px 14px rgba(67,56,202,0.35)' }}{% endraw %}>
+      {/* ── Form header ───────────────────────────────────────────────── */}
+      <div className="px-4 sm:px-6 py-3 relative overflow-hidden" style={% raw %}{{ background: `linear-gradient(135deg, #1e2044 0%, ${FORM_THEME.primaryColor} 100%)`, boxShadow: `0 2px 14px ${FORM_THEME.primaryColor}55` }}{% endraw %}>
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             {!_isEmbed && (
@@ -329,7 +339,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
                   </span>
                 )}
               </div>
-              {!isNew && <p className="text-indigo-200/70 text-xs mt-0.5">{_DISPLAY_NAME}</p>}
+              {!isNew && <p className="text-xs mt-0.5" style={% raw %}{{ color: `${FORM_THEME.primaryColor}99` }}{% endraw %}>{_DISPLAY_NAME}</p>}
             </div>
           </div>
 
@@ -341,7 +351,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
                 {saveMutation.isPending
                   ? <Loader2 className="h-4 w-4 animate-spin" />
                   : <Save className="h-4 w-4" />}
-                Save
+                {FORM_THEME.saveButtonLabel}
               </button>
             )}
             {!_isEmbed && availableActions.map(action => {
@@ -361,7 +371,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
       </div>
 
       {/* ── Content ───────────────────────────────────────────────────── */}
-      <div className="p-4 sm:p-6">
+      <div className="p-4 sm:p-6" style={% raw %}{{ maxWidth: _FORM_MAX_W, margin: '0 auto' }}{% endraw %}>
 
 {% if fixed_filters %}
       {/* ── Variant context banner ─────────────────────────────────────── */}
@@ -383,20 +393,21 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
       <div className="space-y-5">
         {SECTIONS.map(section => {
           const sectionFields = Object.values(FIELD_CONFIG).filter(f => f.section === section)
+          const _sw = FORM_THEME.sectionStyle
+          const _sectionWrapStyle = _sw === 'card'
+            ? { background: '#fff', borderRadius: 12, padding: '1.25rem 1.5rem', borderTop: `2px solid ${FORM_THEME.primaryColor}`, boxShadow: '0 1px 3px rgba(0,0,0,0.07)', border: '1px solid #e2e8f0', borderTopColor: FORM_THEME.primaryColor }
+            : _sw === 'bordered'
+            ? { background: '#fff', borderRadius: 12, padding: '1.25rem 1.5rem', border: `1.5px solid ${FORM_THEME.primaryColor}` }
+            : { paddingTop: '1rem', paddingBottom: '1rem', borderBottom: '1px solid #e2e8f0' }
           return (
-            <div key={section} className="card p-4 sm:p-6 border-t-2 border-t-indigo-500">
+            <div key={section} style={_sectionWrapStyle}>
               <div className="flex items-center gap-2.5 mb-5 pb-3 border-b border-slate-100">
-                <div className="w-1 h-4 bg-indigo-500 rounded-full flex-shrink-0" />
+                <div className="rounded-full flex-shrink-0" style={% raw %}{{ width: 4, height: 16, background: FORM_THEME.primaryColor }}{% endraw %} />
                 <h3 className="text-sm font-semibold text-slate-800">{section}</h3>
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
+              <div style={% raw %}{{ display: 'grid', gridTemplateColumns: `repeat(${FORM_THEME.formColumns}, minmax(0, 1fr))`, gap: '1.25rem' }}{% endraw %}>
                 {sectionFields.map(cfg => (
-                  <div key={cfg.code} className={
-                    cfg.colSpan === 1 ? 'md:col-span-1' :
-                    cfg.colSpan === 3 ? 'md:col-span-3' :
-                    cfg.colSpan === 4 ? 'md:col-span-4' :
-                    'md:col-span-2'
-                  }>
+                  <div key={cfg.code} style={% raw %}{{ gridColumn: `span ${Math.min(cfg.colSpan || 1, FORM_THEME.formColumns)} / span ${Math.min(cfg.colSpan || 1, FORM_THEME.formColumns)}` }}{% endraw %}>
                     <FieldRenderer
                       config={cfg}
                       value={form[cfg.code] ?? null}
@@ -410,7 +421,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
                       {...(cfg.dataType === 'DATE' ? getDateConstraints(cfg.code) : {})}
                     />
                     {lockedFields.has(cfg.code) && !isReadonly && (
-                      <p className="text-xs text-indigo-400 mt-0.5 flex items-center gap-1">
+                      <p className="text-xs mt-0.5 flex items-center gap-1" style={% raw %}{{ color: FORM_THEME.primaryColor }}{% endraw %}>
                         🔒 Auto-filled from parent record
                       </p>
                     )}
@@ -420,7 +431,11 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
             </div>
           )
         })}
-        {extraFields && <div className="card p-4 sm:p-6 border-t-2 border-t-indigo-500">{extraFields}</div>}
+        {extraFields && (
+          <div style={% raw %}{{ background: '#fff', borderRadius: 12, padding: '1.25rem 1.5rem', borderTop: `2px solid ${FORM_THEME.primaryColor}`, boxShadow: '0 1px 3px rgba(0,0,0,0.07)', border: '1px solid #e2e8f0', borderTopColor: FORM_THEME.primaryColor }}{% endraw %}>
+            {extraFields}
+          </div>
+        )}
       </div>
 
       {/* ── Bottom Save Button ─────────────────────────────────────────── */}

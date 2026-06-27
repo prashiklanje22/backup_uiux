@@ -36,6 +36,12 @@ async def run_migrations():
     migrations = [
         "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS save_button_position VARCHAR(20) DEFAULT 'BOTTOM'",
         "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS is_backend_only BOOLEAN DEFAULT false",
+        # ── UI Theme columns ──────────────────────────────────────────────────
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS primary_color VARCHAR(20) DEFAULT '#6366f1'",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS section_style VARCHAR(20) DEFAULT 'card'",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS form_columns INTEGER DEFAULT 4",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS form_width VARCHAR(20) DEFAULT 'normal'",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS save_button_label VARCHAR(50) DEFAULT 'Save'",
         "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS is_shuttle_field BOOLEAN DEFAULT false",
         # ── Multi-tenant hierarchy tables ─────────────────────────────────────
         """CREATE TABLE IF NOT EXISTS tenant_master (

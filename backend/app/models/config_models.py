@@ -31,6 +31,12 @@ class CfgGenTable(Base):
     is_backend_only: Mapped[bool] = mapped_column(Boolean, default=False)
     save_button_position: Mapped[str] = mapped_column(String(20), server_default='BOTTOM', default='BOTTOM')
     is_transaction: Mapped[bool] = mapped_column(Boolean, default=False)
+    # ── UI Theme (baked in at generation time) ────────────────────────────────
+    primary_color:     Mapped[Optional[str]] = mapped_column(String(20),  nullable=True)
+    section_style:     Mapped[Optional[str]] = mapped_column(String(20),  nullable=True)
+    form_columns:      Mapped[Optional[int]] = mapped_column(Integer,     nullable=True)
+    form_width:        Mapped[Optional[str]] = mapped_column(String(20),  nullable=True)
+    save_button_label: Mapped[Optional[str]] = mapped_column(String(50),  nullable=True)
     t_code_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     doc_series_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     order_index: Mapped[int] = mapped_column(Integer, default=0)

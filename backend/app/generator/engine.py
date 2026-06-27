@@ -190,6 +190,12 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
             "db_table_name":       db_table_name,
             "form_type":           form_type,
             "save_button_position": getattr(table, 'save_button_position', 'BOTTOM') or 'BOTTOM',
+            # UI Theme — baked in at generation time
+            "primary_color":     getattr(table, 'primary_color',     None) or '#6366f1',
+            "section_style":     getattr(table, 'section_style',     None) or 'card',
+            "form_columns":      getattr(table, 'form_columns',      None) or 4,
+            "form_width":        getattr(table, 'form_width',        None) or 'normal',
+            "save_button_label": getattr(table, 'save_button_label', None) or 'Save',
         },
         "class_name":        class_name,
         "camel_name":        camel_name,

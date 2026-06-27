@@ -372,6 +372,10 @@ async def upload_file(
     db.add(upload)
     await db.commit()
     await db.refresh(upload)
+    if upload.table_code and upload.record_id:
+        from app.services.audit_service import log_audit as _la
+        await _la(db, upload.table_code, upload.record_id, "DOC_UPLOAD", user,
+                  remarks=f"Uploaded: {original_name}")
     return _upload_dict(upload)
 
 
@@ -498,4 +502,8 @@ async def verify_upload(
     upload.verification_remarks = body.remarks
     await db.commit()
     await db.refresh(upload)
+    if upload.table_code and upload.record_id:
+        from app.services.audit_service import log_audit as _la
+        await _la(db, upload.table_code, upload.record_id, "DOC_VERIFY", user,
+                  remarks=f"{body.status}: {upload.original_name}")
     return _upload_dict(upload)

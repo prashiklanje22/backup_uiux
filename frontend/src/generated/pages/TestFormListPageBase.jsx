@@ -125,17 +125,17 @@ export function TestFormListPageBase({ extraFilters, extraActions, extraColumns 
           <table className="min-w-full">
             <thead>
               <tr className="bg-slate-100/80 border-b border-slate-200">
-                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left">Reference</th>
-                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left">Financial Year</th>
-                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left">Department</th>
-                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left">Amount</th>
-                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left">Transaction Date</th>
-                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left">Office</th>
-                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left">Rule Code</th>
-                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left">Control Type</th>
-                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left">Status</th>
-                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left">Date</th>
-                {extraColumns && <th className="px-4 py-3" />}
+                <th className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left">Reference</th>
+                <th className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left">Financial Year</th>
+                <th className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left">Department</th>
+                <th className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left">Amount</th>
+                <th className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left">Transaction Date</th>
+                <th className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left">Office</th>
+                <th className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left">Rule Code</th>
+                <th className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left">Control Type</th>
+                <th className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left">Status</th>
+                <th className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left">Date</th>
+                {extraColumns && <th className="px-4 py-2.5" />}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -145,34 +145,34 @@ export function TestFormListPageBase({ extraFilters, extraActions, extraColumns 
                   onClick={() => navigate(`/forms/test-form/${row.id}`)}
                   className="hover:bg-indigo-50/30 cursor-pointer transition-colors"
                 >
-                  <td className="px-4 py-3 text-sm font-semibold text-indigo-600">{row.record_number || `#${row.id}`}</td>
-                  <td className="px-4 py-3 text-sm text-slate-700">
+                  <td className="px-4 py-2.5 text-sm font-semibold text-indigo-600">{row.record_number || `#${row.id}`}</td>
+                  <td className="px-4 py-2.5 text-sm text-slate-700">
                     <LookupLabel refType="MASTER" refTarget="financial_years" id={row.financial_year_id} />
                   </td>
-                  <td className="px-4 py-3 text-sm text-slate-700">
+                  <td className="px-4 py-2.5 text-sm text-slate-700">
                     <LookupLabel refType="MASTER" refTarget="departments" id={row.department_id} />
                   </td>
-                  <td className="px-4 py-3 text-sm text-slate-700">
+                  <td className="px-4 py-2.5 text-sm text-slate-700">
                     {row.amount != null ? Number(row.amount).toLocaleString('en-IN') : '—'}
                   </td>
-                  <td className="px-4 py-3 text-sm text-slate-700">
+                  <td className="px-4 py-2.5 text-sm text-slate-700">
                     {row.transaction_date ? new Date(row.transaction_date).toLocaleDateString('en-IN') : '—'}
                   </td>
-                  <td className="px-4 py-3 text-sm text-slate-700">
+                  <td className="px-4 py-2.5 text-sm text-slate-700">
                     <LookupLabel refType="MASTER" refTarget="offices" id={row.office_id} />
                   </td>
-                  <td className="px-4 py-3 text-sm text-slate-700">
+                  <td className="px-4 py-2.5 text-sm text-slate-700">
                     {row.rule_code ?? '—'}
                   </td>
-                  <td className="px-4 py-3 text-sm text-slate-700">
+                  <td className="px-4 py-2.5 text-sm text-slate-700">
                     {row.control_type ?? '—'}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-2.5">
                     <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${STATUS_COLORS[row.status] || 'bg-slate-100 text-slate-600'}`}>
                       {row.status}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-xs text-slate-400">
+                  <td className="px-4 py-2.5 text-xs text-slate-400">
                     {row.created_at ? new Date(row.created_at).toLocaleDateString('en-IN') : '—'}
                   </td>
                 </tr>

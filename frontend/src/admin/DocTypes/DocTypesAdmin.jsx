@@ -42,6 +42,7 @@ const BLANK = {
   doc_type_code:      '',
   doc_type_name:      '',
   description:        '',
+  category:           '',
   compress_on_upload: false,
   compression_level:  'MEDIUM',
   keep_original:      true,
@@ -79,13 +80,14 @@ function FormatPill({ fmt }) {
 }
 
 // ─── Doc Type Modal ───────────────────────────────────────────────────────────
-function DocTypeModal({ existing, onClose }) {
+function DocTypeModal({ existing, onClose, categories = [] }) {
   const qc  = useQueryClient()
   const isNew = !existing
   const [form, setForm] = useState(() => existing ? {
     doc_type_code:      existing.doc_type_code,
     doc_type_name:      existing.doc_type_name,
     description:        existing.description || '',
+    category:           existing.category || '',
     compress_on_upload: existing.compress_on_upload,
     compression_level:  existing.compression_level,
     keep_original:      existing.keep_original,
@@ -185,6 +187,18 @@ function DocTypeModal({ existing, onClose }) {
             <textarea className={inputCls} rows={2} value={form.description}
               onChange={e => set('description', e.target.value)}
               placeholder="Brief description of when to use this doc type" />
+          </div>
+
+          {/* Category */}
+          <div>
+            <label className={labelCls}>Category <span className="text-slate-300 font-normal">(for grouping &amp; filtering)</span></label>
+            <input className={inputCls} value={form.category}
+              onChange={e => set('category', e.target.value)}
+              list="dt-category-suggestions"
+              placeholder="e.g. Identity, Financial, Legal…" />
+            <datalist id="dt-category-suggestions">
+              {categories.map(c => <option key={c} value={c} />)}
+            </datalist>
           </div>
 
           {/* Max size + Active */}
@@ -327,9 +341,16 @@ function DocTypeCard({ dt, onEdit, onDelete }) {
                 </span>
               )}
             </div>
-            <code className="text-[10px] font-mono text-indigo-500 bg-indigo-50 px-1.5 py-0.5 rounded-md mt-0.5 inline-block">
-              {dt.doc_type_code}
-            </code>
+            <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+              <code className="text-[10px] font-mono text-indigo-500 bg-indigo-50 px-1.5 py-0.5 rounded-md inline-block">
+                {dt.doc_type_code}
+              </code>
+              {dt.category && (
+                <span className="text-[10px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded-md">
+                  {dt.category}
+                </span>
+              )}
+            </div>
             {dt.description && (
               <p className="text-[11px] text-slate-400 mt-1 leading-relaxed line-clamp-2">{dt.description}</p>
             )}
@@ -436,10 +457,11 @@ function DeleteConfirm({ target, onConfirm, onCancel, isPending }) {
 // ─── Main ─────────────────────────────────────────────────────────────────────
 export default function DocTypesAdmin() {
   const qc = useQueryClient()
-  const [modal,        setModal]     = useState(null)
-  const [deleteTarget, setDelTarget] = useState(null)
-  const [search,       setSearch]    = useState('')
-  const [filterActive, setFilter]    = useState('all')
+  const [modal,           setModal]     = useState(null)
+  const [deleteTarget,    setDelTarget] = useState(null)
+  const [search,          setSearch]    = useState('')
+  const [filterActive,    setFilter]    = useState('all')
+  const [filterCategory,  setFilterCat] = useState('all')
 
   const { data: docTypes = [], isLoading } = useQuery({
     queryKey: ['doc-types'],
@@ -458,6 +480,11 @@ export default function DocTypesAdmin() {
 
   const sorted = [...docTypes].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.doc_type_name.localeCompare(b.doc_type_name))
 
+  // Derive unique categories from loaded data
+  const allCategories = useMemo(() =>
+    [...new Set(docTypes.map(d => d.category).filter(Boolean))].sort()
+  , [docTypes])
+
   const filtered = useMemo(() => {
     let list = sorted
     if (search.trim()) {
@@ -465,13 +492,32 @@ export default function DocTypesAdmin() {
       list = list.filter(dt =>
         dt.doc_type_name.toLowerCase().includes(q) ||
         dt.doc_type_code.toLowerCase().includes(q) ||
-        (dt.description || '').toLowerCase().includes(q)
+        (dt.description || '').toLowerCase().includes(q) ||
+        (dt.category || '').toLowerCase().includes(q)
       )
     }
     if (filterActive === 'active')   list = list.filter(dt => dt.is_active)
     if (filterActive === 'inactive') list = list.filter(dt => !dt.is_active)
+    if (filterCategory !== 'all')    list = list.filter(dt => (dt.category || '') === filterCategory)
     return list
-  }, [sorted, search, filterActive])
+  }, [sorted, search, filterActive, filterCategory])
+
+  // Group filtered results by category for display
+  const grouped = useMemo(() => {
+    const groups = {}
+    filtered.forEach(dt => {
+      const key = dt.category || ''
+      if (!groups[key]) groups[key] = []
+      groups[key].push(dt)
+    })
+    // Sort: named categories alphabetically, then uncategorised last
+    const keys = Object.keys(groups).sort((a, b) => {
+      if (!a) return 1
+      if (!b) return -1
+      return a.localeCompare(b)
+    })
+    return keys.map(k => ({ category: k, items: groups[k] }))
+  }, [filtered])
 
   const activeCount   = docTypes.filter(d => d.is_active).length
   const compressCount = docTypes.filter(d => d.compress_on_upload).length
@@ -507,31 +553,40 @@ export default function DocTypesAdmin() {
       {/* ── Toolbar ─────────────────────────────────────────────────────── */}
       <div className="flex-shrink-0 px-6 py-3 bg-white flex items-center gap-3"
         style={{ borderBottom: '1px solid #e2e8f0' }}>
+        {/* Category select — always visible, shows "All Categories" when no data */}
+        <select
+          value={filterCategory}
+          onChange={e => setFilterCat(e.target.value)}
+          className="text-xs border border-slate-200 rounded-xl px-3 py-1.5 bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-400 text-slate-600 font-medium flex-shrink-0"
+          style={{ minWidth: '9rem' }}>
+          <option value="all">All Categories</option>
+          {allCategories.map(cat => (
+            <option key={cat} value={cat}>{cat}</option>
+          ))}
+        </select>
         {/* Search */}
-        <div className="relative flex-1 max-w-sm">
+        <div className="relative flex-1">
           <Search className="absolute left-3 top-2 h-3.5 w-3.5 text-slate-400" />
           <input
             className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-400 bg-slate-50"
-            placeholder="Search by name, code or description…"
+            placeholder="Search by name, code, description…"
             value={search}
             onChange={e => setSearch(e.target.value)}
           />
         </div>
-        {/* Filter pills */}
-        <div className="flex rounded-xl border border-slate-200 overflow-hidden text-xs">
+        {/* Status filter pills */}
+        <div className="flex rounded-xl border border-slate-200 overflow-hidden text-xs flex-shrink-0">
           {[['all', 'All'], ['active', 'Active'], ['inactive', 'Inactive']].map(([val, lbl]) => (
             <button key={val} onClick={() => setFilter(val)}
               className={`px-3 py-1.5 font-semibold transition-colors ${
-                filterActive === val
-                  ? 'bg-indigo-600 text-white'
-                  : 'bg-white text-slate-500 hover:bg-slate-50'
+                filterActive === val ? 'bg-indigo-600 text-white' : 'bg-white text-slate-500 hover:bg-slate-50'
               }`}>
               {lbl}
             </button>
           ))}
         </div>
-        {/* Compression info banner */}
-        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-[10px] text-amber-700 font-medium">
+        {/* Compression info */}
+        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-[10px] text-amber-700 font-medium flex-shrink-0">
           <Zap className="h-3 w-3 text-amber-500" />
           Pillow (images) + pikepdf (PDFs)
         </div>
@@ -549,21 +604,39 @@ export default function DocTypesAdmin() {
               <FileText className="h-7 w-7 text-slate-200" />
             </div>
             <p className="text-sm font-semibold text-slate-500 mb-1">
-              {search || filterActive !== 'all' ? 'No matches found' : 'No document types yet'}
+              {search || filterActive !== 'all' || filterCategory !== 'all' ? 'No matches found' : 'No document types yet'}
             </p>
             <p className="text-xs text-slate-400">
-              {search ? `Try a different search term` : 'Click "New Doc Type" to get started'}
+              {search ? 'Try a different search term' : 'Click "New Document Type" to get started'}
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-            {filtered.map(dt => (
-              <DocTypeCard
-                key={dt.doc_type_code}
-                dt={dt}
-                onEdit={setModal}
-                onDelete={setDelTarget}
-              />
+          <div className="space-y-6">
+            {grouped.map(({ category, items }) => (
+              <div key={category || '__none__'}>
+                {/* Group header — only shown when more than one group or a category is set */}
+                {(grouped.length > 1 || category) && (
+                  <div className="flex items-center gap-2 mb-3">
+                    <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+                      {category || 'Uncategorised'}
+                    </span>
+                    <span className="text-[10px] text-slate-400 font-medium bg-slate-100 px-1.5 py-0.5 rounded-full">
+                      {items.length}
+                    </span>
+                    <div className="flex-1 h-px bg-slate-200" />
+                  </div>
+                )}
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+                  {items.map(dt => (
+                    <DocTypeCard
+                      key={dt.doc_type_code}
+                      dt={dt}
+                      onEdit={setModal}
+                      onDelete={setDelTarget}
+                    />
+                  ))}
+                </div>
+              </div>
             ))}
           </div>
         )}
@@ -574,6 +647,7 @@ export default function DocTypesAdmin() {
         <DocTypeModal
           existing={modal === 'new' ? null : modal}
           onClose={() => setModal(null)}
+          categories={allCategories}
         />
       )}
       {deleteTarget && (

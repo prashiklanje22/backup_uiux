@@ -48,7 +48,46 @@ async def run_migrations():
         "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS label_position VARCHAR(20) DEFAULT 'top'",
         "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS section_config JSONB DEFAULT '{}'",
         "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS list_row_density VARCHAR(20) DEFAULT 'normal'",
+        # ── Phase 3 & 4 ──────────────────────────────────────────────────────
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS list_columns_order JSONB DEFAULT NULL",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS save_btn_variant VARCHAR(20) DEFAULT 'primary'",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS new_record_label VARCHAR(100) DEFAULT NULL",
+        # ── Phase 5 ──────────────────────────────────────────────────────────
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS header_color_2 VARCHAR(20) DEFAULT NULL",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS border_radius VARCHAR(20) DEFAULT 'rounded'",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS list_zebra BOOLEAN DEFAULT FALSE",
+        "ALTER TABLE cfg_doc_types ADD COLUMN IF NOT EXISTS category VARCHAR(100) DEFAULT NULL",
+        "ALTER TABLE cfg_doc_checklist ADD COLUMN IF NOT EXISTS group_name VARCHAR(100) DEFAULT NULL",
+        "ALTER TABLE cfg_doc_checklist ADD COLUMN IF NOT EXISTS group_policy VARCHAR(20) DEFAULT NULL",
         "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS is_shuttle_field BOOLEAN DEFAULT false",
+        # ── Audit Trail ───────────────────────────────────────────────────────
+        """CREATE TABLE IF NOT EXISTS cfg_audit_config (
+            id SERIAL PRIMARY KEY,
+            table_code VARCHAR(100) UNIQUE NOT NULL,
+            is_enabled BOOLEAN DEFAULT TRUE,
+            capture_field_changes BOOLEAN DEFAULT TRUE,
+            capture_stage_changes BOOLEAN DEFAULT TRUE,
+            capture_doc_events BOOLEAN DEFAULT TRUE,
+            retention_days INTEGER DEFAULT NULL,
+            created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+            updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+        )""",
+        """CREATE TABLE IF NOT EXISTS audit_log (
+            id BIGSERIAL PRIMARY KEY,
+            table_code VARCHAR(100) NOT NULL,
+            record_id BIGINT NOT NULL,
+            action VARCHAR(30) NOT NULL,
+            changed_by_id INTEGER,
+            changed_by_name VARCHAR(200),
+            changed_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+            stage_from VARCHAR(30),
+            stage_to VARCHAR(30),
+            changes JSONB,
+            ip_address VARCHAR(50),
+            remarks TEXT
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_audit_log_table_record ON audit_log (table_code, record_id)",
+        "CREATE INDEX IF NOT EXISTS idx_audit_log_changed_at ON audit_log (changed_at DESC)",
         # ── Multi-tenant hierarchy tables ─────────────────────────────────────
         """CREATE TABLE IF NOT EXISTS tenant_master (
             tenant_id BIGSERIAL PRIMARY KEY,

@@ -319,6 +319,26 @@ function SummaryBar({ mandatoryCount, uploadedCount }) {
 }
 
 // ---------------------------------------------------------------------------
+// GroupHeader — shown above rules that belong to a group
+// ---------------------------------------------------------------------------
+
+function GroupHeader({ groupName, policy, satisfied }) {
+  return (
+    <div className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-semibold mb-1 ${
+      satisfied ? 'bg-green-50 text-green-700 border border-green-100' : 'bg-amber-50 text-amber-700 border border-amber-100'
+    }`}>
+      <span className="flex-1">{groupName}</span>
+      <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-white/70 border border-current/20">
+        {policy === 'ANY_ONE' ? 'Upload any one' : 'All required'}
+      </span>
+      {satisfied
+        ? <CheckCircle2 className="h-3.5 w-3.5 flex-shrink-0" />
+        : <AlertCircle className="h-3.5 w-3.5 flex-shrink-0" />}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
 // DocChecklistPanel (main export)
 // ---------------------------------------------------------------------------
 
@@ -345,21 +365,36 @@ export function DocChecklistPanel({ tableCode, recordId, currentStage, readOnly 
 
   const isLoading = loadingRules || loadingUploads
 
-  // Helpers
   const uploadForRule = (ruleId) => uploads.find(u => u.checklist_id === ruleId)
 
-  const mandatory         = rules.filter(r => r.is_mandatory)
+  // Build group map: { groupName -> { policy, rules[] } }
+  const groupMap = {}
+  const standalone = []
+  rules.forEach(r => {
+    if (r.group_name) {
+      if (!groupMap[r.group_name]) groupMap[r.group_name] = { policy: r.group_policy || 'ALL', rules: [] }
+      groupMap[r.group_name].rules.push(r)
+    } else {
+      standalone.push(r)
+    }
+  })
+  const groupNames = Object.keys(groupMap)
+
+  // Count mandatory / uploaded across all rules for the summary bar
+  const mandatory = rules.filter(r => r.is_mandatory)
   const mandatoryUploaded = mandatory.filter(r => {
     const u = uploadForRule(r.id)
     return u && u.verification_status !== 'REJECTED'
   }).length
 
-  function handleRefresh() {
-    refetchRules()
-    refetchUploads()
+  const isGroupSatisfied = (g) => {
+    if (g.policy === 'ANY_ONE') {
+      return g.rules.some(r => { const u = uploadForRule(r.id); return u && u.verification_status !== 'REJECTED' })
+    }
+    return g.rules.filter(r => r.is_mandatory).every(r => { const u = uploadForRule(r.id); return u && u.verification_status !== 'REJECTED' })
   }
 
-  // --------------- Render ---------------
+  function handleRefresh() { refetchRules(); refetchUploads() }
 
   return (
     <div className="flex flex-col gap-4">
@@ -370,60 +405,49 @@ export function DocChecklistPanel({ tableCode, recordId, currentStage, readOnly 
           <h2 className="font-semibold text-slate-800 text-base">Required Documents</h2>
           {currentStage && <StageBadge stage={currentStage} />}
         </div>
-        <button
-          onClick={handleRefresh}
-          className="p-1.5 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
-          title="Refresh"
-        >
+        <button onClick={handleRefresh}
+          className="p-1.5 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors" title="Refresh">
           <RefreshCw className="h-4 w-4" />
         </button>
       </div>
 
-      {/* Loading state */}
-      {isLoading && (
-        <div className="space-y-3">
-          <SkeletonCard />
-          <SkeletonCard />
-          <SkeletonCard />
-        </div>
-      )}
+      {isLoading && <div className="space-y-3"><SkeletonCard /><SkeletonCard /></div>}
 
-      {/* Loaded: no rules */}
       {!isLoading && rules.length === 0 && (
         <div className="flex flex-col items-center justify-center py-12 text-center gap-3">
           <FileText className="h-12 w-12 text-slate-300" />
-          <div>
-            <p className="text-sm font-medium text-slate-500">No document requirements configured</p>
-            <p className="text-xs text-slate-400 mt-1">
-              Contact admin to set up document checklist for this form
-            </p>
-          </div>
+          <p className="text-sm font-medium text-slate-500">No document requirements configured</p>
         </div>
       )}
 
-      {/* Loaded: has rules */}
       {!isLoading && rules.length > 0 && (
         <>
-          {/* Summary bar — only when there are mandatory docs */}
           {mandatory.length > 0 && (
-            <SummaryBar
-              mandatoryCount={mandatory.length}
-              uploadedCount={mandatoryUploaded}
-            />
+            <SummaryBar mandatoryCount={mandatory.length} uploadedCount={mandatoryUploaded} />
           )}
 
-          {/* Rules list */}
-          <div className="space-y-3 overflow-y-auto max-h-[calc(100vh-280px)] pr-0.5">
-            {rules.map(rule => (
-              <RuleCard
-                key={rule.id}
-                rule={rule}
-                upload={uploadForRule(rule.id)}
-                readOnly={readOnly}
-                tableCode={tableCode}
-                recordId={recordId}
-                docTypeCode={docTypeCode}
-              />
+          <div className="space-y-4 overflow-y-auto max-h-[calc(100vh-280px)] pr-0.5">
+            {/* Grouped rules */}
+            {groupNames.map(gName => {
+              const g = groupMap[gName]
+              const satisfied = isGroupSatisfied(g)
+              return (
+                <div key={gName}>
+                  <GroupHeader groupName={gName} policy={g.policy} satisfied={satisfied} />
+                  <div className="space-y-2 pl-1 border-l-2 border-slate-100 ml-1">
+                    {g.rules.map(rule => (
+                      <RuleCard key={rule.id} rule={rule} upload={uploadForRule(rule.id)}
+                        readOnly={readOnly} tableCode={tableCode} recordId={recordId} docTypeCode={docTypeCode} />
+                    ))}
+                  </div>
+                </div>
+              )
+            })}
+
+            {/* Standalone rules */}
+            {standalone.map(rule => (
+              <RuleCard key={rule.id} rule={rule} upload={uploadForRule(rule.id)}
+                readOnly={readOnly} tableCode={tableCode} recordId={recordId} docTypeCode={docTypeCode} />
             ))}
           </div>
         </>
@@ -457,14 +481,45 @@ export function useDocChecklistStatus({ tableCode, recordId, currentStage }) {
 
   const uploadForRule = (ruleId) => uploads.find(u => u.checklist_id === ruleId)
 
-  const mandatory         = rules.filter(r => r.is_mandatory)
-  const mandatoryCount    = mandatory.length
-  const uploadedCount     = mandatory.filter(r => {
+  // Build groups
+  const groupMap = {}
+  const standalone = []
+  rules.forEach(r => {
+    if (r.group_name) {
+      if (!groupMap[r.group_name]) groupMap[r.group_name] = { policy: r.group_policy || 'ALL', rules: [] }
+      groupMap[r.group_name].rules.push(r)
+    } else {
+      standalone.push(r)
+    }
+  })
+
+  let missing = 0
+  let mandatoryCount = 0
+  let uploadedCount = 0
+
+  // Check groups
+  Object.values(groupMap).forEach(g => {
+    if (g.policy === 'ANY_ONE') {
+      mandatoryCount += 1
+      const hasAny = g.rules.some(r => { const u = uploadForRule(r.id); return u && u.verification_status !== 'REJECTED' })
+      if (hasAny) uploadedCount += 1; else missing += 1
+    } else {
+      g.rules.filter(r => r.is_mandatory).forEach(r => {
+        mandatoryCount += 1
+        const u = uploadForRule(r.id)
+        if (u && u.verification_status !== 'REJECTED') uploadedCount += 1; else missing += 1
+      })
+    }
+  })
+
+  // Check standalone mandatory
+  standalone.filter(r => r.is_mandatory).forEach(r => {
+    mandatoryCount += 1
     const u = uploadForRule(r.id)
-    return u && u.verification_status !== 'REJECTED'
-  }).length
-  const missing           = mandatoryCount - uploadedCount
-  const ok                = mandatoryCount === 0 || uploadedCount >= mandatoryCount
+    if (u && u.verification_status !== 'REJECTED') uploadedCount += 1; else missing += 1
+  })
+
+  const ok = missing === 0
 
   return { ok, missing, mandatoryCount, uploadedCount }
 }

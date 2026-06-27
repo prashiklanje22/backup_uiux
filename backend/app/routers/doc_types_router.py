@@ -17,6 +17,7 @@ class DocTypeCreate(BaseModel):
     doc_type_code: str
     doc_type_name: str
     description: Optional[str] = None
+    category: Optional[str] = None
     compress_on_upload: bool = False
     compression_level: str = "LIGHT"
     keep_original: bool = True
@@ -29,6 +30,7 @@ class DocTypeCreate(BaseModel):
 class DocTypeUpdate(BaseModel):
     doc_type_name: str
     description: Optional[str] = None
+    category: Optional[str] = None
     compress_on_upload: bool = False
     compression_level: str = "LIGHT"
     keep_original: bool = True
@@ -46,6 +48,7 @@ def _dt(row: CfgDocType) -> dict:
         "doc_type_code":     row.doc_type_code,
         "doc_type_name":     row.doc_type_name,
         "description":       row.description,
+        "category":          row.category,
         "compress_on_upload": row.compress_on_upload,
         "compression_level": row.compression_level,
         "keep_original":     row.keep_original,
@@ -92,6 +95,7 @@ async def create_doc_type(
         doc_type_code=payload.doc_type_code.upper(),
         doc_type_name=payload.doc_type_name,
         description=payload.description,
+        category=payload.category or None,
         compress_on_upload=payload.compress_on_upload,
         compression_level=payload.compression_level,
         keep_original=payload.keep_original,
@@ -124,6 +128,7 @@ async def update_doc_type(
         raise HTTPException(404, f"Doc type '{code}' not found")
     dt.doc_type_name = payload.doc_type_name
     dt.description = payload.description
+    dt.category = payload.category or None
     dt.compress_on_upload = payload.compress_on_upload
     dt.compression_level = payload.compression_level
     dt.keep_original = payload.keep_original

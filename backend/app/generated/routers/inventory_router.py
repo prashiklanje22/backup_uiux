@@ -131,6 +131,7 @@ async def create_record(
     # Post-save hooks (register handlers in app/hooks/)
     from app.core.hook_registry import run_hooks as _run_hooks
     await _run_hooks("inventory", "after_create", db, record)
+    from app.services.audit_service import log_audit as _la; await _la(db, "inventory", record.id, "CREATE", user)
     return _to_dict(record)
 
 
@@ -181,6 +182,7 @@ async def update_record(
         raise HTTPException(status_code=422, detail=f"Data integrity error: {str(e.orig)[:200]}")
     from app.core.hook_registry import run_hooks as _run_hooks
     await _run_hooks("inventory", "after_update", db, record)
+    from app.services.audit_service import log_audit as _la; await _la(db, "inventory", record.id, "UPDATE", user)
     return _to_dict(record)
 
 
@@ -199,6 +201,7 @@ async def delete_record(
         # Allow deletion of DRAFT / RETURNED records only (skip check for line-item tables)
         if record.status:
             raise HTTPException(status_code=400, detail="Cannot delete record in current status")
+    from app.services.audit_service import log_audit as _la; await _la(db, "inventory", record.id, "DELETE", user)
     await db.delete(record)
     await db.commit()
 

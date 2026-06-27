@@ -42,6 +42,14 @@ class CfgGenTable(Base):
     label_position:    Mapped[Optional[str]]  = mapped_column(String(20),  nullable=True)  # top|left
     section_config:    Mapped[Optional[dict]] = mapped_column(JSONB,       nullable=True)  # {sectionName:{icon,collapsible,description}}
     list_row_density:  Mapped[Optional[str]]  = mapped_column(String(20),  nullable=True)  # compact|normal|comfortable
+    # ── Phase 3 & 4 ──────────────────────────────────────────────────────────
+    list_columns_order: Mapped[Optional[list]] = mapped_column(JSONB, nullable=True)  # ordered list of col codes for list page; null = use show_in_list
+    save_btn_variant:   Mapped[Optional[str]]  = mapped_column(String(20), nullable=True)   # primary|success|warning|outline
+    new_record_label:   Mapped[Optional[str]]  = mapped_column(String(100), nullable=True)  # custom "New" button label in list page
+    # ── Phase 5 ──────────────────────────────────────────────────────────────
+    header_color_2:     Mapped[Optional[str]]  = mapped_column(String(20), nullable=True)   # second gradient color
+    border_radius:      Mapped[Optional[str]]  = mapped_column(String(20), nullable=True)   # sharp|rounded|pill
+    list_zebra:         Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)      # alternating row stripes
     t_code_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     doc_series_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     order_index: Mapped[int] = mapped_column(Integer, default=0)
@@ -405,6 +413,7 @@ class CfgDocType(Base):
     doc_type_name: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     # Compression config
+    category: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)   # for filtering/grouping only
     compress_on_upload: Mapped[bool] = mapped_column(Boolean, default=False)
     compression_level: Mapped[str] = mapped_column(String(20), default='LIGHT')  # LIGHT / MEDIUM / AGGRESSIVE
     keep_original: Mapped[bool] = mapped_column(Boolean, default=True)

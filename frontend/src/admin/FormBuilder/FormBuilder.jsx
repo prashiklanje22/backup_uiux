@@ -15,7 +15,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowLeft, Zap, Eye, EyeOff, GripVertical,
   Plus, Trash2, Edit2, Loader2, X,
-  ChevronUp, ChevronDown, ChevronRight, Settings2, Layout, Layers, Check, Palette,
+  ChevronUp, ChevronDown, ChevronRight, Settings2, Layout, Layers, Check, Palette, FileCheck,
 } from 'lucide-react'
 import { adminApi } from '../../core/api/adminApi'
 import client from '../../core/api/client'
@@ -1137,35 +1137,62 @@ export default function FormBuilder() {
 
   // ── Theme / style settings ───────────────────────────────────────────────
   const [showStyle, setShowStyle] = useState(false)
+  const [showDocs,  setShowDocs]  = useState(false)
+  const [styleTab, setStyleTab]   = useState('form')
   const [themeForm, setThemeForm] = useState({
-    primary_color:     tableData?.primary_color     ?? '#6366f1',
-    section_style:     tableData?.section_style     ?? 'card',
-    form_columns:      tableData?.form_columns      ?? 4,
-    form_width:        tableData?.form_width        ?? 'normal',
-    save_button_label: tableData?.save_button_label ?? 'Save',
-    header_style:      tableData?.header_style      ?? 'gradient',
-    input_style:       tableData?.input_style       ?? 'outlined',
-    label_position:    tableData?.label_position    ?? 'top',
-    section_config:    tableData?.section_config    ?? {},
-    list_row_density:  tableData?.list_row_density  ?? 'normal',
+    primary_color:      tableData?.primary_color     ?? '#6366f1',
+    section_style:      tableData?.section_style     ?? 'card',
+    form_columns:       tableData?.form_columns      ?? 4,
+    form_width:         tableData?.form_width        ?? 'normal',
+    save_button_label:  tableData?.save_button_label ?? 'Save',
+    header_style:       tableData?.header_style      ?? 'gradient',
+    input_style:        tableData?.input_style       ?? 'outlined',
+    label_position:     tableData?.label_position    ?? 'top',
+    section_config:     tableData?.section_config    ?? {},
+    list_row_density:   tableData?.list_row_density  ?? 'normal',
+    list_columns_order: tableData?.list_columns_order ?? null,
+    save_btn_variant:   tableData?.save_btn_variant  ?? 'primary',
+    new_record_label:   tableData?.new_record_label  ?? '',
+    header_color_2:     tableData?.header_color_2    ?? '',
+    border_radius:      tableData?.border_radius     ?? 'rounded',
+    list_zebra:         tableData?.list_zebra        ?? false,
   })
   const [sectionEditKey, setSectionEditKey] = useState(null)
 
   // Sync themeForm when tableData loads
   useEffect(() => {
     if (tableData) setThemeForm({
-      primary_color:     tableData.primary_color     ?? '#6366f1',
-      section_style:     tableData.section_style     ?? 'card',
-      form_columns:      tableData.form_columns      ?? 4,
-      form_width:        tableData.form_width        ?? 'normal',
-      save_button_label: tableData.save_button_label ?? 'Save',
-      header_style:      tableData.header_style      ?? 'gradient',
-      input_style:       tableData.input_style       ?? 'outlined',
-      label_position:    tableData.label_position    ?? 'top',
-      section_config:    tableData.section_config    ?? {},
-      list_row_density:  tableData.list_row_density  ?? 'normal',
+      primary_color:      tableData.primary_color     ?? '#6366f1',
+      section_style:      tableData.section_style     ?? 'card',
+      form_columns:       tableData.form_columns      ?? 4,
+      form_width:         tableData.form_width        ?? 'normal',
+      save_button_label:  tableData.save_button_label ?? 'Save',
+      header_style:       tableData.header_style      ?? 'gradient',
+      input_style:        tableData.input_style       ?? 'outlined',
+      label_position:     tableData.label_position    ?? 'top',
+      section_config:     tableData.section_config    ?? {},
+      list_row_density:   tableData.list_row_density  ?? 'normal',
+      list_columns_order: tableData.list_columns_order ?? null,
+      save_btn_variant:   tableData.save_btn_variant  ?? 'primary',
+      new_record_label:   tableData.new_record_label  ?? '',
+      header_color_2:     tableData.header_color_2    ?? '',
+      border_radius:      tableData.border_radius     ?? 'rounded',
+      list_zebra:         tableData.list_zebra        ?? false,
     })
   }, [tableData])
+
+  // ── List column order helpers (for Style popover → List tab) ───────────────
+  const _allListCols   = localColumns
+  const _listIncCodes  = themeForm.list_columns_order
+    ?? _allListCols.filter(c => c.show_in_list).sort((a, b) => (a.order_index || 0) - (b.order_index || 0)).map(c => c.column_code)
+  const _listIncSet    = new Set(_listIncCodes)
+  const _listIncCols   = _listIncCodes.map(code => _allListCols.find(c => c.column_code === code)).filter(Boolean)
+  const _listExcCols   = _allListCols.filter(c => !_listIncSet.has(c.column_code))
+  const moveListColUp   = (code) => { const a = [..._listIncCodes]; const i = a.indexOf(code); if (i > 0) { [a[i-1], a[i]] = [a[i], a[i-1]]; setThemeForm(f => ({ ...f, list_columns_order: a })) } }
+  const moveListColDown = (code) => { const a = [..._listIncCodes]; const i = a.indexOf(code); if (i < a.length-1) { [a[i], a[i+1]] = [a[i+1], a[i]]; setThemeForm(f => ({ ...f, list_columns_order: a })) } }
+  const addListCol      = (code) => setThemeForm(f => ({ ...f, list_columns_order: [..._listIncCodes, code] }))
+  const remListCol      = (code) => setThemeForm(f => ({ ...f, list_columns_order: _listIncCodes.filter(c => c !== code) }))
+  const resetListCols   = () => setThemeForm(f => ({ ...f, list_columns_order: null }))
 
   const handleThemeApply = async () => {
     try {
@@ -1181,6 +1208,70 @@ export default function FormBuilder() {
       setGenerating(false)
     }
   }
+
+  // ── Document Checklist Rules ──────────────────────────────────────────────
+  const docTypesQuery = useQuery({
+    queryKey: ['doc-types-for-builder'],
+    queryFn: () => client.get('/admin/doc-types').then(r => r.data),
+    enabled: showDocs,
+  })
+  const allDocTypes = docTypesQuery.data || []
+
+  const docRulesQuery = useQuery({
+    queryKey: ['doc-checklist-rules', tableCode],
+    queryFn: () => client.get(`/admin/doc-checklist?table_code=${tableCode}`).then(r => r.data),
+    enabled: showDocs && !!tableCode,
+  })
+  const docRules = docRulesQuery.data || []
+
+  const wfStagesQuery = useQuery({
+    queryKey: ['wf-stages-for-docs', tableData?.workflow_code],
+    queryFn: () => client.get(`/admin/workflows/${tableData.workflow_code}/stages`).then(r => r.data.filter(s => s.in_workflow)),
+    enabled: showDocs && !!tableData?.workflow_code,
+  })
+  const wfStages = wfStagesQuery.data || []
+
+  const ruleFor = (dt) => docRules.find(r => r.checklist_code === `${tableCode}_${dt.doc_type_code}`)
+
+  const toggleDocRuleMut = useMutation({
+    mutationFn: ({ docType, existingRuleId }) => existingRuleId
+      ? client.delete(`/admin/doc-checklist/${existingRuleId}`)
+      : client.post('/admin/doc-checklist', {
+          checklist_code: `${tableCode}_${docType.doc_type_code}`,
+          document_name:  docType.doc_type_name,
+          description:    docType.description || null,
+          table_code:     tableCode,
+          is_mandatory:   true,
+          allowed_types:  docType.allowed_formats?.length ? docType.allowed_formats : ['pdf', 'jpg', 'png', 'docx', 'xlsx'],
+          max_size_mb:    docType.max_size_mb || 10,
+        }).then(r => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['doc-checklist-rules', tableCode] }),
+  })
+
+  const updateDocRuleMut = useMutation({
+    mutationFn: ({ ruleId, ...data }) => client.put(`/admin/doc-checklist/${ruleId}`, data).then(r => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['doc-checklist-rules', tableCode] }),
+  })
+
+  // Group names derived from enabled rules
+  const docGroupMap = docRules.reduce((acc, r) => {
+    if (r.group_name) {
+      if (!acc[r.group_name]) acc[r.group_name] = { policy: r.group_policy || 'ALL', rules: [] }
+      acc[r.group_name].rules.push(r)
+    }
+    return acc
+  }, {})
+  const docGroupNames = Object.keys(docGroupMap)
+
+  const changeGroupPolicyMut = useMutation({
+    mutationFn: ({ groupName, policy }) =>
+      Promise.all(
+        docGroupMap[groupName]?.rules.map(r =>
+          client.put(`/admin/doc-checklist/${r.id}`, { group_policy: policy })
+        ) || []
+      ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['doc-checklist-rules', tableCode] }),
+  })
 
   // ── Save button position ─────────────────────────────────────────────────
   const handleSaveBtnPos = async (pos) => {
@@ -1264,6 +1355,19 @@ export default function FormBuilder() {
             Rules
           </button>
 
+          {/* Document Checklist */}
+          <button
+            onClick={() => setShowDocs(v => !v)}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors border ${
+              showDocs
+                ? 'border-emerald-400 bg-emerald-50 text-emerald-700'
+                : 'bg-white border-slate-300 text-slate-600 hover:border-emerald-400 hover:text-emerald-600'
+            }`}
+          >
+            <FileCheck className="h-4 w-4" />
+            Docs
+          </button>
+
           {/* Backend-only toggle */}
           <button
             onClick={handleToggleBackendOnly}
@@ -1317,146 +1421,244 @@ export default function FormBuilder() {
               {showStyle && (
                 <div className="absolute right-0 top-full mt-1 z-50 bg-white border border-slate-200 rounded-xl shadow-xl p-4 w-80 max-h-[80vh] overflow-y-auto"
                   style={{ boxShadow: '0 8px 32px rgba(0,0,0,0.14)' }}>
-                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">Form Style</p>
+                  {/* Tabs */}
+                  <div className="flex border-b border-slate-200 mb-3 -mx-1">
+                    {[['form','Form'],['list','List']].map(([k, l]) => (
+                      <button key={k} type="button"
+                        onClick={() => setStyleTab(k)}
+                        className={`flex-1 pb-2 text-xs font-semibold transition-colors border-b-2 ${styleTab === k ? 'text-violet-700 border-violet-600' : 'text-slate-400 border-transparent hover:text-slate-600'}`}>
+                        {l}
+                      </button>
+                    ))}
+                  </div>
 
-                  {/* Primary color */}
-                  <div className="mb-3">
-                    <label className="text-xs text-slate-600 font-medium block mb-1">Accent Color</label>
-                    <div className="flex items-center gap-2">
-                      <input type="color" value={themeForm.primary_color}
-                        onChange={e => setThemeForm(f => ({ ...f, primary_color: e.target.value }))}
-                        className="h-8 w-10 rounded border border-slate-200 cursor-pointer p-0.5" />
-                      <input type="text" value={themeForm.primary_color}
-                        onChange={e => setThemeForm(f => ({ ...f, primary_color: e.target.value }))}
-                        className="flex-1 text-xs font-mono border border-slate-200 rounded px-2 py-1.5 text-slate-700" />
-                      {['#6366f1','#2563eb','#059669','#dc2626','#d97706','#7c3aed','#0891b2','#334155'].map(c => (
-                        <button key={c} type="button"
-                          onClick={() => setThemeForm(f => ({ ...f, primary_color: c }))}
-                          className="w-5 h-5 rounded-full border-2 flex-shrink-0"
-                          style={{ background: c, borderColor: themeForm.primary_color === c ? '#1e293b' : 'transparent' }} />
-                      ))}
+                  {styleTab === 'form' && (<>
+                    {/* Primary color */}
+                    <div className="mb-3">
+                      <label className="text-xs text-slate-600 font-medium block mb-1">Accent Color</label>
+                      <div className="flex items-center gap-2 mb-2">
+                        <input type="color" value={themeForm.primary_color}
+                          onChange={e => setThemeForm(f => ({ ...f, primary_color: e.target.value }))}
+                          className="h-8 w-10 rounded border border-slate-200 cursor-pointer p-0.5 flex-shrink-0" />
+                        <input type="text" value={themeForm.primary_color}
+                          onChange={e => setThemeForm(f => ({ ...f, primary_color: e.target.value }))}
+                          className="flex-1 text-xs font-mono border border-slate-200 rounded px-2 py-1.5 text-slate-700 min-w-0" />
+                      </div>
+                      <div className="flex gap-1.5 flex-wrap">
+                        {['#6366f1','#2563eb','#059669','#dc2626','#d97706','#7c3aed','#0891b2','#334155'].map(c => (
+                          <button key={c} type="button"
+                            onClick={() => setThemeForm(f => ({ ...f, primary_color: c }))}
+                            className="w-6 h-6 rounded-full border-2 flex-shrink-0 transition-transform hover:scale-110"
+                            style={{ background: c, borderColor: themeForm.primary_color === c ? '#1e293b' : 'transparent', boxShadow: themeForm.primary_color === c ? '0 0 0 1px #1e293b' : 'none' }} />
+                        ))}
+                      </div>
                     </div>
-                  </div>
 
-                  {/* Header style */}
-                  <div className="mb-3">
-                    <label className="text-xs text-slate-600 font-medium block mb-1">Header Style</label>
-                    <div className="flex gap-1">
-                      {[['gradient','Gradient'],['solid','Solid'],['minimal','Minimal'],['none','None']].map(([v,l]) => (
-                        <button key={v} type="button"
-                          onClick={() => setThemeForm(f => ({ ...f, header_style: v }))}
-                          className={`flex-1 py-1.5 text-xs rounded-lg font-medium border transition-colors ${
-                            themeForm.header_style === v
-                              ? 'bg-violet-600 text-white border-violet-600'
-                              : 'bg-white text-slate-600 border-slate-200 hover:border-violet-300'
-                          }`}>{l}</button>
-                      ))}
+                    {/* Header style */}
+                    <div className="mb-3">
+                      <label className="text-xs text-slate-600 font-medium block mb-1">Header Style</label>
+                      <div className="flex gap-1">
+                        {[['gradient','Gradient'],['solid','Solid'],['minimal','Minimal'],['none','None']].map(([v,l]) => (
+                          <button key={v} type="button"
+                            onClick={() => setThemeForm(f => ({ ...f, header_style: v }))}
+                            className={`flex-1 py-1.5 text-xs rounded-lg font-medium border transition-colors ${themeForm.header_style === v ? 'bg-violet-600 text-white border-violet-600' : 'bg-white text-slate-600 border-slate-200 hover:border-violet-300'}`}>{l}</button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
 
-                  {/* Section style */}
-                  <div className="mb-3">
-                    <label className="text-xs text-slate-600 font-medium block mb-1">Section Style</label>
-                    <div className="flex gap-1">
-                      {[['card','Card'],['flat','Flat'],['bordered','Bordered']].map(([v,l]) => (
-                        <button key={v} type="button"
-                          onClick={() => setThemeForm(f => ({ ...f, section_style: v }))}
-                          className={`flex-1 py-1.5 text-xs rounded-lg font-medium border transition-colors ${
-                            themeForm.section_style === v
-                              ? 'bg-violet-600 text-white border-violet-600'
-                              : 'bg-white text-slate-600 border-slate-200 hover:border-violet-300'
-                          }`}>{l}</button>
-                      ))}
+                    {/* Gradient second color — only when gradient selected */}
+                    {themeForm.header_style === 'gradient' && (
+                      <div className="mb-3">
+                        <label className="text-xs text-slate-600 font-medium block mb-1">Gradient Start Color</label>
+                        <div className="flex items-center gap-2 mb-2">
+                          <input type="color" value={themeForm.header_color_2 || '#1e2044'}
+                            onChange={e => setThemeForm(f => ({ ...f, header_color_2: e.target.value }))}
+                            className="h-8 w-10 rounded border border-slate-200 cursor-pointer p-0.5 flex-shrink-0" />
+                          <input type="text" value={themeForm.header_color_2 || '#1e2044'}
+                            onChange={e => setThemeForm(f => ({ ...f, header_color_2: e.target.value }))}
+                            className="flex-1 text-xs font-mono border border-slate-200 rounded px-2 py-1.5 text-slate-700 min-w-0" />
+                        </div>
+                        <div className="flex gap-1.5 flex-wrap">
+                          {['#1e2044','#0f172a','#1e3a5f','#134e4a','#3b0764','#1c1917','#1e1b4b','#052e16'].map(c => (
+                            <button key={c} type="button"
+                              onClick={() => setThemeForm(f => ({ ...f, header_color_2: c }))}
+                              className="w-6 h-6 rounded-full border-2 flex-shrink-0 transition-transform hover:scale-110"
+                              style={{ background: c, borderColor: (themeForm.header_color_2 || '#1e2044') === c ? '#fff' : 'transparent', outline: (themeForm.header_color_2 || '#1e2044') === c ? '2px solid #334155' : 'none' }} />
+                          ))}
+                        </div>
+                        {/* Live gradient preview */}
+                        <div className="mt-2 h-6 rounded-md"
+                          style={{ background: `linear-gradient(135deg, ${themeForm.header_color_2 || '#1e2044'} 0%, ${themeForm.primary_color} 100%)` }} />
+                      </div>
+                    )}
+
+                    {/* Border radius preset */}
+                    <div className="mb-3">
+                      <label className="text-xs text-slate-600 font-medium block mb-1">Corner Radius</label>
+                      <div className="flex gap-1">
+                        {[['sharp','Sharp'],['rounded','Rounded'],['pill','Pill']].map(([v,l]) => (
+                          <button key={v} type="button"
+                            onClick={() => setThemeForm(f => ({ ...f, border_radius: v }))}
+                            className={`flex-1 py-1.5 text-xs font-medium border transition-colors ${themeForm.border_radius === v ? 'bg-violet-600 text-white border-violet-600' : 'bg-white text-slate-600 border-slate-200 hover:border-violet-300'}`}
+                            style={{ borderRadius: v === 'sharp' ? '2px' : v === 'pill' ? '9999px' : '8px' }}>{l}</button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
 
-                  {/* Input style */}
-                  <div className="mb-3">
-                    <label className="text-xs text-slate-600 font-medium block mb-1">Input Style</label>
-                    <div className="flex gap-1">
-                      {[['outlined','Outlined'],['filled','Filled'],['rounded','Rounded']].map(([v,l]) => (
-                        <button key={v} type="button"
-                          onClick={() => setThemeForm(f => ({ ...f, input_style: v }))}
-                          className={`flex-1 py-1.5 text-xs rounded-lg font-medium border transition-colors ${
-                            themeForm.input_style === v
-                              ? 'bg-violet-600 text-white border-violet-600'
-                              : 'bg-white text-slate-600 border-slate-200 hover:border-violet-300'
-                          }`}>{l}</button>
-                      ))}
+                    {/* Section style */}
+                    <div className="mb-3">
+                      <label className="text-xs text-slate-600 font-medium block mb-1">Section Style</label>
+                      <div className="flex gap-1">
+                        {[['card','Card'],['flat','Flat'],['bordered','Bordered']].map(([v,l]) => (
+                          <button key={v} type="button"
+                            onClick={() => setThemeForm(f => ({ ...f, section_style: v }))}
+                            className={`flex-1 py-1.5 text-xs rounded-lg font-medium border transition-colors ${themeForm.section_style === v ? 'bg-violet-600 text-white border-violet-600' : 'bg-white text-slate-600 border-slate-200 hover:border-violet-300'}`}>{l}</button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
 
-                  {/* Label position */}
-                  <div className="mb-3">
-                    <label className="text-xs text-slate-600 font-medium block mb-1">Label Position</label>
-                    <div className="flex gap-1">
-                      {[['top','Top'],['left','Left']].map(([v,l]) => (
-                        <button key={v} type="button"
-                          onClick={() => setThemeForm(f => ({ ...f, label_position: v }))}
-                          className={`flex-1 py-1.5 text-xs rounded-lg font-medium border transition-colors ${
-                            themeForm.label_position === v
-                              ? 'bg-violet-600 text-white border-violet-600'
-                              : 'bg-white text-slate-600 border-slate-200 hover:border-violet-300'
-                          }`}>{l}</button>
-                      ))}
+                    {/* Input style */}
+                    <div className="mb-3">
+                      <label className="text-xs text-slate-600 font-medium block mb-1">Input Style</label>
+                      <div className="flex gap-1">
+                        {[['outlined','Outlined'],['filled','Filled'],['rounded','Rounded']].map(([v,l]) => (
+                          <button key={v} type="button"
+                            onClick={() => setThemeForm(f => ({ ...f, input_style: v }))}
+                            className={`flex-1 py-1.5 text-xs rounded-lg font-medium border transition-colors ${themeForm.input_style === v ? 'bg-violet-600 text-white border-violet-600' : 'bg-white text-slate-600 border-slate-200 hover:border-violet-300'}`}>{l}</button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
 
-                  {/* Form columns */}
-                  <div className="mb-3">
-                    <label className="text-xs text-slate-600 font-medium block mb-1">Grid Columns</label>
-                    <div className="flex gap-1">
-                      {[1,2,3,4].map(n => (
-                        <button key={n} type="button"
-                          onClick={() => setThemeForm(f => ({ ...f, form_columns: n }))}
-                          className={`flex-1 py-1.5 text-xs rounded-lg font-medium border transition-colors ${
-                            themeForm.form_columns === n
-                              ? 'bg-violet-600 text-white border-violet-600'
-                              : 'bg-white text-slate-600 border-slate-200 hover:border-violet-300'
-                          }`}>{n}</button>
-                      ))}
+                    {/* Label position */}
+                    <div className="mb-3">
+                      <label className="text-xs text-slate-600 font-medium block mb-1">Label Position</label>
+                      <div className="flex gap-1">
+                        {[['top','Top'],['left','Left']].map(([v,l]) => (
+                          <button key={v} type="button"
+                            onClick={() => setThemeForm(f => ({ ...f, label_position: v }))}
+                            className={`flex-1 py-1.5 text-xs rounded-lg font-medium border transition-colors ${themeForm.label_position === v ? 'bg-violet-600 text-white border-violet-600' : 'bg-white text-slate-600 border-slate-200 hover:border-violet-300'}`}>{l}</button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
 
-                  {/* Form width */}
-                  <div className="mb-3">
-                    <label className="text-xs text-slate-600 font-medium block mb-1">Form Width</label>
-                    <div className="flex gap-1">
-                      {[['compact','Compact'],['normal','Normal'],['wide','Wide'],['full','Full']].map(([v,l]) => (
-                        <button key={v} type="button"
-                          onClick={() => setThemeForm(f => ({ ...f, form_width: v }))}
-                          className={`flex-1 py-1.5 text-xs rounded-lg font-medium border transition-colors ${
-                            themeForm.form_width === v
-                              ? 'bg-violet-600 text-white border-violet-600'
-                              : 'bg-white text-slate-600 border-slate-200 hover:border-violet-300'
-                          }`}>{l}</button>
-                      ))}
+                    {/* Grid columns */}
+                    <div className="mb-3">
+                      <label className="text-xs text-slate-600 font-medium block mb-1">Grid Columns</label>
+                      <div className="flex gap-1">
+                        {[1,2,3,4].map(n => (
+                          <button key={n} type="button"
+                            onClick={() => setThemeForm(f => ({ ...f, form_columns: n }))}
+                            className={`flex-1 py-1.5 text-xs rounded-lg font-medium border transition-colors ${themeForm.form_columns === n ? 'bg-violet-600 text-white border-violet-600' : 'bg-white text-slate-600 border-slate-200 hover:border-violet-300'}`}>{n}</button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
 
-                  {/* List row density */}
-                  <div className="mb-3">
-                    <label className="text-xs text-slate-600 font-medium block mb-1">List Row Density</label>
-                    <div className="flex gap-1">
-                      {[['compact','Compact'],['normal','Normal'],['comfortable','Comfort']].map(([v,l]) => (
-                        <button key={v} type="button"
-                          onClick={() => setThemeForm(f => ({ ...f, list_row_density: v }))}
-                          className={`flex-1 py-1.5 text-xs rounded-lg font-medium border transition-colors ${
-                            themeForm.list_row_density === v
-                              ? 'bg-violet-600 text-white border-violet-600'
-                              : 'bg-white text-slate-600 border-slate-200 hover:border-violet-300'
-                          }`}>{l}</button>
-                      ))}
+                    {/* Form width */}
+                    <div className="mb-3">
+                      <label className="text-xs text-slate-600 font-medium block mb-1">Form Width</label>
+                      <div className="flex gap-1">
+                        {[['compact','Compact'],['normal','Normal'],['wide','Wide'],['full','Full']].map(([v,l]) => (
+                          <button key={v} type="button"
+                            onClick={() => setThemeForm(f => ({ ...f, form_width: v }))}
+                            className={`flex-1 py-1.5 text-xs rounded-lg font-medium border transition-colors ${themeForm.form_width === v ? 'bg-violet-600 text-white border-violet-600' : 'bg-white text-slate-600 border-slate-200 hover:border-violet-300'}`}>{l}</button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
 
-                  {/* Save button label */}
-                  <div className="mb-4">
-                    <label className="text-xs text-slate-600 font-medium block mb-1">Save Button Label</label>
-                    <input type="text" value={themeForm.save_button_label}
-                      onChange={e => setThemeForm(f => ({ ...f, save_button_label: e.target.value }))}
-                      className="w-full text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700" />
-                  </div>
+                    {/* Save button label */}
+                    <div className="mb-3">
+                      <label className="text-xs text-slate-600 font-medium block mb-1">Save Button Label</label>
+                      <input type="text" value={themeForm.save_button_label}
+                        onChange={e => setThemeForm(f => ({ ...f, save_button_label: e.target.value }))}
+                        className="w-full text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700" />
+                    </div>
+
+                    {/* Save button style */}
+                    <div className="mb-3">
+                      <label className="text-xs text-slate-600 font-medium block mb-1">Save Button Style</label>
+                      <div className="flex gap-1">
+                        {[['primary','Primary'],['success','Success'],['warning','Warning'],['outline','Outline']].map(([v,l]) => (
+                          <button key={v} type="button"
+                            onClick={() => setThemeForm(f => ({ ...f, save_btn_variant: v }))}
+                            className={`flex-1 py-1.5 text-xs rounded-lg font-medium border transition-colors ${themeForm.save_btn_variant === v ? 'bg-violet-600 text-white border-violet-600' : 'bg-white text-slate-600 border-slate-200 hover:border-violet-300'}`}>{l}</button>
+                        ))}
+                      </div>
+                    </div>
+                  </>)}
+
+                  {styleTab === 'list' && (<>
+                    {/* List Columns */}
+                    <div className="mb-3">
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-xs text-slate-600 font-medium">List Columns</label>
+                        {themeForm.list_columns_order && (
+                          <button type="button" onClick={resetListCols}
+                            className="text-[10px] text-slate-400 hover:text-red-500 transition-colors">
+                            Reset to defaults
+                          </button>
+                        )}
+                      </div>
+                      {/* Included columns */}
+                      <div className="border border-slate-200 rounded-lg overflow-hidden mb-1.5">
+                        {_listIncCols.length === 0 ? (
+                          <p className="text-xs text-slate-400 p-2 text-center">No columns selected</p>
+                        ) : _listIncCols.map((col, idx) => (
+                          <div key={col.column_code} className="flex items-center gap-1.5 px-2 py-1.5 text-xs border-b border-slate-100 last:border-0 bg-white hover:bg-slate-50">
+                            <span className="flex-1 text-slate-700 truncate">{col.column_label}</span>
+                            <button type="button" onClick={() => moveListColUp(col.column_code)} disabled={idx === 0}
+                              className="p-0.5 text-slate-400 hover:text-slate-700 disabled:opacity-30">↑</button>
+                            <button type="button" onClick={() => moveListColDown(col.column_code)} disabled={idx === _listIncCols.length - 1}
+                              className="p-0.5 text-slate-400 hover:text-slate-700 disabled:opacity-30">↓</button>
+                            <button type="button" onClick={() => remListCol(col.column_code)}
+                              className="p-0.5 text-slate-400 hover:text-red-500">✕</button>
+                          </div>
+                        ))}
+                      </div>
+                      {/* Excluded columns */}
+                      {_listExcCols.length > 0 && (
+                        <div className="border border-dashed border-slate-200 rounded-lg overflow-hidden">
+                          {_listExcCols.map(col => (
+                            <div key={col.column_code} className="flex items-center gap-1.5 px-2 py-1.5 text-xs border-b border-slate-100 last:border-0 bg-slate-50">
+                              <span className="flex-1 text-slate-400 truncate">{col.column_label}</span>
+                              <button type="button" onClick={() => addListCol(col.column_code)}
+                                className="px-1.5 py-0.5 text-[10px] rounded border border-indigo-300 text-indigo-600 hover:bg-indigo-50">+ Add</button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* List row density */}
+                    <div className="mb-3">
+                      <label className="text-xs text-slate-600 font-medium block mb-1">Row Density</label>
+                      <div className="flex gap-1">
+                        {[['compact','Compact'],['normal','Normal'],['comfortable','Comfort']].map(([v,l]) => (
+                          <button key={v} type="button"
+                            onClick={() => setThemeForm(f => ({ ...f, list_row_density: v }))}
+                            className={`flex-1 py-1.5 text-xs rounded-lg font-medium border transition-colors ${themeForm.list_row_density === v ? 'bg-violet-600 text-white border-violet-600' : 'bg-white text-slate-600 border-slate-200 hover:border-violet-300'}`}>{l}</button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Zebra stripes */}
+                    <div className="mb-3">
+                      <label className="text-xs text-slate-600 font-medium block mb-1">Row Stripes</label>
+                      <button type="button"
+                        onClick={() => setThemeForm(f => ({ ...f, list_zebra: !f.list_zebra }))}
+                        className={`w-full py-1.5 text-xs rounded-lg font-medium border transition-colors flex items-center justify-center gap-1.5 ${themeForm.list_zebra ? 'bg-violet-600 text-white border-violet-600' : 'bg-white text-slate-600 border-slate-200 hover:border-violet-300'}`}>
+                        <span>{themeForm.list_zebra ? '✓' : ''}</span> Alternating Zebra Rows
+                      </button>
+                    </div>
+
+                    {/* New Record label */}
+                    <div className="mb-3">
+                      <label className="text-xs text-slate-600 font-medium block mb-1">New Record Button Label</label>
+                      <input type="text" value={themeForm.new_record_label}
+                        onChange={e => setThemeForm(f => ({ ...f, new_record_label: e.target.value }))}
+                        placeholder={`New ${tableData?.display_name || 'Record'}`}
+                        className="w-full text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700" />
+                    </div>
+                  </>)}
 
                   <button onClick={handleThemeApply} disabled={generating}
                     className="w-full py-2 rounded-lg text-sm font-semibold text-white flex items-center justify-center gap-2 disabled:opacity-50"
@@ -1735,6 +1937,182 @@ export default function FormBuilder() {
           onDeleteWithFields={() => handleDeleteSectionWithFields(sectionDeleteModal.sectionName)}
           onCancel={() => setSectionDeleteModal(null)}
         />
+      )}
+
+      {/* ── Document Checklist Drawer ───────────────────────────────────────── */}
+      {showDocs && (
+        <div className="fixed inset-0 z-50 flex">
+          <div className="flex-1 bg-black/20" onClick={() => setShowDocs(false)} />
+          <div className="w-[480px] bg-white h-full shadow-2xl flex flex-col border-l border-slate-200">
+
+            {/* Header */}
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between flex-shrink-0">
+              <div>
+                <h3 className="font-semibold text-slate-800 flex items-center gap-2">
+                  <FileCheck className="h-4 w-4 text-emerald-600" />
+                  Document Requirements
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Toggle which documents users must upload for <span className="font-mono text-slate-600">{tableCode}</span>
+                  {docRules.length > 0 && (
+                    <span className="ml-2 text-emerald-600 font-medium">{docRules.length} enabled</span>
+                  )}
+                </p>
+              </div>
+              <button onClick={() => setShowDocs(false)} className="text-slate-400 hover:text-slate-600 p-1 rounded">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="flex-1 overflow-y-auto p-4">
+              {(docTypesQuery.isLoading || docRulesQuery.isLoading) ? (
+                <div className="flex items-center justify-center py-12 text-slate-400 gap-2">
+                  <Loader2 className="h-5 w-5 animate-spin" /> Loading…
+                </div>
+              ) : allDocTypes.length === 0 ? (
+                <div className="text-center py-12 text-slate-500">
+                  <FileCheck className="h-10 w-10 mx-auto mb-3 text-slate-300" />
+                  <p className="font-medium text-sm">No document types defined</p>
+                  <p className="text-xs mt-1 text-slate-400">Add document types in the Document Types page first</p>
+                </div>
+              ) : (() => {
+                const catMap = allDocTypes.reduce((acc, dt) => {
+                  const cat = dt.category || 'Uncategorised'
+                  ;(acc[cat] = acc[cat] || []).push(dt)
+                  return acc
+                }, {})
+                const cats = Object.keys(catMap).sort((a, b) =>
+                  a === 'Uncategorised' ? 1 : b === 'Uncategorised' ? -1 : a.localeCompare(b)
+                )
+                return (
+                  <div className="space-y-5">
+
+                    {/* ── Groups summary (if any) ── */}
+                    {docGroupNames.length > 0 && (
+                      <div>
+                        <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-2 px-1">Groups</div>
+                        <div className="space-y-1.5">
+                          {docGroupNames.map(gName => {
+                            const g = docGroupMap[gName]
+                            return (
+                              <div key={gName} className="flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 bg-slate-50">
+                                <span className="font-medium text-sm text-slate-700 flex-1">{gName}</span>
+                                <span className="text-xs text-slate-400">{g.rules.length} doc{g.rules.length !== 1 ? 's' : ''}</span>
+                                <select
+                                  className="text-xs border border-slate-200 rounded px-2 py-1 bg-white focus:outline-none focus:border-violet-400"
+                                  value={g.policy}
+                                  onChange={e => changeGroupPolicyMut.mutate({ groupName: gName, policy: e.target.value })}
+                                >
+                                  <option value="ALL">All required</option>
+                                  <option value="ANY_ONE">Any 1 required</option>
+                                </select>
+                              </div>
+                            )
+                          })}
+                        </div>
+                        <div className="h-px bg-slate-100 mt-4 mb-1" />
+                      </div>
+                    )}
+
+                    {/* ── All doc types by category ── */}
+                    {cats.map(cat => (
+                      <div key={cat}>
+                        <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-2 px-1">{cat}</div>
+                        <div className="space-y-1.5">
+                          {catMap[cat].map(dt => {
+                            const rule = ruleFor(dt)
+                            const isOn = !!rule
+                            return (
+                              <div key={dt.doc_type_code}
+                                className={`rounded-lg border transition-all ${isOn ? 'border-emerald-200 bg-emerald-50/40' : 'border-slate-200 bg-white'}`}
+                              >
+                                {/* Toggle + name row */}
+                                <div className="flex items-center gap-3 px-3 py-2.5">
+                                  <button type="button"
+                                    disabled={toggleDocRuleMut.isPending}
+                                    onClick={() => toggleDocRuleMut.mutate({ docType: dt, existingRuleId: rule?.id })}
+                                    className={`relative w-9 h-5 rounded-full transition-colors flex-shrink-0 ${isOn ? 'bg-emerald-500' : 'bg-slate-300'}`}
+                                  >
+                                    <span className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${isOn ? 'translate-x-4' : 'translate-x-0.5'}`} />
+                                  </button>
+                                  <div className="flex-1 min-w-0">
+                                    <span className={`font-medium text-sm ${isOn ? 'text-slate-800' : 'text-slate-500'}`}>{dt.doc_type_name}</span>
+                                    {dt.description && <p className="text-xs text-slate-400 truncate">{dt.description}</p>}
+                                  </div>
+                                  {dt.allowed_formats?.length > 0 && (
+                                    <span className="text-xs text-slate-400 flex-shrink-0 hidden sm:block">{dt.allowed_formats.join(', ')}</span>
+                                  )}
+                                </div>
+
+                                {/* Settings — only when enabled */}
+                                {isOn && (
+                                  <div className="px-3 pb-2.5 pt-2 border-t border-emerald-100 space-y-2">
+                                    <div className="flex items-center gap-3 flex-wrap">
+                                      {/* Mandatory toggle */}
+                                      <div className="flex items-center gap-1.5">
+                                        <button type="button"
+                                          onClick={() => updateDocRuleMut.mutate({ ruleId: rule.id, is_mandatory: !rule.is_mandatory })}
+                                          className={`relative w-8 h-4 rounded-full transition-colors flex-shrink-0 ${rule.is_mandatory ? 'bg-red-500' : 'bg-slate-300'}`}
+                                        >
+                                          <span className={`absolute top-0.5 w-3 h-3 bg-white rounded-full shadow transition-transform ${rule.is_mandatory ? 'translate-x-4' : 'translate-x-0.5'}`} />
+                                        </button>
+                                        <span className={`text-xs font-medium ${rule.is_mandatory ? 'text-red-600' : 'text-slate-500'}`}>
+                                          {rule.is_mandatory ? 'Mandatory' : 'Optional'}
+                                        </span>
+                                      </div>
+                                      {/* Stage select */}
+                                      <div className="flex items-center gap-1.5 flex-1 min-w-0">
+                                        <span className="text-xs text-slate-400 flex-shrink-0">When:</span>
+                                        <select
+                                          className="flex-1 text-xs border border-slate-200 rounded px-2 py-1 bg-white focus:outline-none focus:border-emerald-400"
+                                          value={rule.applicable_stage || ''}
+                                          onChange={e => updateDocRuleMut.mutate({ ruleId: rule.id, applicable_stage: e.target.value || null })}
+                                        >
+                                          <option value="">Always</option>
+                                          {wfStages.map(s => <option key={s.stage_code} value={s.stage_code}>{s.stage_name}</option>)}
+                                        </select>
+                                      </div>
+                                    </div>
+                                    {/* Group assignment */}
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="text-xs text-slate-400 flex-shrink-0">Group:</span>
+                                      <select
+                                        className="flex-1 text-xs border border-slate-200 rounded px-2 py-1 bg-white focus:outline-none focus:border-violet-400"
+                                        value={rule.group_name || ''}
+                                        onChange={e => {
+                                          const val = e.target.value
+                                          if (val === '__new__') {
+                                            const name = window.prompt('New group name:')?.trim()
+                                            if (name) updateDocRuleMut.mutate({ ruleId: rule.id, group_name: name, group_policy: 'ALL' })
+                                          } else {
+                                            updateDocRuleMut.mutate({
+                                              ruleId: rule.id,
+                                              group_name: val || null,
+                                              group_policy: val ? (docGroupMap[val]?.policy || 'ALL') : null,
+                                            })
+                                          }
+                                        }}
+                                      >
+                                        <option value="">No group</option>
+                                        {docGroupNames.map(g => <option key={g} value={g}>{g}</option>)}
+                                        <option value="__new__">+ New group…</option>
+                                      </select>
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )
+              })()}
+            </div>
+          </div>
+        </div>
       )}
 
       {/* ── Backend-only Confirmation Modal ────────────────────────────────── */}

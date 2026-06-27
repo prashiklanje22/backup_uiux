@@ -30,6 +30,8 @@ class ChecklistCreate(BaseModel):
     max_size_mb: float = 10.0
     is_active: bool = True
     sort_order: int = 0
+    group_name: Optional[str] = None
+    group_policy: Optional[str] = None
 
 
 class ChecklistUpdate(BaseModel):
@@ -43,6 +45,8 @@ class ChecklistUpdate(BaseModel):
     max_size_mb: Optional[float] = None
     is_active: Optional[bool] = None
     sort_order: Optional[int] = None
+    group_name: Optional[str] = None
+    group_policy: Optional[str] = None
 
 
 # ─── Serializer ───────────────────────────────────────────────────────────────
@@ -60,6 +64,8 @@ def _to_dict(item: CfgDocChecklist) -> dict:
         "max_size_mb":      item.max_size_mb,
         "is_active":        item.is_active,
         "sort_order":       item.sort_order,
+        "group_name":       item.group_name,
+        "group_policy":     item.group_policy,
         "created_at":       item.created_at.isoformat() if item.created_at else None,
         "updated_at":       item.updated_at.isoformat() if item.updated_at else None,
     }

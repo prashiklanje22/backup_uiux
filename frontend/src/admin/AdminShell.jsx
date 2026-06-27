@@ -6,7 +6,7 @@ import {
   GitBranch, BarChart2, Plug, Database, Box,
   BookOpen, Layers, KeyRound, ShieldCheck, Wrench,
   PanelTop, FileText, List, Code2, Zap, Sparkles, ArrowLeft, FileCode2, ChevronLeft,
-  Building2, Hash, Rocket,
+  Building2, Hash, Rocket, Activity,
 } from 'lucide-react'
 
 const NAV_SECTIONS = [
@@ -47,7 +47,7 @@ const NAV_SECTIONS = [
       { to: '/admin/stages',      end: false, icon: Layers,      label: 'Stage Catalog',     color: '#8b5cf6' },
       { to: '/admin/workflows',   end: false, icon: GitBranch,   label: 'Workflow Designer', color: '#10b981' },
       { to: '/admin/stage-roles', end: false, icon: ShieldCheck, label: 'Stage Roles',       color: '#3b82f6' },
-      { to: '/admin/doc-types',   end: false, icon: FileText,    label: 'Doc Types',         color: '#f59e0b' },
+      { to: '/admin/doc-types',   end: false, icon: FileText,    label: 'Document Types',    color: '#f59e0b' },
     ],
   },
   {
@@ -58,6 +58,7 @@ const NAV_SECTIONS = [
       { to: '/admin/integrations', end: false, icon: Plug,      label: 'Integrations',     color: '#06b6d4' },
       { to: '/admin/dev-tools',    end: false, icon: Wrench,    label: 'Dev Tools',        color: '#64748b' },
       { to: '/admin/deploy',       end: false, icon: Rocket,    label: 'Deploy',            color: '#6366f1' },
+      { to: '/admin/audit-trail',  end: false, icon: Activity,  label: 'Audit Trail',       color: '#8b5cf6' },
     ],
   },
   {

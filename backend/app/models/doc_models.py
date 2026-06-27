@@ -22,6 +22,8 @@ class CfgDocChecklist(Base):
     max_size_mb: Mapped[float] = mapped_column(Float, default=10.0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    group_name: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    group_policy: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)  # ALL | ANY_ONE
     created_by: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     created_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

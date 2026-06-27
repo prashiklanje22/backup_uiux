@@ -134,6 +134,7 @@ async def create_record(
     # Post-save hooks (register handlers in app/hooks/)
     from app.core.hook_registry import run_hooks as _run_hooks
     await _run_hooks("demo_project_reg", "after_create", db, record)
+    from app.services.audit_service import log_audit as _la; await _la(db, "demo_project_reg", record.id, "CREATE", user)
     # Post-save rules (configured via Admin → Form Rules)
     from app.core.rule_engine import run_form_rules as _run_rules
     await _run_rules("demo_project_reg", "after_create", db, record)
@@ -186,6 +187,7 @@ async def update_record(
         raise HTTPException(status_code=422, detail=f"Data integrity error: {str(e.orig)[:200]}")
     from app.core.hook_registry import run_hooks as _run_hooks
     await _run_hooks("demo_project_reg", "after_update", db, record)
+    from app.services.audit_service import log_audit as _la; await _la(db, "demo_project_reg", record.id, "UPDATE", user)
     from app.core.rule_engine import run_form_rules as _run_rules
     await _run_rules("demo_project_reg", "after_update", db, record)
     return _to_dict(record)
@@ -206,6 +208,7 @@ async def delete_record(
         # Allow deletion of DRAFT / RETURNED records only (skip check for line-item tables)
         if record.status:
             raise HTTPException(status_code=400, detail="Cannot delete record in current status")
+    from app.services.audit_service import log_audit as _la; await _la(db, "demo_project_reg", record.id, "DELETE", user)
     await db.delete(record)
     await db.commit()
 
@@ -337,6 +340,7 @@ async def workflow_action(
 
     await db.commit()
     await db.refresh(record)
+    from app.services.audit_service import log_audit as _la; await _la(db, "demo_project_reg", record_id, "STAGE_CHANGE", user, stage_from=from_status, stage_to=to_status, remarks=remarks)
     from app.core.rule_engine import run_form_rules as _run_rules
     await _run_rules("demo_project_reg", "after_status_change", db, record, status_to=to_status)
     return _to_dict(record)

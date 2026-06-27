@@ -115,6 +115,18 @@ def build_column_context(col: CfgGenColumn) -> dict:
     }
 
 
+# ─── Helpers ─────────────────────────────────────────────────────────────────
+
+def _build_list_columns(col_contexts: list, fixed_filter_keys: list, list_columns_order: Optional[list]) -> list:
+    """Return ordered list of columns for the list page.
+    If list_columns_order is set, honour that order/selection; otherwise use show_in_list + order_index."""
+    excluded = set(fixed_filter_keys)
+    if list_columns_order:
+        col_map = {c["column_code"]: c for c in col_contexts}
+        return [col_map[code] for code in list_columns_order if code in col_map and code not in excluded]
+    return [c for c in col_contexts if c["show_in_list"] and c["column_code"] not in excluded]
+
+
 # ─── Main Generator ──────────────────────────────────────────────────────────
 
 async def generate_table(table_code: str, db: AsyncSession) -> dict:
@@ -202,12 +214,19 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
             "label_position":    getattr(table, 'label_position',   None) or 'top',
             "section_config":    getattr(table, 'section_config',   None) or {},
             "list_row_density":  getattr(table, 'list_row_density', None) or 'normal',
+            # Phase 3 & 4
+            "save_btn_variant":  getattr(table, 'save_btn_variant',  None) or 'primary',
+            "new_record_label":  getattr(table, 'new_record_label',  None) or '',
+            # Phase 5
+            "header_color_2":    getattr(table, 'header_color_2',   None) or '',
+            "border_radius":     getattr(table, 'border_radius',    None) or 'rounded',
+            "list_zebra":        bool(getattr(table, 'list_zebra',  False)),
         },
         "class_name":        class_name,
         "camel_name":        camel_name,
         "kebab_name":        kebab_name,
         "columns":           col_contexts,
-        "list_columns":      [c for c in col_contexts if c["show_in_list"] and c["column_code"] not in fixed_filter_keys],
+        "list_columns":      _build_list_columns(col_contexts, fixed_filter_keys, getattr(table, 'list_columns_order', None)),
         "form_columns":      form_columns_visible,
         "filter_columns":      [c for c in col_contexts if c["is_list_filter"] and c["column_code"] not in fixed_filter_keys],
         "encrypted_columns":   [c for c in col_contexts if c.get("is_encrypted")],

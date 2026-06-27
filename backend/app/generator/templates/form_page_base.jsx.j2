@@ -7,6 +7,7 @@ import { ArrowLeft, Save, Send, CheckCircle, RotateCcw, XCircle, Loader2, X, Ale
 import FieldRenderer from '../../engines/FieldRenderer'
 import { useFormValidation } from '../../engines/useFormValidation'
 import WorkflowTimeline from '../../engines/WorkflowTimeline'
+import DocChecklistPanel from '../../components/DocChecklistPanel'
 import { {{ camel_name }}Api } from '../services/{{ camel_name }}Api'
 import client from '../../core/api/client'
 import { GENERATED_ROUTES } from '../routes'
@@ -54,6 +55,7 @@ const SECTIONS = [...new Set(Object.values(FIELD_CONFIG).map(f => f.section))]
 // ─── UI Theme — baked in at generation time ───────────────────────────────────
 const FORM_THEME = {
   primaryColor:    '{{ table.primary_color }}',
+  headerColor2:    '{{ table.header_color_2 or "" }}',  // second gradient stop; empty = auto dark
   sectionStyle:    '{{ table.section_style }}',    // card | flat | bordered
   formColumns:     {{ table.form_columns }},        // 1 | 2 | 3 | 4
   formWidth:       '{{ table.form_width }}',        // compact | normal | wide | full
@@ -62,26 +64,43 @@ const FORM_THEME = {
   inputStyle:      '{{ table.input_style }}',      // outlined | filled | rounded
   labelPosition:   '{{ table.label_position }}',   // top | left
   sectionConfig:   {{ table.section_config | tojson }},
+  saveBtnVariant:  '{{ table.save_btn_variant }}',   // primary | success | warning | outline
+  borderRadius:    '{{ table.border_radius }}',     // sharp | rounded | pill
 }
 const _FORM_MAX_W = { compact: '36rem', normal: '56rem', wide: '72rem', full: '100%' }[FORM_THEME.formWidth] || '56rem'
 
+const _GRAD_FROM  = FORM_THEME.headerColor2 || '#1e2044'
 const _HEADER_STYLE = FORM_THEME.headerStyle === 'solid'
   ? { background: FORM_THEME.primaryColor, boxShadow: `0 2px 8px ${FORM_THEME.primaryColor}55` }
   : FORM_THEME.headerStyle === 'minimal'
   ? { background: '#fff', borderBottom: `2px solid ${FORM_THEME.primaryColor}` }
   : FORM_THEME.headerStyle === 'none'
   ? { background: 'transparent' }
-  : { background: `linear-gradient(135deg, #1e2044 0%, ${FORM_THEME.primaryColor} 100%)`, boxShadow: `0 2px 14px ${FORM_THEME.primaryColor}55` }
+  : { background: `linear-gradient(135deg, ${_GRAD_FROM} 0%, ${FORM_THEME.primaryColor} 100%)`, boxShadow: `0 2px 14px ${FORM_THEME.primaryColor}55` }
 
 const _HEADER_LIGHT = FORM_THEME.headerStyle === 'minimal' || FORM_THEME.headerStyle === 'none'
 
+const _RADIUS_VAL = { sharp: '0px', rounded: '0.5rem', pill: '1rem' }[FORM_THEME.borderRadius] || '0.5rem'
+const _RADIUS_BTN = FORM_THEME.borderRadius === 'pill' ? '9999px' : _RADIUS_VAL
+
 const _INPUT_VARS = FORM_THEME.inputStyle === 'filled'
-  ? { '--input-bg': '#f1f5f9', '--input-border': '#f1f5f9', '--input-focus-border': FORM_THEME.primaryColor, '--input-focus-ring': `${FORM_THEME.primaryColor}22` }
+  ? { '--input-bg': '#f1f5f9', '--input-border': '#f1f5f9', '--input-radius': _RADIUS_VAL, '--input-focus-border': FORM_THEME.primaryColor, '--input-focus-ring': `${FORM_THEME.primaryColor}22` }
   : FORM_THEME.inputStyle === 'rounded'
   ? { '--input-radius': '9999px', '--input-focus-border': FORM_THEME.primaryColor, '--input-focus-ring': `${FORM_THEME.primaryColor}22` }
-  : { '--input-focus-border': FORM_THEME.primaryColor, '--input-focus-ring': `${FORM_THEME.primaryColor}22` }
+  : { '--input-radius': _RADIUS_VAL, '--input-focus-border': FORM_THEME.primaryColor, '--input-focus-ring': `${FORM_THEME.primaryColor}22` }
 
 const _SECTION_ICONS = { Users, FileText, DollarSign, MapPin, Phone, Calendar, Briefcase, Settings2, Star, Info, CreditCard, Building2 }
+
+const _SAVE_BTN_STYLE = {
+  borderRadius: _RADIUS_BTN,
+  ...(FORM_THEME.saveBtnVariant === 'success'
+    ? { background: '#16a34a', color: '#fff', boxShadow: '0 1px 4px rgba(22,163,74,0.4)' }
+    : FORM_THEME.saveBtnVariant === 'warning'
+    ? { background: '#d97706', color: '#fff', boxShadow: '0 1px 4px rgba(217,119,6,0.4)' }
+    : FORM_THEME.saveBtnVariant === 'outline'
+    ? { background: 'transparent', color: FORM_THEME.primaryColor, border: `1.5px solid ${FORM_THEME.primaryColor}` }
+    : { background: FORM_THEME.primaryColor, color: '#fff', boxShadow: `0 1px 4px ${FORM_THEME.primaryColor}66` })
+}
 
 // ─── Dependency rules — loaded at runtime from /field-config API ─────────────
 
@@ -370,7 +389,8 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
             {SAVE_BTN_POS !== 'BOTTOM' && !_isReadonly && (isNew || (hasWorkflow ? ['DRAFT', 'RETURNED'].includes(record?.status) : !READONLY_STATUSES.includes(record?.status))) && (
               <button onClick={() => { if (validate()) saveMutation.mutate(form) }}
                 disabled={saveMutation.isPending}
-                className="btn-primary flex items-center gap-1.5">
+                className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-all hover:opacity-90 disabled:opacity-50"
+                style={_SAVE_BTN_STYLE}>
                 {saveMutation.isPending
                   ? <Loader2 className="h-4 w-4 animate-spin" />
                   : <Save className="h-4 w-4" />}
@@ -418,9 +438,9 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
           const sectionFields = Object.values(FIELD_CONFIG).filter(f => f.section === section)
           const _sw = FORM_THEME.sectionStyle
           const _sectionWrapStyle = _sw === 'card'
-            ? { background: '#fff', borderRadius: 12, padding: '1.25rem 1.5rem', borderTop: `2px solid ${FORM_THEME.primaryColor}`, boxShadow: '0 1px 3px rgba(0,0,0,0.07)', border: '1px solid #e2e8f0', borderTopColor: FORM_THEME.primaryColor }
+            ? { background: '#fff', borderRadius: _RADIUS_VAL, padding: '1.25rem 1.5rem', borderTop: `2px solid ${FORM_THEME.primaryColor}`, boxShadow: '0 1px 3px rgba(0,0,0,0.07)', border: '1px solid #e2e8f0', borderTopColor: FORM_THEME.primaryColor }
             : _sw === 'bordered'
-            ? { background: '#fff', borderRadius: 12, padding: '1.25rem 1.5rem', border: `1.5px solid ${FORM_THEME.primaryColor}` }
+            ? { background: '#fff', borderRadius: _RADIUS_VAL, padding: '1.25rem 1.5rem', border: `1.5px solid ${FORM_THEME.primaryColor}` }
             : { paddingTop: '1rem', paddingBottom: '1rem', borderBottom: '1px solid #e2e8f0' }
           const _sc = FORM_THEME.sectionConfig[section] || {}
           const SectionIcon = _sc.icon ? _SECTION_ICONS[_sc.icon] : null
@@ -481,7 +501,8 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
         <div className="mt-5 flex justify-end">
           <button onClick={() => { if (validate()) saveMutation.mutate(form) }}
             disabled={saveMutation.isPending}
-            className="btn-primary flex items-center gap-2 px-6 py-2.5">
+            className="flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-semibold transition-all hover:opacity-90 disabled:opacity-50"
+            style={_SAVE_BTN_STYLE}>
             {saveMutation.isPending
               ? <Loader2 className="h-4 w-4 animate-spin" />
               : <Save className="h-4 w-4" />}
@@ -497,6 +518,17 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
             apiModule={ {{ camel_name }}Api }
             recordId={id}
             tableCode="{{ table.table_code }}"
+          />
+        </div>
+      )}
+
+      {/* ── Document Checklist ─────────────────────────────────────────── */}
+      {!isNew && (
+        <div className="mt-4">
+          <DocChecklistPanel
+            tableCode="{{ table.table_code }}"
+            recordId={id}
+            currentStage={record?.status}
           />
         </div>
       )}

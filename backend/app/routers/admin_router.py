@@ -426,6 +426,12 @@ async def update_table_theme(
     if "label_position"    in payload: t.label_position    = payload["label_position"] or 'top'
     if "section_config"    in payload: t.section_config    = payload["section_config"] or {}
     if "list_row_density"  in payload: t.list_row_density  = payload["list_row_density"] or 'normal'
+    if "list_columns_order" in payload: t.list_columns_order = payload["list_columns_order"] or None
+    if "save_btn_variant"   in payload: t.save_btn_variant   = payload["save_btn_variant"] or 'primary'
+    if "new_record_label"   in payload: t.new_record_label   = payload["new_record_label"] or None
+    if "header_color_2"     in payload: t.header_color_2     = payload["header_color_2"] or None
+    if "border_radius"      in payload: t.border_radius      = payload["border_radius"] or 'rounded'
+    if "list_zebra"         in payload: t.list_zebra         = bool(payload["list_zebra"])
     await db.commit()
     await db.refresh(t)
     return _table_to_dict(t)
@@ -622,6 +628,14 @@ def _table_to_dict(t: CfgGenTable) -> dict:
         "label_position":    getattr(t, 'label_position',    'top'),
         "section_config":    getattr(t, 'section_config',    None) or {},
         "list_row_density":  getattr(t, 'list_row_density',  'normal'),
+        # Phase 3 & 4
+        "list_columns_order": getattr(t, 'list_columns_order', None),
+        "save_btn_variant":   getattr(t, 'save_btn_variant',  'primary'),
+        "new_record_label":   getattr(t, 'new_record_label',  None),
+        # Phase 5
+        "header_color_2":     getattr(t, 'header_color_2',   None),
+        "border_radius":      getattr(t, 'border_radius',    'rounded'),
+        "list_zebra":         getattr(t, 'list_zebra',       False) or False,
         "order_index":      t.order_index,
         "form_type":        t.form_type if t.form_type else 'SINGLE',
         "lines_table_code": t.lines_table_code,

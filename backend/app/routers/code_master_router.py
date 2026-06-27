@@ -168,7 +168,7 @@ async def create_code(
 ):
     if not _cu.is_superuser:
         raise HTTPException(403, "Superuser only")
-    obj = CodeMaster(**body.model_dump(), enter_user_id=_cu.user_id)
+    obj = CodeMaster(**body.model_dump(), enter_user_id=_cu.id)
     db.add(obj)
     await db.commit()
     await db.refresh(obj)

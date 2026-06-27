@@ -1,8 +1,14 @@
 """
 Code Master — admin CRUD for reference / lookup data.
 
-Group convention: each group has a header record with identify_code=0, parent_flag='Y'.
-Its code_desc holds the group name. It is excluded from the codes list.
+Data model:
+  Parent record  : parent_flag='Y', code_group_id=1 (master group),
+                   code_sub_group_id=N  ← the group_id where its children live.
+  Value records  : parent_flag='N', code_group_id=N, parent_flag='N'.
+  identify_code on values = parent's code_mst_id (back-reference).
+
+Backward-compat: old parents with code_sub_group_id=NULL → children are in
+  their own code_group_id (same as the parent record's code_group_id).
 """
 from __future__ import annotations
 
@@ -17,8 +23,6 @@ from app.core.dependencies import get_current_user, AuthUser
 from app.models.config_models import CodeMaster
 
 router = APIRouter(prefix="/code-master", tags=["Code Master"])
-
-_IS_HEADER = (CodeMaster.identify_code == 0) & (CodeMaster.parent_flag == 'Y')
 
 
 # ─── Schemas ──────────────────────────────────────────────────────────────────
@@ -69,41 +73,47 @@ def _row(c: CodeMaster) -> dict:
     }
 
 
-# ─── Groups — list with name + count ─────────────────────────────────────────
+def _children_gid(p: CodeMaster) -> int:
+    """Determine the code_group_id where this parent's children live."""
+    return p.code_sub_group_id if p.code_sub_group_id else p.code_group_id
+
+
+# ─── Groups — list ───────────────────────────────────────────────────────────
 
 @router.get("/groups")
 async def list_groups(
     db:  AsyncSession = Depends(get_db),
     _cu: AuthUser     = Depends(get_current_user),
 ):
-    # Fetch header records (group name)
-    hdr_res = await db.execute(
-        select(CodeMaster.code_group_id, CodeMaster.code_desc)
-        .where(_IS_HEADER, CodeMaster.code_group_id.isnot(None))
+    result = await db.execute(
+        select(CodeMaster)
+        .where(CodeMaster.parent_flag == 'Y')
+        .order_by(CodeMaster.code_group_id, CodeMaster.print_position, CodeMaster.code_mst_id)
     )
-    name_map = {r[0]: r[1] for r in hdr_res.all()}
+    parents = result.scalars().all()
 
-    # Count non-header codes per group
-    cnt_res = await db.execute(
-        select(CodeMaster.code_group_id, func.count(CodeMaster.code_mst_id).label("cnt"))
-        .where(CodeMaster.code_group_id.isnot(None), ~_IS_HEADER)
-        .group_by(CodeMaster.code_group_id)
-    )
-    count_map = {r[0]: r[1] for r in cnt_res.all()}
+    out = []
+    for p in parents:
+        cgid = _children_gid(p)
+        cnt  = await db.scalar(
+            select(func.count(CodeMaster.code_mst_id))
+            .where(
+                CodeMaster.code_group_id == cgid,
+                CodeMaster.parent_flag   != 'Y',
+            )
+        )
+        out.append({
+            "code_mst_id":       p.code_mst_id,
+            "code_group_id":     p.code_group_id,
+            "code_sub_group_id": p.code_sub_group_id,
+            "children_group_id": cgid,
+            "group_name":        p.code_desc,
+            "count":             cnt or 0,
+        })
+    return out
 
-    # Merge: all group IDs that appear in either header or codes
-    all_ids = sorted(set(name_map) | set(count_map))
-    return [
-        {
-            "code_group_id": gid,
-            "group_name":    name_map.get(gid, f"Group {gid}"),
-            "count":         count_map.get(gid, 0),
-        }
-        for gid in all_ids
-    ]
 
-
-# ─── Groups — create (auto-increments group ID) ───────────────────────────────
+# ─── Groups — create ─────────────────────────────────────────────────────────
 
 @router.post("/groups", status_code=201)
 async def create_group(
@@ -116,27 +126,37 @@ async def create_group(
     if not body.group_name.strip():
         raise HTTPException(400, "group_name is required")
 
-    # Auto-increment group ID
-    max_res = await db.execute(
-        select(func.coalesce(func.max(CodeMaster.code_group_id), 0))
-    )
-    next_id = max_res.scalar() + 1
+    # The children will live in a new code_group_id = max + 1
+    next_children_gid = (
+        await db.scalar(
+            select(func.coalesce(func.max(CodeMaster.code_group_id), 0))
+        )
+    ) + 1
 
-    header = CodeMaster(
-        code_group_id=next_id,
-        identify_code=0,
+    parent = CodeMaster(
+        code_group_id=1,                      # master group holds all parents
+        code_sub_group_id=next_children_gid,  # children live here
         parent_flag='Y',
-        fix_flag='Y',
+        identify_code=0,
         active_flag='Y',
+        fix_flag='Y',
         code_desc=body.group_name.strip(),
         enter_user_id=_cu.id,
     )
-    db.add(header)
+    db.add(parent)
     await db.commit()
-    return {"code_group_id": next_id, "group_name": body.group_name.strip(), "count": 0}
+    await db.refresh(parent)
+    return {
+        "code_mst_id":       parent.code_mst_id,
+        "code_group_id":     1,
+        "code_sub_group_id": next_children_gid,
+        "children_group_id": next_children_gid,
+        "group_name":        body.group_name.strip(),
+        "count":             0,
+    }
 
 
-# ─── List codes (excludes group header records) ───────────────────────────────
+# ─── List codes (excludes parent/group records) ───────────────────────────────
 
 @router.get("")
 async def list_codes(
@@ -147,7 +167,7 @@ async def list_codes(
 ):
     q = (
         select(CodeMaster)
-        .where(~_IS_HEADER)
+        .where(CodeMaster.parent_flag != 'Y')   # exclude all group-level parents
         .order_by(CodeMaster.code_group_id, CodeMaster.print_position, CodeMaster.code_mst_id)
     )
     if code_group_id is not None:
@@ -217,7 +237,7 @@ async def delete_code(
     await db.commit()
 
 
-# ─── Public — fetch by group_id (used by forms) ───────────────────────────────
+# ─── Public — fetch by group_id (used by forms for dropdowns) ────────────────
 
 @router.get("/by-group/{group_id}")
 async def codes_by_group(
@@ -229,8 +249,8 @@ async def codes_by_group(
         select(CodeMaster)
         .where(
             CodeMaster.code_group_id == group_id,
-            CodeMaster.active_flag == 'Y',
-            ~_IS_HEADER,
+            CodeMaster.active_flag   == 'Y',
+            CodeMaster.parent_flag   != 'Y',
         )
         .order_by(CodeMaster.print_position, CodeMaster.identify_code)
     )

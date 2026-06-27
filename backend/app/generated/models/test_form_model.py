@@ -26,6 +26,7 @@ class FormTestForm(Base):
     department_lookup: Mapped[Optional[int]] = mapped_column(Integer)
     offices_lookup: Mapped[Optional[int]] = mapped_column(Integer)
     department_ref: Mapped[Optional[int]] = mapped_column(Integer)
+    religion: Mapped[Optional[int]] = mapped_column(Integer)
     transaction_date: Mapped[date] = mapped_column(Date, nullable=False)
     office_id: Mapped[int] = mapped_column(Integer, nullable=False)
     narration: Mapped[str] = mapped_column(Text, nullable=False)

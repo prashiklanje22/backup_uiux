@@ -17,6 +17,7 @@ import {
 import client from '../../core/api/client'
 import { adminApi } from '../../core/api/adminApi'
 import { resolveDate } from '../../engines/useFormValidation'
+import CodeGroupPicker from '../shared/CodeGroupPicker'
 
 const TABS = [
   { id: 'display',   label: 'Display',    icon: AlignLeft },
@@ -27,12 +28,13 @@ const TABS = [
 ]
 
 const REF_TYPES = [
-  { value: '',       label: '— Plain input (no dropdown) —' },
-  { value: 'MASTER', label: 'Master Table (financial_years, departments…)' },
-  { value: 'FORM',   label: 'Generated Form Records (another form)' },
-  { value: 'STATIC', label: 'Static Dropdown (fixed options)' },
-  { value: 'API',    label: 'Custom API URL' },
-  { value: 'LOOKUP', label: 'Lookup Query (named SQL lookup)' },
+  { value: '',            label: '— Plain input (no dropdown) —' },
+  { value: 'MASTER',      label: 'Master Table (financial_years, departments…)' },
+  { value: 'FORM',        label: 'Generated Form Records (another form)' },
+  { value: 'STATIC',      label: 'Static Dropdown (fixed options)' },
+  { value: 'API',         label: 'Custom API URL' },
+  { value: 'LOOKUP',      label: 'Lookup Query (named SQL lookup)' },
+  { value: 'CODE_MASTER', label: 'Code Master Group (lookup data)' },
 ]
 
 const RULE_TYPES = [
@@ -287,11 +289,22 @@ function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }) {
   const [lookupCode, setLookupCode]     = useState(col.ref_config?.lookup_code || '')
   const [paramMappings, setParamMappings] = useState(col.ref_config?.param_mappings || [])
 
+  // CODE_MASTER state — ref_target stores the children_group_id as a string
+  const [codeGroupId, setCodeGroupId] = useState(
+    col.ref_type === 'CODE_MASTER' ? (col.ref_target || '') : ''
+  )
+
   const { data: genTables = [] } = useQuery({ queryKey: ['admin-tables'], queryFn: adminApi.listTables })
   const { data: masterTables = [] } = useQuery({ queryKey: ['master-tables'], queryFn: adminApi.getMasterTables })
   const { data: allLookups = [] } = useQuery({
     queryKey: ['admin-lookups'],
     queryFn: () => client.get('/lookup-admin/lookups').then(r => r.data),
+  })
+  const { data: codeGroups = [] } = useQuery({
+    queryKey: ['cm-groups'],
+    queryFn:  () => client.get('/code-master/groups').then(r => r.data),
+    enabled:  refType === 'CODE_MASTER',
+    staleTime: 30_000,
   })
 
   const selectedLookup = allLookups.find(l => l.lookup_code === lookupCode)
@@ -311,7 +324,8 @@ function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }) {
   const handleSave = () => {
     const payload = {
       ref_type:           refType || null,
-      ref_target:         refTarget || null,
+      ref_target:         refType === 'CODE_MASTER' ? (codeGroupId || null)
+                          : refTarget || null,
       ref_filter:         refFilter || null,
       ref_display_fields: refDisplay || null,
       static_options:     refType === 'STATIC' ? staticOpts : null,
@@ -566,6 +580,24 @@ function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }) {
                 )
               })}
             </div>
+          )}
+        </div>
+      )}
+
+      {/* CODE_MASTER */}
+      {refType === 'CODE_MASTER' && (
+        <div className="space-y-2">
+          <label className="label text-xs">Code Master Group</label>
+          <CodeGroupPicker
+            groups={codeGroups}
+            value={codeGroupId}
+            onChange={setCodeGroupId}
+          />
+          {codeGroupId && (
+            <p className="text-[10px] font-mono rounded px-2 py-1"
+              style={{ background: '#e0e7ff', color: '#4338ca' }}>
+              GET /api/code-master/by-group/{codeGroupId}
+            </p>
           )}
         </div>
       )}

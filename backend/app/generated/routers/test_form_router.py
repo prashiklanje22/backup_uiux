@@ -38,6 +38,7 @@ class TestFormCreate(BaseModel):
     department_lookup: Optional[float] = None
     offices_lookup: Optional[float] = None
     department_ref: Optional[float] = None
+    religion: Optional[float] = None
     transaction_date: Optional[date] = None
     office_id: Optional[float] = None
     narration: Optional[str] = None
@@ -70,9 +71,9 @@ async def list_records(
     if q:
         query = query.where(M.record_number.ilike(f"%{q}%"))
     # Scope filter — BRANCH sees only its branch, ENTITY sees its entity, SUPER sees all
-    if hasattr(M, "branch_id") and user.user_scope == "BRANCH" and user.branch_id is not None:
+    if hasattr(M, 'branch_id') and user.user_scope == "BRANCH" and user.branch_id is not None:
         query = query.where(M.branch_id == user.branch_id)
-    elif hasattr(M, "entity_id") and user.user_scope == "ENTITY" and user.entity_id is not None:
+    elif hasattr(M, 'entity_id') and user.user_scope == "ENTITY" and user.entity_id is not None:
         query = query.where(M.entity_id == user.entity_id)
     count_q = select(func.count()).select_from(query.subquery())
     total = (await db.execute(count_q)).scalar_one()
@@ -136,7 +137,7 @@ async def create_record(
         if not record.record_number:
             from datetime import date
             yr = date.today().strftime("%Y-%m")
-            record.record_number = f"TES/{yr}/{record.id:05d}"
+            record.record_number = f"TST_BGT/{yr}/{record.id:05d}"
             await db.commit()
             await db.refresh(record)
     # Post-save hooks (register handlers in app/hooks/)
@@ -399,9 +400,9 @@ async def lookup_records(
         if q:
             query = query.where(M.record_number.ilike(f"%{q}%"))
         # Scope filter — consistent with list_records
-        if hasattr(M, "branch_id") and user.user_scope == "BRANCH" and user.branch_id is not None:
+        if hasattr(M, 'branch_id') and user.user_scope == "BRANCH" and user.branch_id is not None:
             query = query.where(M.branch_id == user.branch_id)
-        elif hasattr(M, "entity_id") and user.user_scope == "ENTITY" and user.entity_id is not None:
+        elif hasattr(M, 'entity_id') and user.user_scope == "ENTITY" and user.entity_id is not None:
             query = query.where(M.entity_id == user.entity_id)
         query = query.limit(limit)
     rows = (await db.execute(query)).scalars().all()

@@ -299,6 +299,44 @@ export default function FieldRenderer({
     )
   }
 
+  // ── CODE_MASTER reference → searchable dropdown via /code-master/by-group ─
+  if (refType === 'CODE_MASTER' && refTarget) {
+    const normalise = (items) => (items || []).map(item => ({
+      id:      item.code_mst_id,
+      display: item.display_code
+        ? `${item.code_desc} (${item.display_code})`
+        : item.code_desc,
+    }))
+
+    if (isMultiSelect) {
+      return (
+        <FieldWrap config={config} error={error}>
+          <MultiSelectDropdown
+            value={value}
+            onChange={onChange}
+            fetchUrl={`/code-master/by-group/${refTarget}`}
+            normaliseItems={normalise}
+            placeholder={`Select ${config.label}…`}
+            disabled={disabled}
+            limit={lookupLimit}
+          />
+        </FieldWrap>
+      )
+    }
+    return (
+      <FieldWrap config={config} error={error}>
+        <SearchableDropdown
+          value={value}
+          onChange={onChange}
+          fetchUrl={`/code-master/by-group/${refTarget}`}
+          normaliseItems={normalise}
+          placeholder={`Select ${config.label}…`}
+          disabled={disabled}
+        />
+      </FieldWrap>
+    )
+  }
+
   // ── STATIC dropdown ───────────────────────────────────────────────────────
   if (refType === 'STATIC' && Array.isArray(staticOptions)) {
     if (isMultiSelect) {

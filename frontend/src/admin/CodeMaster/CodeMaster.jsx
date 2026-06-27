@@ -188,8 +188,8 @@ function NewGroupModal({ onClose, onCreated }) {
     mutationFn: (n) => codeMasterApi.createGroup(n),
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: ['cm-groups'] })
-      toast.success(`Group "${data.group_name}" created (ID ${data.code_group_id})`)
-      onCreated(data.code_group_id)
+      toast.success(`Group "${data.group_name}" created (children group ${data.children_group_id})`)
+      onCreated(data.children_group_id)
       onClose()
     },
     onError: (e) => toast.error(e?.response?.data?.detail || 'Failed'),
@@ -497,10 +497,10 @@ export default function CodeMaster() {
               </p>
             )}
             {allGroups.map(g => {
-              const active = selectedGroup === g.code_group_id
+              const active = selectedGroup === g.children_group_id
               return (
-                <button key={g.code_group_id}
-                  onClick={() => setSelectedGroup(g.code_group_id)}
+                <button key={g.children_group_id}
+                  onClick={() => setSelectedGroup(g.children_group_id)}
                   className="w-full flex items-center justify-between px-3 py-2.5 text-left transition-all"
                   style={{
                     background:  active ? 'var(--nav-active-bg,rgba(99,102,241,0.1))' : 'transparent',
@@ -546,7 +546,7 @@ export default function CodeMaster() {
             )
             : <CodesPanel
                 groupId={selectedGroup}
-                groupName={allGroups.find(g => g.code_group_id === selectedGroup)?.group_name ?? `Group ${selectedGroup}`}
+                groupName={allGroups.find(g => g.children_group_id === selectedGroup)?.group_name ?? `Group ${selectedGroup}`}
               />
           }
         </div>

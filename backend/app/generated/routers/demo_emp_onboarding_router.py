@@ -68,6 +68,11 @@ async def list_records(
         query = query.where(M.status == status)
     if q:
         query = query.where(M.record_number.ilike(f"%{q}%"))
+    # Scope filter — BRANCH sees only its branch, ENTITY sees its entity, SUPER sees all
+    if hasattr(M, 'branch_id') and user.user_scope == "BRANCH" and user.branch_id is not None:
+        query = query.where(M.branch_id == user.branch_id)
+    elif hasattr(M, 'entity_id') and user.user_scope == "ENTITY" and user.entity_id is not None:
+        query = query.where(M.entity_id == user.entity_id)
     if department is not None:
         query = query.where(M.department == department)
     if emp_type is not None:
@@ -108,9 +113,6 @@ async def create_record(
     data = payload.model_dump(exclude_none=True)
     data["created_by"] = user.id
     data["updated_by"] = user.id
-    for _ec in _ENCRYPTED_COLS:
-        if _ec in data and data[_ec] is not None:
-            data[_ec] = _encrypt(str(data[_ec]))
     # Stamp org scope from the authenticated user
     if user.tenant_id is not None:
         data["tenant_id"] = user.tenant_id
@@ -118,6 +120,9 @@ async def create_record(
         data["entity_id"] = user.entity_id
     if user.branch_id is not None:
         data["branch_id"] = user.branch_id
+    for _ec in _ENCRYPTED_COLS:
+        if _ec in data and data[_ec] is not None:
+            data[_ec] = _encrypt(str(data[_ec]))
     # Set initial status based on workflow assignment
     if "status" not in data:
         from app.models.config_models import CfgGenTable as _CGT
@@ -137,7 +142,7 @@ async def create_record(
         if not record.record_number:
             from datetime import date
             yr = date.today().strftime("%Y-%m")
-            record.record_number = f"DEM/{yr}/{record.id:05d}"
+            record.record_number = f"EMP-/{yr}/{record.id:05d}"
             await db.commit()
             await db.refresh(record)
     # Post-save hooks (register handlers in app/hooks/)
@@ -403,9 +408,9 @@ async def lookup_records(
         if q:
             query = query.where(M.record_number.ilike(f"%{q}%"))
         # Scope filter — consistent with list_records
-        if hasattr(M, "branch_id") and user.user_scope == "BRANCH" and user.branch_id is not None:
+        if hasattr(M, 'branch_id') and user.user_scope == "BRANCH" and user.branch_id is not None:
             query = query.where(M.branch_id == user.branch_id)
-        elif hasattr(M, "entity_id") and user.user_scope == "ENTITY" and user.entity_id is not None:
+        elif hasattr(M, 'entity_id') and user.user_scope == "ENTITY" and user.entity_id is not None:
             query = query.where(M.entity_id == user.entity_id)
         query = query.limit(limit)
     rows = (await db.execute(query)).scalars().all()

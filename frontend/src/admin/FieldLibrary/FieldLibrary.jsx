@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react'
+﻿import React, { useState, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus, Edit2, X, Loader2, BookOpen, Check, Star, Search, Trash2, ChevronRight, Database, Filter, HelpCircle } from 'lucide-react'
 import { driver } from 'driver.js'
@@ -6,6 +6,7 @@ import 'driver.js/dist/driver.css'
 import client from '../../core/api/client'
 import { adminApi } from '../../core/api/adminApi'
 import featureFlags from '../../config/featureFlags'
+import CodeGroupPicker from '../shared/CodeGroupPicker'
 
 const DATA_TYPES = ['VARCHAR','TEXT','INTEGER','NUMERIC','BOOLEAN','DATE','TIMESTAMP']
 
@@ -19,7 +20,7 @@ const TYPE_COLORS = {
   TIMESTAMP: 'bg-orange-50 text-orange-700',
 }
 
-// ─── Static Options Row Builder ───────────────────────────────────────────────
+// â”€â”€â”€ Static Options Row Builder â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 function StaticOptionsBuilder({ rows, onChange }) {
   const addRow    = ()        => onChange([...rows, { value: '', label: '' }])
   const removeRow = (i)       => onChange(rows.filter((_, idx) => idx !== i))
@@ -42,7 +43,7 @@ function StaticOptionsBuilder({ rows, onChange }) {
 
       {rows.length === 0 && (
         <div className="text-xs text-slate-400 text-center py-4 border border-dashed border-slate-200 rounded-lg">
-          No options yet — click <strong>Add Option</strong> below
+          No options yet â€” click <strong>Add Option</strong> below
         </div>
       )}
 
@@ -74,6 +75,7 @@ function StaticOptionsBuilder({ rows, onChange }) {
     </div>
   )
 }
+
 
 // ─── Field Modal ──────────────────────────────────────────────────────────────
 
@@ -116,6 +118,13 @@ function FieldModal({ field, onClose }) {
     queryKey: ['integrations'],
     queryFn: () => client.get('/admin/integrations').then(r => r.data),
     enabled: form.ref_type === 'INTEGRATION',
+  })
+
+  const { data: codeGroups = [] } = useQuery({
+    queryKey: ['cm-groups'],
+    queryFn:  () => client.get('/code-master/groups').then(r => r.data),
+    enabled:  form.ref_type === 'CODE_MASTER',
+    staleTime: 30_000,
   })
 
   const mutation = useMutation({
@@ -204,7 +213,8 @@ function FieldModal({ field, onClose }) {
             <label className="label">Reference / Source</label>
             <select className="input" value={form.ref_type} onChange={e => set('ref_type', e.target.value)}>
               <option value="">No Reference (plain input)</option>
-              <option value="MASTER">Master Table (financial_years, departments…)</option>
+              <option value="CODE_MASTER">Code Master Group</option>
+              <option value="MASTER">Master Table (financial_years, departmentsâ€¦)</option>
               <option value="FORM">Generated Form Records</option>
               <option value="STATIC">Static Dropdown Options</option>
               <option value="API">External API Endpoint</option>
@@ -212,12 +222,12 @@ function FieldModal({ field, onClose }) {
             </select>
           </div>
 
-          {/* MASTER: dropdown from API — same as ColumnEditor */}
+          {/* MASTER: dropdown from API â€” same as ColumnEditor */}
           {form.ref_type === 'MASTER' && (
             <div>
               <label className="label">Master Table</label>
               <select className="input" value={form.ref_target} onChange={e => set('ref_target', e.target.value)}>
-                <option value="">— Select —</option>
+                <option value="">â€” Select â€”</option>
                 {['Core', 'Geographic', 'Custom'].map(group => {
                   const items = masterTables.filter(m => m.group === group)
                   if (!items.length) return null
@@ -231,13 +241,13 @@ function FieldModal({ field, onClose }) {
             </div>
           )}
 
-          {/* FORM: dropdown of generated tables + Status Filter + Display Fields — same as ColumnEditor */}
+          {/* FORM: dropdown of generated tables + Status Filter + Display Fields â€” same as ColumnEditor */}
           {form.ref_type === 'FORM' && (
             <div className="space-y-3">
               <div>
                 <label className="label">Target Form</label>
                 <select className="input" value={form.ref_target} onChange={e => set('ref_target', e.target.value)}>
-                  <option value="">— Select Form —</option>
+                  <option value="">â€” Select Form â€”</option>
                   {genTables.map(t => (
                     <option key={t.table_code} value={t.table_code}>{t.display_name} ({t.table_code})</option>
                   ))}
@@ -312,8 +322,8 @@ function FieldModal({ field, onClose }) {
                   />
                   <p className="text-[10px] text-slate-400 mt-0.5">
                     {isExternal
-                      ? 'Full external URL — called from the browser directly'
-                      : 'Relative path on this server — e.g. /api/financial-years'}
+                      ? 'Full external URL â€” called from the browser directly'
+                      : 'Relative path on this server â€” e.g. /api/financial-years'}
                   </p>
                 </div>
 
@@ -354,7 +364,7 @@ function FieldModal({ field, onClose }) {
                   value={form.ref_target}
                   onChange={e => set('ref_target', e.target.value)}
                 >
-                  <option value="">— Select integration —</option>
+                  <option value="">â€” Select integration â€”</option>
                   {integrations.filter(i => i.is_active).map(i => (
                     <option key={i.name} value={i.name}>
                       {i.display_name} ({i.integration_type === 'INTERNAL' ? 'Internal DB' : 'External API'})
@@ -362,7 +372,7 @@ function FieldModal({ field, onClose }) {
                   ))}
                 </select>
                 <p className="text-[10px] text-slate-400 mt-0.5">
-                  Integrations are managed in Admin → Integrations
+                  Integrations are managed in Admin â†’ Integrations
                 </p>
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -390,6 +400,29 @@ function FieldModal({ field, onClose }) {
               {form.ref_target && (
                 <p className="text-[10px] text-violet-600 bg-violet-100 rounded px-2 py-1 font-mono">
                   GET /api/integrations/run/{form.ref_target}
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* CODE_MASTER: searchable floating group picker */}
+          {form.ref_type === 'CODE_MASTER' && (
+            <div className="space-y-3 p-3 rounded-lg" style={{ background: '#eef2ff', border: '1px solid #c7d2fe' }}>
+              <p className="text-xs font-semibold" style={{ color: '#4338ca' }}>Code Master Group</p>
+              <div>
+                <label className="label">Select Group</label>
+                <CodeGroupPicker
+                  groups={codeGroups}
+                  value={form.ref_target}
+                  onChange={v => set('ref_target', v)}
+                />
+                <p className="text-[10px] mt-1.5" style={{ color: '#6366f1' }}>
+                  Values are managed in Admin â†’ Code Master
+                </p>
+              </div>
+              {form.ref_target && (
+                <p className="text-[10px] rounded px-2 py-1 font-mono" style={{ background: '#e0e7ff', color: '#4338ca' }}>
+                  GET /api/code-master/by-group/{form.ref_target}
                 </p>
               )}
             </div>
@@ -477,7 +510,7 @@ function FieldModal({ field, onClose }) {
   )
 }
 
-// ─── Skeleton row ─────────────────────────────────────────────────────────────
+// â”€â”€â”€ Skeleton row â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 function SkeletonRows() {
   return Array.from({ length: 8 }).map((_, i) => (
@@ -498,7 +531,7 @@ function SkeletonRows() {
 }
 
 
-// ─── Main Page ────────────────────────────────────────────────────────────────
+// â”€â”€â”€ Main Page â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export default function FieldLibrary() {
   const [modalField, setModalField]         = useState(null)
@@ -518,28 +551,28 @@ export default function FieldLibrary() {
       stagePadding: 8, stageRadius: 10,
       popoverClass: 'gfp-tour-popover',
       progressText: 'Step {{current}} of {{total}}',
-      nextBtnText: 'Next →', prevBtnText: '← Back', doneBtnText: '✓ Done',
+      nextBtnText: 'Next â†’', prevBtnText: 'â† Back', doneBtnText: 'âœ“ Done',
       steps: [
         {
           element: '#fl-header',
           popover: {
-            title: '📚 Field Library',
-            description: 'Field Library stores <strong>reusable field blueprints</strong>. Define a field once — like <em>Financial Year</em> or <em>Department</em> — and reuse it across all forms without reconfiguring each time.',
+            title: 'ðŸ“š Field Library',
+            description: 'Field Library stores <strong>reusable field blueprints</strong>. Define a field once â€” like <em>Financial Year</em> or <em>Department</em> â€” and reuse it across all forms without reconfiguring each time.',
             side: 'bottom', align: 'start',
           },
         },
         {
           element: '#fl-stats',
           popover: {
-            title: '📊 Library Stats',
-            description: '<strong>Fields</strong> — total blueprints in the library. <strong>Common</strong> — fields auto-added to every new form you create, saving repetitive setup.',
+            title: 'ðŸ“Š Library Stats',
+            description: '<strong>Fields</strong> â€” total blueprints in the library. <strong>Common</strong> â€” fields auto-added to every new form you create, saving repetitive setup.',
             side: 'bottom', align: 'end',
           },
         },
         {
           element: '#fl-add-btn',
           popover: {
-            title: '➕ Add a New Field',
+            title: 'âž• Add a New Field',
             description: 'Click <strong>Next</strong> to open the <em>New Field</em> form and see how a field blueprint is defined.',
             side: 'bottom', align: 'end',
             onNextClick: () => {
@@ -551,47 +584,47 @@ export default function FieldLibrary() {
         {
           element: '#fl-modal-card',
           popover: {
-            title: '🗂️ New Field Form',
-            description: 'This dialog lets you define a new reusable field. Each section controls a different aspect — we\'ll walk through them now.',
+            title: 'ðŸ—‚ï¸ New Field Form',
+            description: 'This dialog lets you define a new reusable field. Each section controls a different aspect â€” we\'ll walk through them now.',
             side: 'left', align: 'start',
           },
         },
         {
           element: '#fl-modal-code-type',
           popover: {
-            title: '🔑 Field Code & Data Type',
-            description: '<strong>Field Code</strong> is the unique snake_case identifier stored in the database (e.g. <code>financial_year_id</code>). <strong>Data Type</strong> determines the column type — VARCHAR for text, INTEGER for numbers, DATE for dates, etc.',
+            title: 'ðŸ”‘ Field Code & Data Type',
+            description: '<strong>Field Code</strong> is the unique snake_case identifier stored in the database (e.g. <code>financial_year_id</code>). <strong>Data Type</strong> determines the column type â€” VARCHAR for text, INTEGER for numbers, DATE for dates, etc.',
             side: 'bottom', align: 'start',
           },
         },
         {
           element: '#fl-modal-label',
           popover: {
-            title: '🏷️ Field Label',
-            description: 'The <strong>Field Label</strong> is the human-readable name shown to users on forms and lists. Make it clear and descriptive — this is what end users see.',
+            title: 'ðŸ·ï¸ Field Label',
+            description: 'The <strong>Field Label</strong> is the human-readable name shown to users on forms and lists. Make it clear and descriptive â€” this is what end users see.',
             side: 'bottom', align: 'start',
           },
         },
         {
           element: '#fl-modal-ref',
           popover: {
-            title: '🔗 Reference / Source',
-            description: 'Controls where dropdown options come from. <strong>Master Table</strong> — reference data like Departments. <strong>Static</strong> — hard-coded options you define. <strong>Form</strong> — values from another form\'s records. Leave blank for plain text/number input.',
+            title: 'ðŸ”— Reference / Source',
+            description: 'Controls where dropdown options come from. <strong>Master Table</strong> â€” reference data like Departments. <strong>Static</strong> â€” hard-coded options you define. <strong>Form</strong> â€” values from another form\'s records. Leave blank for plain text/number input.',
             side: 'bottom', align: 'start',
           },
         },
         {
           element: '#fl-modal-common',
           popover: {
-            title: '⭐ Auto-add to All Forms',
-            description: 'When checked, this field is <strong>automatically injected</strong> into every new form created in the Table Designer. Use it for fields that appear on almost every form — like <em>Remarks</em>, <em>Financial Year</em>, or <em>Created By</em>.',
+            title: 'â­ Auto-add to All Forms',
+            description: 'When checked, this field is <strong>automatically injected</strong> into every new form created in the Table Designer. Use it for fields that appear on almost every form â€” like <em>Remarks</em>, <em>Financial Year</em>, or <em>Created By</em>.',
             side: 'top', align: 'start',
           },
         },
         {
           element: '#fl-modal-submit',
           popover: {
-            title: '💾 Save the Blueprint',
+            title: 'ðŸ’¾ Save the Blueprint',
             description: 'Click <strong>Add to Library</strong> to save this field definition. It immediately becomes available for form designers to add to any form. Click <strong>Next</strong> to close the form and continue the tour.',
             side: 'top', align: 'end',
             onNextClick: () => {
@@ -603,7 +636,7 @@ export default function FieldLibrary() {
         {
           element: '#fl-common-banner',
           popover: {
-            title: '⭐ Common Fields Banner',
+            title: 'â­ Common Fields Banner',
             description: 'Fields marked as <strong>Common</strong> appear here as quick chips. Hover any chip to edit that field. These are the "always-on" fields auto-inserted in new forms.',
             side: 'bottom', align: 'start',
           },
@@ -611,15 +644,15 @@ export default function FieldLibrary() {
         {
           element: '#fl-search',
           popover: {
-            title: '🔍 Search Fields',
-            description: 'Type a <strong>name or code</strong> to filter the list instantly. Useful as the library grows — find <em>department</em> or <em>amount</em> in one keystroke.',
+            title: 'ðŸ” Search Fields',
+            description: 'Type a <strong>name or code</strong> to filter the list instantly. Useful as the library grows â€” find <em>department</em> or <em>amount</em> in one keystroke.',
             side: 'bottom', align: 'start',
           },
         },
         {
           element: '#fl-type-chips',
           popover: {
-            title: '🏷️ Filter by Data Type',
+            title: 'ðŸ·ï¸ Filter by Data Type',
             description: 'Click any type chip to show only fields of that data type. Click again to clear the filter.',
             side: 'top', align: 'start',
           },
@@ -627,7 +660,7 @@ export default function FieldLibrary() {
         {
           element: '#fl-table',
           popover: {
-            title: '📋 Field List',
+            title: 'ðŸ“‹ Field List',
             description: 'Each row is one reusable field. Columns show its <strong>Type</strong>, <strong>Reference</strong> source, <strong>Category</strong>, and Required status. Click the edit icon on any row to modify it.',
             side: 'top', align: 'start',
           },
@@ -663,7 +696,7 @@ export default function FieldLibrary() {
   return (
     <div className="min-h-full bg-slate-50/70">
 
-      {/* ── Page header ───────────────────────────────────────────────── */}
+      {/* â”€â”€ Page header â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <div id="fl-header" className="bg-white border-b border-slate-200 shadow-sm px-6 py-3">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -689,11 +722,11 @@ export default function FieldLibrary() {
             )}
             <div id="fl-stats" className="flex items-center gap-3">
               <div className="text-center px-4 py-2 bg-indigo-50 rounded-xl ring-1 ring-indigo-100">
-                <p className="text-lg font-bold text-indigo-700">{isLoading ? '—' : fields.length}</p>
+                <p className="text-lg font-bold text-indigo-700">{isLoading ? 'â€”' : fields.length}</p>
                 <p className="text-[10px] font-semibold text-indigo-400 uppercase tracking-wider">Fields</p>
               </div>
               <div className="text-center px-4 py-2 bg-amber-50 rounded-xl ring-1 ring-amber-100">
-                <p className="text-lg font-bold text-amber-600">{isLoading ? '—' : commonFields.length}</p>
+                <p className="text-lg font-bold text-amber-600">{isLoading ? 'â€”' : commonFields.length}</p>
                 <p className="text-[10px] font-semibold text-amber-400 uppercase tracking-wider">Common</p>
               </div>
             </div>
@@ -716,7 +749,7 @@ export default function FieldLibrary() {
         </div>
       </div>
 
-      {/* ── Content ───────────────────────────────────────────────────── */}
+      {/* â”€â”€ Content â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <div className="p-6 space-y-5">
 
         {/* Common fields banner */}
@@ -728,7 +761,7 @@ export default function FieldLibrary() {
               <span className="ml-1 text-xs font-bold text-amber-500 bg-amber-100 px-1.5 py-0.5 rounded-full">
                 {commonFields.length}
               </span>
-              <p className="text-xs text-amber-500 ml-1">— auto-added to every new form</p>
+              <p className="text-xs text-amber-500 ml-1">â€” auto-added to every new form</p>
             </div>
             <div className="px-5 py-3 flex flex-wrap gap-2">
               {commonFields.map((f, i) => (
@@ -766,7 +799,7 @@ export default function FieldLibrary() {
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
                 <input
                   className="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 placeholder:text-slate-400 transition-all"
-                  placeholder="Search by name or code…"
+                  placeholder="Search by name or codeâ€¦"
                   value={search}
                   onChange={e => setSearch(e.target.value)}
                 />
@@ -856,7 +889,7 @@ export default function FieldLibrary() {
                   <th className="px-4 py-2 text-left text-[11px] font-bold text-slate-400 uppercase tracking-widest">Section</th>
                   <th className="px-4 py-2 text-left text-[11px] font-bold text-slate-400 uppercase tracking-widest">Category</th>
                   <th className="px-4 py-2 text-center text-[11px] font-bold text-slate-400 uppercase tracking-widest">Req</th>
-                  <th className="px-4 py-2 text-center text-[11px] font-bold text-slate-400 uppercase tracking-widest">⭐</th>
+                  <th className="px-4 py-2 text-center text-[11px] font-bold text-slate-400 uppercase tracking-widest">â­</th>
                   <th className="px-4 py-2 text-right text-[11px] font-bold text-slate-400 uppercase tracking-widest">Actions</th>
                 </tr>
               </thead>
@@ -908,32 +941,32 @@ export default function FieldLibrary() {
                         <div>
                           <span className="text-xs text-slate-600 font-medium">{f.ref_type}</span>
                           {f.ref_target && (
-                            <span className="text-xs text-slate-400 font-mono"> → {f.ref_target}</span>
+                            <span className="text-xs text-slate-400 font-mono"> â†’ {f.ref_target}</span>
                           )}
                           {f.ref_filter && (
                             <p className="text-[10px] text-purple-500 mt-0.5">filter: {f.ref_filter}</p>
                           )}
                         </div>
-                      ) : <span className="text-slate-300 text-xs">—</span>}
+                      ) : <span className="text-slate-300 text-xs">â€”</span>}
                     </td>
                     <td className="px-4 py-1.5">
-                      <span className="text-xs text-slate-400">{f.section_name || <span className="text-slate-300">—</span>}</span>
+                      <span className="text-xs text-slate-400">{f.section_name || <span className="text-slate-300">â€”</span>}</span>
                     </td>
                     <td className="px-4 py-1.5">
                       {f.category
                         ? <span className="text-[11px] font-semibold text-indigo-600 bg-indigo-50 border border-indigo-100 px-2 py-0.5 rounded-md">{f.category}</span>
-                        : <span className="text-slate-300 text-xs">—</span>
+                        : <span className="text-slate-300 text-xs">â€”</span>
                       }
                     </td>
                     <td className="px-4 py-1.5 text-center">
                       {f.is_required
                         ? <Check className="h-3.5 w-3.5 text-emerald-500 mx-auto" />
-                        : <span className="text-slate-200 text-xs">—</span>}
+                        : <span className="text-slate-200 text-xs">â€”</span>}
                     </td>
                     <td className="px-4 py-1.5 text-center">
                       {f.is_common_field
                         ? <Star className="h-3.5 w-3.5 text-amber-400 mx-auto fill-amber-400" />
-                        : <span className="text-slate-200 text-xs">—</span>}
+                        : <span className="text-slate-200 text-xs">â€”</span>}
                     </td>
                     <td className="px-4 py-1.5 text-right">
                       <button

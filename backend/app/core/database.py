@@ -42,6 +42,12 @@ async def run_migrations():
         "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS form_columns INTEGER DEFAULT 4",
         "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS form_width VARCHAR(20) DEFAULT 'normal'",
         "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS save_button_label VARCHAR(50) DEFAULT 'Save'",
+        # ── Phase 2 UI Theme columns ──────────────────────────────────────────
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS header_style VARCHAR(20) DEFAULT 'gradient'",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS input_style VARCHAR(20) DEFAULT 'outlined'",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS label_position VARCHAR(20) DEFAULT 'top'",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS section_config JSONB DEFAULT '{}'",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS list_row_density VARCHAR(20) DEFAULT 'normal'",
         "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS is_shuttle_field BOOLEAN DEFAULT false",
         # ── Multi-tenant hierarchy tables ─────────────────────────────────────
         """CREATE TABLE IF NOT EXISTS tenant_master (

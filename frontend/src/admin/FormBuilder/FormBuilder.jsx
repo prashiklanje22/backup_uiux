@@ -39,6 +39,21 @@ const REF_BADGE = {
   STATIC: 'bg-orange-50 text-orange-700',
 }
 
+const SECTION_ICON_OPTIONS = [
+  { name: 'Users',      label: '👥 People / Members' },
+  { name: 'FileText',   label: '📄 Document / File' },
+  { name: 'DollarSign', label: '💰 Finance / Budget' },
+  { name: 'MapPin',     label: '📍 Location / Address' },
+  { name: 'Phone',      label: '📞 Contact / Phone' },
+  { name: 'Calendar',   label: '📅 Schedule / Date' },
+  { name: 'Briefcase',  label: '💼 Work / Project' },
+  { name: 'Settings2',  label: '⚙ Settings / Config' },
+  { name: 'Star',       label: '⭐ Priority / Featured' },
+  { name: 'Info',       label: 'ℹ Info / Notes' },
+  { name: 'CreditCard', label: '💳 Payment / Card' },
+  { name: 'Building2',  label: '🏢 Organization' },
+]
+
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function buildColConfig(col) {
@@ -1128,7 +1143,13 @@ export default function FormBuilder() {
     form_columns:      tableData?.form_columns      ?? 4,
     form_width:        tableData?.form_width        ?? 'normal',
     save_button_label: tableData?.save_button_label ?? 'Save',
+    header_style:      tableData?.header_style      ?? 'gradient',
+    input_style:       tableData?.input_style       ?? 'outlined',
+    label_position:    tableData?.label_position    ?? 'top',
+    section_config:    tableData?.section_config    ?? {},
+    list_row_density:  tableData?.list_row_density  ?? 'normal',
   })
+  const [sectionEditKey, setSectionEditKey] = useState(null)
 
   // Sync themeForm when tableData loads
   useEffect(() => {
@@ -1138,6 +1159,11 @@ export default function FormBuilder() {
       form_columns:      tableData.form_columns      ?? 4,
       form_width:        tableData.form_width        ?? 'normal',
       save_button_label: tableData.save_button_label ?? 'Save',
+      header_style:      tableData.header_style      ?? 'gradient',
+      input_style:       tableData.input_style       ?? 'outlined',
+      label_position:    tableData.label_position    ?? 'top',
+      section_config:    tableData.section_config    ?? {},
+      list_row_density:  tableData.list_row_density  ?? 'normal',
     })
   }, [tableData])
 
@@ -1289,7 +1315,7 @@ export default function FormBuilder() {
               </button>
 
               {showStyle && (
-                <div className="absolute right-0 top-full mt-1 z-50 bg-white border border-slate-200 rounded-xl shadow-xl p-4 w-72"
+                <div className="absolute right-0 top-full mt-1 z-50 bg-white border border-slate-200 rounded-xl shadow-xl p-4 w-80 max-h-[80vh] overflow-y-auto"
                   style={{ boxShadow: '0 8px 32px rgba(0,0,0,0.14)' }}>
                   <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">Form Style</p>
 
@@ -1312,6 +1338,22 @@ export default function FormBuilder() {
                     </div>
                   </div>
 
+                  {/* Header style */}
+                  <div className="mb-3">
+                    <label className="text-xs text-slate-600 font-medium block mb-1">Header Style</label>
+                    <div className="flex gap-1">
+                      {[['gradient','Gradient'],['solid','Solid'],['minimal','Minimal'],['none','None']].map(([v,l]) => (
+                        <button key={v} type="button"
+                          onClick={() => setThemeForm(f => ({ ...f, header_style: v }))}
+                          className={`flex-1 py-1.5 text-xs rounded-lg font-medium border transition-colors ${
+                            themeForm.header_style === v
+                              ? 'bg-violet-600 text-white border-violet-600'
+                              : 'bg-white text-slate-600 border-slate-200 hover:border-violet-300'
+                          }`}>{l}</button>
+                      ))}
+                    </div>
+                  </div>
+
                   {/* Section style */}
                   <div className="mb-3">
                     <label className="text-xs text-slate-600 font-medium block mb-1">Section Style</label>
@@ -1321,6 +1363,38 @@ export default function FormBuilder() {
                           onClick={() => setThemeForm(f => ({ ...f, section_style: v }))}
                           className={`flex-1 py-1.5 text-xs rounded-lg font-medium border transition-colors ${
                             themeForm.section_style === v
+                              ? 'bg-violet-600 text-white border-violet-600'
+                              : 'bg-white text-slate-600 border-slate-200 hover:border-violet-300'
+                          }`}>{l}</button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Input style */}
+                  <div className="mb-3">
+                    <label className="text-xs text-slate-600 font-medium block mb-1">Input Style</label>
+                    <div className="flex gap-1">
+                      {[['outlined','Outlined'],['filled','Filled'],['rounded','Rounded']].map(([v,l]) => (
+                        <button key={v} type="button"
+                          onClick={() => setThemeForm(f => ({ ...f, input_style: v }))}
+                          className={`flex-1 py-1.5 text-xs rounded-lg font-medium border transition-colors ${
+                            themeForm.input_style === v
+                              ? 'bg-violet-600 text-white border-violet-600'
+                              : 'bg-white text-slate-600 border-slate-200 hover:border-violet-300'
+                          }`}>{l}</button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Label position */}
+                  <div className="mb-3">
+                    <label className="text-xs text-slate-600 font-medium block mb-1">Label Position</label>
+                    <div className="flex gap-1">
+                      {[['top','Top'],['left','Left']].map(([v,l]) => (
+                        <button key={v} type="button"
+                          onClick={() => setThemeForm(f => ({ ...f, label_position: v }))}
+                          className={`flex-1 py-1.5 text-xs rounded-lg font-medium border transition-colors ${
+                            themeForm.label_position === v
                               ? 'bg-violet-600 text-white border-violet-600'
                               : 'bg-white text-slate-600 border-slate-200 hover:border-violet-300'
                           }`}>{l}</button>
@@ -1353,6 +1427,22 @@ export default function FormBuilder() {
                           onClick={() => setThemeForm(f => ({ ...f, form_width: v }))}
                           className={`flex-1 py-1.5 text-xs rounded-lg font-medium border transition-colors ${
                             themeForm.form_width === v
+                              ? 'bg-violet-600 text-white border-violet-600'
+                              : 'bg-white text-slate-600 border-slate-200 hover:border-violet-300'
+                          }`}>{l}</button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* List row density */}
+                  <div className="mb-3">
+                    <label className="text-xs text-slate-600 font-medium block mb-1">List Row Density</label>
+                    <div className="flex gap-1">
+                      {[['compact','Compact'],['normal','Normal'],['comfortable','Comfort']].map(([v,l]) => (
+                        <button key={v} type="button"
+                          onClick={() => setThemeForm(f => ({ ...f, list_row_density: v }))}
+                          className={`flex-1 py-1.5 text-xs rounded-lg font-medium border transition-colors ${
+                            themeForm.list_row_density === v
                               ? 'bg-violet-600 text-white border-violet-600'
                               : 'bg-white text-slate-600 border-slate-200 hover:border-violet-300'
                           }`}>{l}</button>
@@ -1448,14 +1538,56 @@ export default function FormBuilder() {
                 </div>
                 <div className="flex-1 py-2 overflow-y-auto">
                   {sections.map(sec => (
-                    <div
-                      key={sec}
-                      className="flex items-center justify-between px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 rounded-md mx-1"
-                    >
-                      <span className="truncate">{sec}</span>
-                      <span className="text-xs text-slate-400 flex-shrink-0 ml-1">
-                        {(grouped[sec] || []).length}
-                      </span>
+                    <div key={sec}>
+                      <div className="flex items-center justify-between px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 rounded-md mx-1">
+                        <span className="truncate">{sec}</span>
+                        <div className="flex items-center gap-1 flex-shrink-0 ml-1">
+                          <span className="text-xs text-slate-400">{(grouped[sec] || []).length}</span>
+                          <button
+                            type="button"
+                            onClick={() => setSectionEditKey(k => k === sec ? null : sec)}
+                            className="p-0.5 rounded text-slate-300 hover:text-violet-600 transition-colors"
+                            title="Section settings"
+                          >
+                            <Settings2 className="h-3 w-3" />
+                          </button>
+                        </div>
+                      </div>
+                      {sectionEditKey === sec && (
+                        <div className="mx-1 mb-1 px-2.5 py-2 bg-violet-50 rounded-lg border border-violet-100 text-xs space-y-2">
+                          <div>
+                            <label className="text-slate-500 font-medium block mb-0.5">Icon</label>
+                            <select
+                              value={themeForm.section_config?.[sec]?.icon || ''}
+                              onChange={e => setThemeForm(f => ({ ...f, section_config: { ...(f.section_config||{}), [sec]: { ...(f.section_config?.[sec]||{}), icon: e.target.value || undefined } } }))}
+                              className="w-full text-xs border border-slate-200 rounded px-2 py-1 bg-white"
+                            >
+                              <option value="">None</option>
+                              {SECTION_ICON_OPTIONS.map(({ name, label }) => (
+                                <option key={name} value={name}>{label}</option>
+                              ))}
+                            </select>
+                          </div>
+                          <div>
+                            <label className="text-slate-500 font-medium block mb-0.5">Description</label>
+                            <input
+                              type="text"
+                              value={themeForm.section_config?.[sec]?.description || ''}
+                              onChange={e => setThemeForm(f => ({ ...f, section_config: { ...(f.section_config||{}), [sec]: { ...(f.section_config?.[sec]||{}), description: e.target.value || undefined } } }))}
+                              className="w-full text-xs border border-slate-200 rounded px-2 py-1"
+                              placeholder="Optional subtitle…"
+                            />
+                          </div>
+                          <label className="flex items-center gap-2 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={!!themeForm.section_config?.[sec]?.collapsible}
+                              onChange={e => setThemeForm(f => ({ ...f, section_config: { ...(f.section_config||{}), [sec]: { ...(f.section_config?.[sec]||{}), collapsible: e.target.checked } } }))}
+                            />
+                            <span className="text-slate-600">Collapsible</span>
+                          </label>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>

@@ -49,6 +49,7 @@ export default function FieldRenderer({
   formValues,
   cascadeRules = [],
   fieldConfigs = {},
+  labelPosition = 'top',
 }) {
   const { user } = useAuth() || {}
   const { dataType, refType, refTarget, refFilter, refDisplayFields, staticOptions, isMultiSelect, lookupLimit } = config
@@ -77,7 +78,7 @@ export default function FieldRenderer({
 
     if (isMultiSelect) {
       return (
-        <FieldWrap config={config} error={error}>
+        <FieldWrap config={config} error={error} labelPosition={labelPosition}>
           <MultiSelectDropdown
             value={value}
             onChange={onChange}
@@ -90,7 +91,7 @@ export default function FieldRenderer({
       )
     }
     return (
-      <FieldWrap config={config} error={error}>
+      <FieldWrap config={config} error={error} labelPosition={labelPosition}>
         <SearchableDropdown
           value={value}
           onChange={onChange}
@@ -122,7 +123,7 @@ export default function FieldRenderer({
 
     if (isMultiSelect) {
       return (
-        <FieldWrap config={config} error={error}>
+        <FieldWrap config={config} error={error} labelPosition={labelPosition}>
           <MultiSelectDropdown
             value={value}
             onChange={onChange}
@@ -136,7 +137,7 @@ export default function FieldRenderer({
       )
     }
     return (
-      <FieldWrap config={config} error={error}>
+      <FieldWrap config={config} error={error} labelPosition={labelPosition}>
         <SearchableDropdown
           value={value}
           onChange={onChange}
@@ -171,7 +172,7 @@ export default function FieldRenderer({
 
     if (isMultiSelect) {
       return (
-        <FieldWrap config={config} error={error}>
+        <FieldWrap config={config} error={error} labelPosition={labelPosition}>
           <MultiSelectDropdown
             value={value}
             onChange={onChange}
@@ -185,7 +186,7 @@ export default function FieldRenderer({
       )
     }
     return (
-      <FieldWrap config={config} error={error}>
+      <FieldWrap config={config} error={error} labelPosition={labelPosition}>
         <SearchableDropdown
           value={value}
           onChange={onChange}
@@ -220,7 +221,7 @@ export default function FieldRenderer({
 
     if (isMultiSelect) {
       return (
-        <FieldWrap config={config} error={error}>
+        <FieldWrap config={config} error={error} labelPosition={labelPosition}>
           <MultiSelectDropdown
             value={value}
             onChange={onChange}
@@ -245,7 +246,7 @@ export default function FieldRenderer({
     }
 
     return (
-      <FieldWrap config={config} error={error}>
+      <FieldWrap config={config} error={error} labelPosition={labelPosition}>
         <SearchableDropdown
           value={value}
           onChange={handleSelect}
@@ -274,7 +275,7 @@ export default function FieldRenderer({
     const fetchUrl = `/lookups/${lookup_code}${paramStr ? '?' + paramStr : ''}`
     if (isMultiSelect) {
       return (
-        <FieldWrap config={config} error={error}>
+        <FieldWrap config={config} error={error} labelPosition={labelPosition}>
           <MultiSelectDropdown
             value={value}
             onChange={onChange}
@@ -287,7 +288,7 @@ export default function FieldRenderer({
       )
     }
     return (
-      <FieldWrap config={config} error={error}>
+      <FieldWrap config={config} error={error} labelPosition={labelPosition}>
         <SearchableDropdown
           value={value}
           onChange={onChange}
@@ -310,7 +311,7 @@ export default function FieldRenderer({
 
     if (isMultiSelect) {
       return (
-        <FieldWrap config={config} error={error}>
+        <FieldWrap config={config} error={error} labelPosition={labelPosition}>
           <MultiSelectDropdown
             value={value}
             onChange={onChange}
@@ -324,7 +325,7 @@ export default function FieldRenderer({
       )
     }
     return (
-      <FieldWrap config={config} error={error}>
+      <FieldWrap config={config} error={error} labelPosition={labelPosition}>
         <SearchableDropdown
           value={value}
           onChange={onChange}
@@ -341,7 +342,7 @@ export default function FieldRenderer({
   if (refType === 'STATIC' && Array.isArray(staticOptions)) {
     if (isMultiSelect) {
       return (
-        <FieldWrap config={config} error={error}>
+        <FieldWrap config={config} error={error} labelPosition={labelPosition}>
           <MultiSelectDropdown
             value={value}
             onChange={onChange}
@@ -353,7 +354,7 @@ export default function FieldRenderer({
       )
     }
     return (
-      <FieldWrap config={config} error={error}>
+      <FieldWrap config={config} error={error} labelPosition={labelPosition}>
         <select
           value={value ?? ''}
           onChange={e => onChange(e.target.value || null)}
@@ -372,7 +373,7 @@ export default function FieldRenderer({
   // ── TEXT / large string ───────────────────────────────────────────────────
   if (dataType === 'TEXT') {
     return (
-      <FieldWrap config={config} error={error}>
+      <FieldWrap config={config} error={error} labelPosition={labelPosition}>
         <textarea
           value={value ?? ''}
           onChange={e => onChange(e.target.value)}
@@ -388,7 +389,7 @@ export default function FieldRenderer({
   // ── BOOLEAN ───────────────────────────────────────────────────────────────
   if (dataType === 'BOOLEAN') {
     return (
-      <FieldWrap config={config} error={error} inline>
+      <FieldWrap config={config} error={error} inline labelPosition={labelPosition}>
         <input
           type="checkbox"
           checked={!!value}
@@ -403,7 +404,7 @@ export default function FieldRenderer({
   // ── DATE ──────────────────────────────────────────────────────────────────
   if (dataType === 'DATE') {
     return (
-      <FieldWrap config={config} error={error}>
+      <FieldWrap config={config} error={error} labelPosition={labelPosition}>
         <input
           type="date"
           value={value ?? ''}
@@ -420,7 +421,7 @@ export default function FieldRenderer({
   // ── NUMERIC ───────────────────────────────────────────────────────────────
   if (dataType === 'NUMERIC') {
     return (
-      <FieldWrap config={config} error={error}>
+      <FieldWrap config={config} error={error} labelPosition={labelPosition}>
         <input
           type="number"
           step="0.01"
@@ -437,7 +438,7 @@ export default function FieldRenderer({
   // ── INTEGER (non-reference) ───────────────────────────────────────────────
   if (dataType === 'INTEGER') {
     return (
-      <FieldWrap config={config} error={error}>
+      <FieldWrap config={config} error={error} labelPosition={labelPosition}>
         <input
           type="number"
           step="1"
@@ -467,7 +468,23 @@ export default function FieldRenderer({
 }
 
 // ─── Label + help + error wrapper ────────────────────────────────────────────
-function FieldWrap({ config, error, inline = false, children }) {
+function FieldWrap({ config, error, inline = false, labelPosition = 'top', children }) {
+  if (labelPosition === 'left' && !inline) {
+    return (
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem' }}>
+        <label className="label flex-shrink-0" style={{ width: '8rem', paddingTop: '0.375rem', textAlign: 'right', marginBottom: 0 }}>
+          {config.label}{config.required && <span className="text-red-500 ml-0.5">*</span>}
+        </label>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          {children}
+          {error && <p className="text-xs text-red-500 mt-1">{error}</p>}
+          {config.helpText && config.helpText !== 'None' && (
+            <p className="text-xs text-slate-400 mt-1">{config.helpText}</p>
+          )}
+        </div>
+      </div>
+    )
+  }
   return (
     <div>
       <label className={`label ${inline ? 'flex items-center gap-2 cursor-pointer' : ''}`}>

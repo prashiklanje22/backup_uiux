@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Save, Send, CheckCircle, RotateCcw, XCircle, Loader2, X, AlertCircle } from 'lucide-react'
+import { ArrowLeft, Save, Send, CheckCircle, RotateCcw, XCircle, Loader2, X, AlertCircle, ChevronDown, Users, FileText, DollarSign, MapPin, Phone, Calendar, Briefcase, Settings2, Star, Info, CreditCard, Building2 } from 'lucide-react'
 import FieldRenderer from '../../engines/FieldRenderer'
 import { useFormValidation } from '../../engines/useFormValidation'
 import WorkflowTimeline from '../../engines/WorkflowTimeline'
@@ -58,8 +58,30 @@ const FORM_THEME = {
   formColumns:     {{ table.form_columns }},        // 1 | 2 | 3 | 4
   formWidth:       '{{ table.form_width }}',        // compact | normal | wide | full
   saveButtonLabel: '{{ table.save_button_label }}',
+  headerStyle:     '{{ table.header_style }}',     // gradient | solid | minimal | none
+  inputStyle:      '{{ table.input_style }}',      // outlined | filled | rounded
+  labelPosition:   '{{ table.label_position }}',   // top | left
+  sectionConfig:   {{ table.section_config | tojson }},
 }
 const _FORM_MAX_W = { compact: '36rem', normal: '56rem', wide: '72rem', full: '100%' }[FORM_THEME.formWidth] || '56rem'
+
+const _HEADER_STYLE = FORM_THEME.headerStyle === 'solid'
+  ? { background: FORM_THEME.primaryColor, boxShadow: `0 2px 8px ${FORM_THEME.primaryColor}55` }
+  : FORM_THEME.headerStyle === 'minimal'
+  ? { background: '#fff', borderBottom: `2px solid ${FORM_THEME.primaryColor}` }
+  : FORM_THEME.headerStyle === 'none'
+  ? { background: 'transparent' }
+  : { background: `linear-gradient(135deg, #1e2044 0%, ${FORM_THEME.primaryColor} 100%)`, boxShadow: `0 2px 14px ${FORM_THEME.primaryColor}55` }
+
+const _HEADER_LIGHT = FORM_THEME.headerStyle === 'minimal' || FORM_THEME.headerStyle === 'none'
+
+const _INPUT_VARS = FORM_THEME.inputStyle === 'filled'
+  ? { '--input-bg': '#f1f5f9', '--input-border': '#f1f5f9', '--input-focus-border': FORM_THEME.primaryColor, '--input-focus-ring': `${FORM_THEME.primaryColor}22` }
+  : FORM_THEME.inputStyle === 'rounded'
+  ? { '--input-radius': '9999px', '--input-focus-border': FORM_THEME.primaryColor, '--input-focus-ring': `${FORM_THEME.primaryColor}22` }
+  : { '--input-focus-border': FORM_THEME.primaryColor, '--input-focus-ring': `${FORM_THEME.primaryColor}22` }
+
+const _SECTION_ICONS = { Users, FileText, DollarSign, MapPin, Phone, Calendar, Briefcase, Settings2, Star, Info, CreditCard, Building2 }
 
 // ─── Dependency rules — loaded at runtime from /field-config API ─────────────
 
@@ -151,6 +173,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
   const [lockedFields, setLocked]   = useState(new Set())
   const [actionRemarks, setRemarks] = useState('')
   const [showActionModal, setModal] = useState(null)
+  const [collapsed, setCollapsed]   = useState({})
 
   // ── Load cascade-filter dependency rules ────────────────────────────────
   const { data: cascadeRules = [] } = useQuery({
@@ -308,7 +331,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
   if (!isNew && isLoading) {
     return (
       <div className="min-h-full">
-        <div className="h-[68px]" style={% raw %}{{ background: 'var(--form-header-bg)' }}{% endraw %} />
+        <div className="h-[68px]" style={_HEADER_STYLE} />
         <div className="p-12 flex items-center justify-center gap-2 text-slate-500">
           <Loader2 className="h-5 w-5 animate-spin" /> Loading record…
         </div>
@@ -319,18 +342,18 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
   return (
     <div className="min-h-full">
       {/* ── Form header ───────────────────────────────────────────────── */}
-      <div className="px-4 sm:px-6 py-3 relative overflow-hidden" style={% raw %}{{ background: `linear-gradient(135deg, #1e2044 0%, ${FORM_THEME.primaryColor} 100%)`, boxShadow: `0 2px 14px ${FORM_THEME.primaryColor}55` }}{% endraw %}>
+      <div className="px-4 sm:px-6 py-3 relative overflow-hidden" style={_HEADER_STYLE}>
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             {!_isEmbed && (
               <button onClick={() => _appId ? navigate(`/applications/${_appId}`) : navigate('/forms/{{ kebab_name }}')}
-                className="text-white/60 hover:text-white hover:bg-white/15 p-2 rounded-lg transition-colors flex-shrink-0">
+                className={`p-2 rounded-lg transition-colors flex-shrink-0 ${_HEADER_LIGHT ? 'text-slate-500 hover:text-slate-700 hover:bg-slate-100' : 'text-white/60 hover:text-white hover:bg-white/15'}`}>
                 <ArrowLeft className="h-5 w-5" />
               </button>
             )}
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-lg font-bold text-white tracking-tight">
+                <h1 className={`text-lg font-bold tracking-tight ${_HEADER_LIGHT ? 'text-slate-800' : 'text-white'}`}>
                   {isNew ? `New ${_DISPLAY_NAME}` : (record?.record_number || _DISPLAY_NAME)}
                 </h1>
                 {record?.status && (
@@ -339,7 +362,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
                   </span>
                 )}
               </div>
-              {!isNew && <p className="text-xs mt-0.5" style={% raw %}{{ color: `${FORM_THEME.primaryColor}99` }}{% endraw %}>{_DISPLAY_NAME}</p>}
+              {!isNew && <p className="text-xs mt-0.5" style={% raw %}{{ color: _HEADER_LIGHT ? FORM_THEME.primaryColor : `${FORM_THEME.primaryColor}99` }}{% endraw %}>{_DISPLAY_NAME}</p>}
             </div>
           </div>
 
@@ -371,7 +394,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
       </div>
 
       {/* ── Content ───────────────────────────────────────────────────── */}
-      <div className="p-4 sm:p-6" style={% raw %}{{ maxWidth: _FORM_MAX_W, margin: '0 auto' }}{% endraw %}>
+      <div className="p-4 sm:p-6" style={% raw %}{{ ..._INPUT_VARS, maxWidth: _FORM_MAX_W, margin: '0 auto' }}{% endraw %}>
 
 {% if fixed_filters %}
       {/* ── Variant context banner ─────────────────────────────────────── */}
@@ -399,35 +422,50 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
             : _sw === 'bordered'
             ? { background: '#fff', borderRadius: 12, padding: '1.25rem 1.5rem', border: `1.5px solid ${FORM_THEME.primaryColor}` }
             : { paddingTop: '1rem', paddingBottom: '1rem', borderBottom: '1px solid #e2e8f0' }
+          const _sc = FORM_THEME.sectionConfig[section] || {}
+          const SectionIcon = _sc.icon ? _SECTION_ICONS[_sc.icon] : null
+          const _isCollapsed = _sc.collapsible && !!collapsed[section]
           return (
             <div key={section} style={_sectionWrapStyle}>
-              <div className="flex items-center gap-2.5 mb-5 pb-3 border-b border-slate-100">
+              <div
+                className="flex items-center gap-2.5 mb-5 pb-3 border-b border-slate-100"
+                style={% raw %}{{ cursor: _sc.collapsible ? 'pointer' : 'default' }}{% endraw %}
+                onClick={() => _sc.collapsible && setCollapsed(c => ({ ...c, [section]: !c[section] }))}
+              >
                 <div className="rounded-full flex-shrink-0" style={% raw %}{{ width: 4, height: 16, background: FORM_THEME.primaryColor }}{% endraw %} />
-                <h3 className="text-sm font-semibold text-slate-800">{section}</h3>
+                {SectionIcon && <SectionIcon className="h-4 w-4 flex-shrink-0" style={% raw %}{{ color: FORM_THEME.primaryColor }}{% endraw %} />}
+                <h3 className="text-sm font-semibold text-slate-800 flex-1">{section}</h3>
+                {_sc.description && <span className="text-xs text-slate-400 truncate max-w-[12rem]">{_sc.description}</span>}
+                {_sc.collapsible && (
+                  <ChevronDown className="h-4 w-4 flex-shrink-0 transition-transform" style={% raw %}{{ color: '#94a3b8', transform: _isCollapsed ? 'rotate(-90deg)' : 'rotate(0deg)' }}{% endraw %} />
+                )}
               </div>
-              <div style={% raw %}{{ display: 'grid', gridTemplateColumns: `repeat(${FORM_THEME.formColumns}, minmax(0, 1fr))`, gap: '1.25rem' }}{% endraw %}>
-                {sectionFields.map(cfg => (
-                  <div key={cfg.code} style={% raw %}{{ gridColumn: `span ${Math.min(cfg.colSpan || 1, FORM_THEME.formColumns)} / span ${Math.min(cfg.colSpan || 1, FORM_THEME.formColumns)}` }}{% endraw %}>
-                    <FieldRenderer
-                      config={cfg}
-                      value={form[cfg.code] ?? null}
-                      onChange={v => set(cfg.code, v)}
-                      error={errors[cfg.code]}
-                      disabled={isReadonly || lockedFields.has(cfg.code)}
-                      onFormRefSelected={handleFormRefSelected}
-                      formValues={form}
-                      cascadeRules={cascadeRules}
-                      fieldConfigs={FIELD_CONFIG}
-                      {...(cfg.dataType === 'DATE' ? getDateConstraints(cfg.code) : {})}
-                    />
-                    {lockedFields.has(cfg.code) && !isReadonly && (
-                      <p className="text-xs mt-0.5 flex items-center gap-1" style={% raw %}{{ color: FORM_THEME.primaryColor }}{% endraw %}>
-                        🔒 Auto-filled from parent record
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </div>
+              {!_isCollapsed && (
+                <div style={% raw %}{{ display: 'grid', gridTemplateColumns: `repeat(${FORM_THEME.formColumns}, minmax(0, 1fr))`, gap: '1.25rem' }}{% endraw %}>
+                  {sectionFields.map(cfg => (
+                    <div key={cfg.code} style={% raw %}{{ gridColumn: `span ${Math.min(cfg.colSpan || 1, FORM_THEME.formColumns)} / span ${Math.min(cfg.colSpan || 1, FORM_THEME.formColumns)}` }}{% endraw %}>
+                      <FieldRenderer
+                        config={cfg}
+                        value={form[cfg.code] ?? null}
+                        onChange={v => set(cfg.code, v)}
+                        error={errors[cfg.code]}
+                        disabled={isReadonly || lockedFields.has(cfg.code)}
+                        onFormRefSelected={handleFormRefSelected}
+                        formValues={form}
+                        cascadeRules={cascadeRules}
+                        fieldConfigs={FIELD_CONFIG}
+                        labelPosition={FORM_THEME.labelPosition}
+                        {...(cfg.dataType === 'DATE' ? getDateConstraints(cfg.code) : {})}
+                      />
+                      {lockedFields.has(cfg.code) && !isReadonly && (
+                        <p className="text-xs mt-0.5 flex items-center gap-1" style={% raw %}{{ color: FORM_THEME.primaryColor }}{% endraw %}>
+                          🔒 Auto-filled from parent record
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )
         })}
@@ -447,7 +485,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
             {saveMutation.isPending
               ? <Loader2 className="h-4 w-4 animate-spin" />
               : <Save className="h-4 w-4" />}
-            Save
+            {FORM_THEME.saveButtonLabel}
           </button>
         </div>
       )}

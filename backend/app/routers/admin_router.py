@@ -421,6 +421,11 @@ async def update_table_theme(
     if "form_columns"      in payload: t.form_columns      = int(payload["form_columns"] or 4)
     if "form_width"        in payload: t.form_width        = payload["form_width"] or 'normal'
     if "save_button_label" in payload: t.save_button_label = payload["save_button_label"] or 'Save'
+    if "header_style"      in payload: t.header_style      = payload["header_style"] or 'gradient'
+    if "input_style"       in payload: t.input_style       = payload["input_style"] or 'outlined'
+    if "label_position"    in payload: t.label_position    = payload["label_position"] or 'top'
+    if "section_config"    in payload: t.section_config    = payload["section_config"] or {}
+    if "list_row_density"  in payload: t.list_row_density  = payload["list_row_density"] or 'normal'
     await db.commit()
     await db.refresh(t)
     return _table_to_dict(t)
@@ -605,12 +610,18 @@ def _table_to_dict(t: CfgGenTable) -> dict:
         "is_transaction":         getattr(t, 'is_transaction', False),
         "t_code_id":              getattr(t, 't_code_id', None),
         "doc_series_id":          getattr(t, 'doc_series_id', None),
-        # UI Theme
+        # UI Theme Phase 1
         "primary_color":     getattr(t, 'primary_color',     '#6366f1'),
         "section_style":     getattr(t, 'section_style',     'card'),
         "form_columns":      getattr(t, 'form_columns',      4),
         "form_width":        getattr(t, 'form_width',        'normal'),
         "save_button_label": getattr(t, 'save_button_label', 'Save'),
+        # UI Theme Phase 2
+        "header_style":      getattr(t, 'header_style',      'gradient'),
+        "input_style":       getattr(t, 'input_style',       'outlined'),
+        "label_position":    getattr(t, 'label_position',    'top'),
+        "section_config":    getattr(t, 'section_config',    None) or {},
+        "list_row_density":  getattr(t, 'list_row_density',  'normal'),
         "order_index":      t.order_index,
         "form_type":        t.form_type if t.form_type else 'SINGLE',
         "lines_table_code": t.lines_table_code,

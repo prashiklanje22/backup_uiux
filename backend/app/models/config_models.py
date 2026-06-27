@@ -32,11 +32,16 @@ class CfgGenTable(Base):
     save_button_position: Mapped[str] = mapped_column(String(20), server_default='BOTTOM', default='BOTTOM')
     is_transaction: Mapped[bool] = mapped_column(Boolean, default=False)
     # ── UI Theme (baked in at generation time) ────────────────────────────────
-    primary_color:     Mapped[Optional[str]] = mapped_column(String(20),  nullable=True)
-    section_style:     Mapped[Optional[str]] = mapped_column(String(20),  nullable=True)
-    form_columns:      Mapped[Optional[int]] = mapped_column(Integer,     nullable=True)
-    form_width:        Mapped[Optional[str]] = mapped_column(String(20),  nullable=True)
-    save_button_label: Mapped[Optional[str]] = mapped_column(String(50),  nullable=True)
+    primary_color:     Mapped[Optional[str]]  = mapped_column(String(20),  nullable=True)
+    section_style:     Mapped[Optional[str]]  = mapped_column(String(20),  nullable=True)
+    form_columns:      Mapped[Optional[int]]  = mapped_column(Integer,     nullable=True)
+    form_width:        Mapped[Optional[str]]  = mapped_column(String(20),  nullable=True)
+    save_button_label: Mapped[Optional[str]]  = mapped_column(String(50),  nullable=True)
+    header_style:      Mapped[Optional[str]]  = mapped_column(String(20),  nullable=True)  # gradient|solid|minimal|none
+    input_style:       Mapped[Optional[str]]  = mapped_column(String(20),  nullable=True)  # outlined|filled|rounded
+    label_position:    Mapped[Optional[str]]  = mapped_column(String(20),  nullable=True)  # top|left
+    section_config:    Mapped[Optional[dict]] = mapped_column(JSONB,       nullable=True)  # {sectionName:{icon,collapsible,description}}
+    list_row_density:  Mapped[Optional[str]]  = mapped_column(String(20),  nullable=True)  # compact|normal|comfortable
     t_code_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     doc_series_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     order_index: Mapped[int] = mapped_column(Integer, default=0)

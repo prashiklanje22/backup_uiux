@@ -129,7 +129,7 @@ async def create_group(
         fix_flag='Y',
         active_flag='Y',
         code_desc=body.group_name.strip(),
-        enter_user_id=_cu.user_id,
+        enter_user_id=_cu.id,
     )
     db.add(header)
     await db.commit()

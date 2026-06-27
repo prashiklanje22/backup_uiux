@@ -1,6 +1,6 @@
 from __future__ import annotations
 from typing import Optional
-from sqlalchemy import String, Integer, BigInteger, Boolean, Text, DateTime, ForeignKey, JSON, Float
+from sqlalchemy import String, Integer, BigInteger, Boolean, Text, DateTime, ForeignKey, JSON, Float, Numeric
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import mapped_column, Mapped
 from sqlalchemy.sql import func
@@ -523,6 +523,30 @@ class CfgFormRule(Base):
 
 
 # ─── Custom Pages (Monaco IDE) ───────────────────────────────────────────────
+
+class CodeMaster(Base):
+    """Centralised reference / lookup data — replaces hard-coded dropdowns."""
+    __tablename__ = "code_master"
+
+    code_mst_id:       Mapped[int]           = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    code_group_id:     Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    code_sub_group_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    code_desc:         Mapped[str]           = mapped_column(String(200), nullable=False)
+    code_desc_ol:      Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    display_code:      Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    identify_code:     Mapped[int]           = mapped_column(Integer, nullable=False, default=0)
+    print_position:    Mapped[float]         = mapped_column(Numeric(13, 3), nullable=False, server_default='0')
+    active_flag:       Mapped[Optional[str]] = mapped_column(String(1), nullable=True, server_default='Y', default='Y')
+    parent_flag:       Mapped[str]           = mapped_column(String(1), nullable=False, server_default='N', default='N')
+    fix_flag:          Mapped[Optional[str]] = mapped_column(String(1), nullable=True, server_default='Y', default='Y')
+    enter_user_id:     Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    enter_desc:        Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    pass_user_id:      Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    pass_desc:         Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    varchar_1:         Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    varchar_2:         Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    varchar_3:         Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+
 
 class CfgCustomPage(Base):
     """Developer-authored React pages built in the Monaco IDE editor."""

@@ -72,6 +72,12 @@ const NAV_SECTIONS = [
       { to: '/admin/custom-pages', end: false, icon: FileCode2, label: 'Custom Pages', color: '#7c3aed' },
     ],
   },
+  {
+    label: 'Reference Data',
+    items: [
+      { to: '/admin/code-master', end: false, icon: BookOpen, label: 'Code Master', color: '#6366f1' },
+    ],
+  },
 ]
 
 export default function AdminShell() {

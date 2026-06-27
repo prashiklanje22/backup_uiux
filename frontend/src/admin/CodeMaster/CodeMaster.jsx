@@ -154,15 +154,24 @@ function CodeForm({ groupId, initial, onDone, onCancel }) {
 
 // ── New Group modal ───────────────────────────────────────────────────────────
 
-function NewGroupModal({ existingIds, onCreate, onClose }) {
-  const [gid, setGid] = useState('')
+function NewGroupModal({ onClose, onCreated }) {
+  const qc = useQueryClient()
+  const [name, setName] = useState('')
+
+  const mut = useMutation({
+    mutationFn: (n) => codeMasterApi.createGroup(n),
+    onSuccess: (data) => {
+      qc.invalidateQueries({ queryKey: ['cm-groups'] })
+      toast.success(`Group "${data.group_name}" created (ID ${data.code_group_id})`)
+      onCreated(data.code_group_id)
+      onClose()
+    },
+    onError: (e) => toast.error(e?.response?.data?.detail || 'Failed'),
+  })
 
   const submit = () => {
-    const id = Number(gid)
-    if (!id || id <= 0) return toast.error('Enter a valid positive Group ID')
-    if (existingIds.includes(id)) return toast.error(`Group ${id} already exists`)
-    onCreate(id)
-    onClose()
+    if (!name.trim()) return toast.error('Group name is required')
+    mut.mutate(name.trim())
   }
 
   return (
@@ -182,19 +191,19 @@ function NewGroupModal({ existingIds, onCreate, onClose }) {
         </div>
         <div className="px-5 py-5 space-y-4">
           <div>
-            <Label req>Group ID (number)</Label>
-            <input type="number" className={INP} style={inpSt} placeholder="e.g. 1"
-              autoFocus value={gid} onChange={e => setGid(e.target.value)}
+            <Label req>Group Name</Label>
+            <input type="text" className={INP} style={inpSt} placeholder="e.g. Gender, State, Employment Type"
+              autoFocus value={name} onChange={e => setName(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && submit()} />
             <p className="text-[11px] mt-1.5" style={{ color: 'var(--nav-icon-color)' }}>
-              Each group ID is a bucket of related lookup values.
+              ID is assigned automatically.
             </p>
           </div>
           <div className="flex gap-2">
-            <button onClick={submit}
-              className="flex-1 py-2 rounded-lg text-sm font-semibold text-white"
+            <button onClick={submit} disabled={mut.isPending}
+              className="flex-1 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-60"
               style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
-              Create Group
+              {mut.isPending ? 'Creating…' : 'Create Group'}
             </button>
             <button onClick={onClose}
               className="px-4 py-2 rounded-lg text-sm font-medium transition-all"
@@ -212,7 +221,7 @@ function NewGroupModal({ existingIds, onCreate, onClose }) {
 
 // ── Right panel — codes in selected group ─────────────────────────────────────
 
-function CodesPanel({ groupId }) {
+function CodesPanel({ groupId, groupName }) {
   const qc = useQueryClient()
   const [addOpen, setAddOpen]     = useState(false)
   const [editingId, setEditingId] = useState(null)
@@ -248,8 +257,9 @@ function CodesPanel({ groupId }) {
         <div className="flex items-center gap-2">
           <FolderOpen className="w-4 h-4" style={{ color: '#6366f1' }} />
           <span className="font-bold text-sm" style={{ color: 'var(--nav-active-text,#1e293b)' }}>
-            Group {groupId}
+            {groupName}
           </span>
+          <span className="text-[10px] font-mono" style={{ color: 'var(--nav-icon-color)' }}>#{groupId}</span>
           <span className="text-xs px-2 py-0.5 rounded-full font-medium"
             style={{ background: '#6366f118', color: '#6366f1' }}>
             {codes.length} code{codes.length !== 1 ? 's' : ''}
@@ -402,26 +412,14 @@ function CodesPanel({ groupId }) {
 export default function CodeMaster() {
   const [selectedGroup, setSelectedGroup] = useState(null)
   const [newGroupOpen, setNewGroupOpen]   = useState(false)
-  const [pendingGroups, setPendingGroups] = useState([]) // groups created but not yet in DB
 
-  const { data: dbGroups = [] } = useQuery({
+  const { data: allGroups = [] } = useQuery({
     queryKey: ['cm-groups'],
     queryFn:  codeMasterApi.groups,
     staleTime: 30_000,
   })
 
-  // Merge DB groups + pending (empty) groups the admin just created
-  const allGroups = [
-    ...dbGroups,
-    ...pendingGroups
-      .filter(id => !dbGroups.find(g => g.code_group_id === id))
-      .map(id => ({ code_group_id: id, count: 0 })),
-  ].sort((a, b) => a.code_group_id - b.code_group_id)
-
-  const handleNewGroup = (id) => {
-    setPendingGroups(p => [...p, id])
-    setSelectedGroup(id)
-  }
+  const handleCreated = (newId) => setSelectedGroup(newId)
 
   return (
     <div className="flex flex-col h-full" style={{ color: 'var(--nav-text)' }}>
@@ -483,7 +481,7 @@ export default function CodeMaster() {
                     {active
                       ? <FolderOpen className="w-3.5 h-3.5 flex-shrink-0" style={{ color: '#6366f1' }} />
                       : <Folder    className="w-3.5 h-3.5 flex-shrink-0" style={{ color: 'var(--nav-icon-color)' }} />}
-                    <span className="text-sm font-medium truncate">Group {g.code_group_id}</span>
+                    <span className="text-sm font-medium truncate">{g.group_name}</span>
                   </span>
                   <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full flex-shrink-0 ml-1"
                     style={{
@@ -514,7 +512,10 @@ export default function CodeMaster() {
                 </p>
               </div>
             )
-            : <CodesPanel groupId={selectedGroup} />
+            : <CodesPanel
+                groupId={selectedGroup}
+                groupName={allGroups.find(g => g.code_group_id === selectedGroup)?.group_name ?? `Group ${selectedGroup}`}
+              />
           }
         </div>
       </div>
@@ -522,8 +523,7 @@ export default function CodeMaster() {
       {/* New group modal */}
       {newGroupOpen && (
         <NewGroupModal
-          existingIds={allGroups.map(g => g.code_group_id)}
-          onCreate={handleNewGroup}
+          onCreated={handleCreated}
           onClose={() => setNewGroupOpen(false)}
         />
       )}

@@ -79,7 +79,7 @@ async def list_codes(
     return [_row(c) for c in result.scalars().all()]
 
 
-# ─── Distinct groups (for filter dropdown) ────────────────────────────────────
+# ─── Groups with counts ────────────────────────────────────────────────────────
 
 @router.get("/groups")
 async def list_groups(
@@ -87,12 +87,12 @@ async def list_groups(
     _cu: AuthUser     = Depends(get_current_user),
 ):
     result = await db.execute(
-        select(CodeMaster.code_group_id)
+        select(CodeMaster.code_group_id, func.count(CodeMaster.code_mst_id).label("cnt"))
         .where(CodeMaster.code_group_id.isnot(None))
-        .distinct()
+        .group_by(CodeMaster.code_group_id)
         .order_by(CodeMaster.code_group_id)
     )
-    return [r[0] for r in result.all()]
+    return [{"code_group_id": r[0], "count": r[1]} for r in result.all()]
 
 
 # ─── Create ───────────────────────────────────────────────────────────────────

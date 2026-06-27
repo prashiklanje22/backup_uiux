@@ -2,480 +2,531 @@ import React, { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
-  Plus, Pencil, Trash2, Search, X, ChevronDown, BookMarked,
-  CheckCircle2, XCircle, Lock, Unlock, Filter,
+  Plus, Pencil, Trash2, X, BookMarked, FolderOpen, Folder,
+  CheckCircle2, XCircle, Lock, ChevronRight, Save, RotateCcw,
 } from 'lucide-react'
 import { codeMasterApi } from '../../core/api/codeMasterApi'
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
+// ── Shared input style ────────────────────────────────────────────────────────
 
-const FLAG_BADGE = {
-  Y: <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-700"><CheckCircle2 className="w-3 h-3" />Y</span>,
-  N: <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-red-100 text-red-600"><XCircle className="w-3 h-3" />N</span>,
+const INP = 'w-full px-3 py-2 rounded-lg text-sm border outline-none transition-all focus:ring-2 focus:ring-indigo-200'
+const inpSt = {
+  background: 'var(--input-bg,#f8fafc)',
+  border:     '1px solid var(--input-border,#e2e8f0)',
+  color:      'var(--input-text,#1e293b)',
 }
+const selSt = { ...inpSt, cursor: 'pointer' }
 
-const EMPTY_FORM = {
-  code_group_id: '', code_sub_group_id: '', code_desc: '', code_desc_ol: '',
-  display_code: '', identify_code: 0, print_position: 0,
-  active_flag: 'Y', parent_flag: 'N', fix_flag: 'Y',
-  enter_desc: '', pass_desc: '',
-  varchar_1: '', varchar_2: '', varchar_3: '',
-}
-
-// ── Modal ─────────────────────────────────────────────────────────────────────
-
-function CodeModal({ editing, onClose }) {
-  const qc = useQueryClient()
-  const [form, setForm] = useState(editing
-    ? {
-        code_group_id:     editing.code_group_id     ?? '',
-        code_sub_group_id: editing.code_sub_group_id ?? '',
-        code_desc:         editing.code_desc         ?? '',
-        code_desc_ol:      editing.code_desc_ol      ?? '',
-        display_code:      editing.display_code      ?? '',
-        identify_code:     editing.identify_code     ?? 0,
-        print_position:    editing.print_position    ?? 0,
-        active_flag:       editing.active_flag       ?? 'Y',
-        parent_flag:       editing.parent_flag       ?? 'N',
-        fix_flag:          editing.fix_flag          ?? 'Y',
-        enter_desc:        editing.enter_desc        ?? '',
-        pass_desc:         editing.pass_desc         ?? '',
-        varchar_1:         editing.varchar_1         ?? '',
-        varchar_2:         editing.varchar_2         ?? '',
-        varchar_3:         editing.varchar_3         ?? '',
-      }
-    : { ...EMPTY_FORM })
-
-  const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
-
-  const mut = useMutation({
-    mutationFn: (data) => editing
-      ? codeMasterApi.update(editing.code_mst_id, data)
-      : codeMasterApi.create(data),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['code-master'] })
-      qc.invalidateQueries({ queryKey: ['code-master-groups'] })
-      toast.success(editing ? 'Record updated' : 'Record created')
-      onClose()
-    },
-    onError: (e) => toast.error(e?.response?.data?.detail || 'Save failed'),
-  })
-
-  const handleSubmit = (e) => {
-    e.preventDefault()
-    if (!form.code_desc.trim()) return toast.error('Description is required')
-    mut.mutate({
-      ...form,
-      code_group_id:     form.code_group_id     !== '' ? Number(form.code_group_id)     : null,
-      code_sub_group_id: form.code_sub_group_id !== '' ? Number(form.code_sub_group_id) : null,
-      identify_code:     Number(form.identify_code),
-      print_position:    Number(form.print_position),
-      varchar_1: form.varchar_1 || null,
-      varchar_2: form.varchar_2 || null,
-      varchar_3: form.varchar_3 || null,
-      enter_desc: form.enter_desc || null,
-      pass_desc:  form.pass_desc  || null,
-    })
-  }
-
-  const inp = 'w-full px-3 py-2 rounded-lg text-sm border outline-none transition-all focus:ring-2'
-  const inpStyle = {
-    background: 'var(--input-bg, #f8fafc)',
-    border: '1px solid var(--input-border, #e2e8f0)',
-    color: 'var(--input-text, #1e293b)',
-  }
-  const inpFocus = { '--tw-ring-color': '#6366f133' }
-
-  const selStyle = { ...inpStyle, cursor: 'pointer' }
-
-  const Label = ({ children, req }) => (
-    <label className="block text-[11px] font-semibold uppercase tracking-wide mb-1" style={{ color: 'var(--section-label, #94a3b8)' }}>
+function Label({ children, req }) {
+  return (
+    <label className="block text-[11px] font-bold uppercase tracking-wide mb-1"
+      style={{ color: 'var(--section-label,#94a3b8)' }}>
       {children}{req && <span className="text-red-500 ml-0.5">*</span>}
     </label>
   )
+}
+
+// ── Code form (inline below each row) ────────────────────────────────────────
+
+function CodeForm({ groupId, initial, onDone, onCancel }) {
+  const qc = useQueryClient()
+  const blank = {
+    code_group_id: groupId ?? '',
+    code_sub_group_id: '',
+    code_desc: '', code_desc_ol: '', display_code: '',
+    identify_code: 0, print_position: 0,
+    active_flag: 'Y', parent_flag: 'N', fix_flag: 'Y',
+    enter_desc: '', pass_desc: '',
+    varchar_1: '', varchar_2: '', varchar_3: '',
+  }
+  const [f, setF] = useState(initial
+    ? { ...initial, code_group_id: initial.code_group_id ?? '', code_sub_group_id: initial.code_sub_group_id ?? '', code_desc_ol: initial.code_desc_ol ?? '', display_code: initial.display_code ?? '', enter_desc: initial.enter_desc ?? '', pass_desc: initial.pass_desc ?? '', varchar_1: initial.varchar_1 ?? '', varchar_2: initial.varchar_2 ?? '', varchar_3: initial.varchar_3 ?? '' }
+    : blank)
+
+  const set = (k, v) => setF(p => ({ ...p, [k]: v }))
+
+  const mut = useMutation({
+    mutationFn: (data) => initial
+      ? codeMasterApi.update(initial.code_mst_id, data)
+      : codeMasterApi.create(data),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['cm-codes'] })
+      qc.invalidateQueries({ queryKey: ['cm-groups'] })
+      toast.success(initial ? 'Updated' : 'Added')
+      onDone()
+    },
+    onError: (e) => toast.error(e?.response?.data?.detail || 'Failed'),
+  })
+
+  const submit = () => {
+    if (!f.code_desc.trim()) return toast.error('Description required')
+    mut.mutate({
+      ...f,
+      code_group_id:     f.code_group_id     !== '' ? Number(f.code_group_id)     : null,
+      code_sub_group_id: f.code_sub_group_id !== '' ? Number(f.code_sub_group_id) : null,
+      identify_code:  Number(f.identify_code),
+      print_position: Number(f.print_position),
+      varchar_1: f.varchar_1 || null,
+      varchar_2: f.varchar_2 || null,
+      varchar_3: f.varchar_3 || null,
+      enter_desc: f.enter_desc || null,
+      pass_desc:  f.pass_desc  || null,
+    })
+  }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.45)', backdropFilter: 'blur(4px)' }}>
-      <div className="w-full max-w-2xl rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
-        style={{ background: 'var(--card-bg, #fff)', border: '1px solid var(--card-border, #e2e8f0)' }}>
+    <div className="rounded-xl p-4 mt-1 space-y-3"
+      style={{ background: 'var(--input-bg,#f8fafc)', border: '2px solid #6366f140' }}>
 
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 flex-shrink-0"
-          style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)', borderBottom: '1px solid rgba(255,255,255,0.15)' }}>
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: 'rgba(255,255,255,0.2)' }}>
-              <BookMarked className="w-4 h-4 text-white" />
-            </div>
-            <div>
-              <h2 className="text-white font-bold text-sm">{editing ? 'Edit Code' : 'New Code'}</h2>
-              <p className="text-purple-200 text-[11px]">{editing ? `ID: ${editing.code_mst_id}` : 'Add a new lookup value'}</p>
-            </div>
+      {/* Row 1 */}
+      <div className="grid grid-cols-4 gap-3">
+        <div><Label>Group ID</Label>
+          <input type="number" className={INP} style={inpSt} value={f.code_group_id}
+            onChange={e => set('code_group_id', e.target.value)} /></div>
+        <div><Label>Sub-Group ID</Label>
+          <input type="number" className={INP} style={inpSt} value={f.code_sub_group_id}
+            onChange={e => set('code_sub_group_id', e.target.value)} /></div>
+        <div><Label>Display Code</Label>
+          <input type="text" className={INP} style={inpSt} value={f.display_code}
+            onChange={e => set('display_code', e.target.value)} /></div>
+        <div><Label>Identify Code</Label>
+          <input type="number" className={INP} style={inpSt} value={f.identify_code}
+            onChange={e => set('identify_code', e.target.value)} /></div>
+      </div>
+
+      {/* Row 2 */}
+      <div className="grid grid-cols-2 gap-3">
+        <div><Label req>Description</Label>
+          <input type="text" className={INP} style={inpSt} placeholder="Label shown in dropdown"
+            value={f.code_desc} onChange={e => set('code_desc', e.target.value)} /></div>
+        <div><Label>Description (Other Language)</Label>
+          <input type="text" className={INP} style={inpSt} value={f.code_desc_ol}
+            onChange={e => set('code_desc_ol', e.target.value)} /></div>
+      </div>
+
+      {/* Row 3 — flags + position */}
+      <div className="grid grid-cols-4 gap-3">
+        <div><Label>Active</Label>
+          <select className={INP} style={selSt} value={f.active_flag} onChange={e => set('active_flag', e.target.value)}>
+            <option value="Y">Y</option><option value="N">N</option>
+          </select></div>
+        <div><Label>Parent</Label>
+          <select className={INP} style={selSt} value={f.parent_flag} onChange={e => set('parent_flag', e.target.value)}>
+            <option value="N">N</option><option value="Y">Y</option>
+          </select></div>
+        <div><Label>Fix</Label>
+          <select className={INP} style={selSt} value={f.fix_flag} onChange={e => set('fix_flag', e.target.value)}>
+            <option value="Y">Y</option><option value="N">N</option>
+          </select></div>
+        <div><Label>Print Position</Label>
+          <input type="number" step="0.001" className={INP} style={inpSt} value={f.print_position}
+            onChange={e => set('print_position', e.target.value)} /></div>
+      </div>
+
+      {/* Row 4 — spare + notes */}
+      <div className="grid grid-cols-3 gap-3">
+        {['varchar_1','varchar_2','varchar_3'].map(k => (
+          <div key={k}><Label>{k}</Label>
+            <input type="text" className={INP} style={inpSt} value={f[k]}
+              onChange={e => set(k, e.target.value)} /></div>
+        ))}
+      </div>
+
+      {/* Actions */}
+      <div className="flex items-center gap-2 pt-1">
+        <button type="button" onClick={submit} disabled={mut.isPending}
+          className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white transition-all disabled:opacity-60"
+          style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
+          <Save className="w-3.5 h-3.5" />
+          {mut.isPending ? 'Saving…' : initial ? 'Update' : 'Add'}
+        </button>
+        <button type="button" onClick={onCancel}
+          className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium transition-all"
+          style={{ border: '1px solid var(--card-border,#e2e8f0)', color: 'var(--nav-text)' }}
+          onMouseEnter={e => e.currentTarget.style.background = 'var(--nav-bg-hover)'}
+          onMouseLeave={e => e.currentTarget.style.background = ''}>
+          <RotateCcw className="w-3.5 h-3.5" />Cancel
+        </button>
+      </div>
+    </div>
+  )
+}
+
+// ── New Group modal ───────────────────────────────────────────────────────────
+
+function NewGroupModal({ existingIds, onCreate, onClose }) {
+  const [gid, setGid] = useState('')
+
+  const submit = () => {
+    const id = Number(gid)
+    if (!id || id <= 0) return toast.error('Enter a valid positive Group ID')
+    if (existingIds.includes(id)) return toast.error(`Group ${id} already exists`)
+    onCreate(id)
+    onClose()
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center"
+      style={{ background: 'rgba(0,0,0,0.4)', backdropFilter: 'blur(4px)' }}>
+      <div className="w-80 rounded-2xl shadow-2xl overflow-hidden"
+        style={{ background: 'var(--card-bg,#fff)', border: '1px solid var(--card-border,#e2e8f0)' }}>
+        <div className="flex items-center justify-between px-5 py-4"
+          style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
+          <div className="flex items-center gap-2">
+            <Folder className="w-4 h-4 text-white" />
+            <span className="text-white font-bold text-sm">New Group</span>
           </div>
-          <button onClick={onClose} className="w-8 h-8 rounded-lg flex items-center justify-center transition-all hover:bg-white/20">
+          <button onClick={onClose} className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-white/20 transition-all">
             <X className="w-4 h-4 text-white" />
           </button>
         </div>
-
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="overflow-y-auto flex-1 px-6 py-5 space-y-5">
-
-          {/* Group IDs */}
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <Label>Group ID</Label>
-              <input type="number" className={inp} style={inpStyle} placeholder="e.g. 1"
-                value={form.code_group_id} onChange={e => set('code_group_id', e.target.value)} />
-            </div>
-            <div>
-              <Label>Sub-Group ID</Label>
-              <input type="number" className={inp} style={inpStyle} placeholder="e.g. 10"
-                value={form.code_sub_group_id} onChange={e => set('code_sub_group_id', e.target.value)} />
-            </div>
-          </div>
-
-          {/* Description */}
+        <div className="px-5 py-5 space-y-4">
           <div>
-            <Label req>Description</Label>
-            <input type="text" className={inp} style={inpStyle} placeholder="Label shown in dropdown"
-              value={form.code_desc} onChange={e => set('code_desc', e.target.value)} />
+            <Label req>Group ID (number)</Label>
+            <input type="number" className={INP} style={inpSt} placeholder="e.g. 1"
+              autoFocus value={gid} onChange={e => setGid(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && submit()} />
+            <p className="text-[11px] mt-1.5" style={{ color: 'var(--nav-icon-color)' }}>
+              Each group ID is a bucket of related lookup values.
+            </p>
           </div>
-
-          {/* Description Other Language */}
-          <div>
-            <Label>Description (Other Language)</Label>
-            <input type="text" className={inp} style={inpStyle} placeholder="e.g. Hindi / regional text"
-              value={form.code_desc_ol} onChange={e => set('code_desc_ol', e.target.value)} />
+          <div className="flex gap-2">
+            <button onClick={submit}
+              className="flex-1 py-2 rounded-lg text-sm font-semibold text-white"
+              style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
+              Create Group
+            </button>
+            <button onClick={onClose}
+              className="px-4 py-2 rounded-lg text-sm font-medium transition-all"
+              style={{ border: '1px solid var(--card-border,#e2e8f0)', color: 'var(--nav-text)' }}
+              onMouseEnter={e => e.currentTarget.style.background = 'var(--nav-bg-hover)'}
+              onMouseLeave={e => e.currentTarget.style.background = ''}>
+              Cancel
+            </button>
           </div>
-
-          {/* Display Code + Identify Code + Print Position */}
-          <div className="grid grid-cols-3 gap-4">
-            <div>
-              <Label>Display Code</Label>
-              <input type="text" className={inp} style={inpStyle} placeholder="e.g. M"
-                value={form.display_code} onChange={e => set('display_code', e.target.value)} />
-            </div>
-            <div>
-              <Label>Identify Code</Label>
-              <input type="number" className={inp} style={inpStyle}
-                value={form.identify_code} onChange={e => set('identify_code', e.target.value)} />
-            </div>
-            <div>
-              <Label>Print Position</Label>
-              <input type="number" step="0.001" className={inp} style={inpStyle}
-                value={form.print_position} onChange={e => set('print_position', e.target.value)} />
-            </div>
-          </div>
-
-          {/* Flags */}
-          <div className="grid grid-cols-3 gap-4">
-            {[
-              { label: 'Active Flag', key: 'active_flag' },
-              { label: 'Parent Flag', key: 'parent_flag' },
-              { label: 'Fix Flag',    key: 'fix_flag'    },
-            ].map(({ label, key }) => (
-              <div key={key}>
-                <Label>{label}</Label>
-                <select className={inp} style={selStyle}
-                  value={form[key]} onChange={e => set(key, e.target.value)}>
-                  <option value="Y">Y</option>
-                  <option value="N">N</option>
-                </select>
-              </div>
-            ))}
-          </div>
-
-          {/* Notes */}
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <Label>Entry Note</Label>
-              <input type="text" className={inp} style={inpStyle} placeholder="enter_desc"
-                value={form.enter_desc} onChange={e => set('enter_desc', e.target.value)} />
-            </div>
-            <div>
-              <Label>Pass Note</Label>
-              <input type="text" className={inp} style={inpStyle} placeholder="pass_desc"
-                value={form.pass_desc} onChange={e => set('pass_desc', e.target.value)} />
-            </div>
-          </div>
-
-          {/* Spare columns */}
-          <div>
-            <Label>Spare Columns (varchar_1 / 2 / 3)</Label>
-            <div className="grid grid-cols-3 gap-3">
-              {['varchar_1', 'varchar_2', 'varchar_3'].map(k => (
-                <input key={k} type="text" className={inp} style={inpStyle} placeholder={k}
-                  value={form[k]} onChange={e => set(k, e.target.value)} />
-              ))}
-            </div>
-          </div>
-        </form>
-
-        {/* Footer */}
-        <div className="flex items-center justify-end gap-3 px-6 py-4 flex-shrink-0"
-          style={{ borderTop: '1px solid var(--card-border, #e2e8f0)', background: 'var(--footer-bg, #f8fafc)' }}>
-          <button type="button" onClick={onClose}
-            className="px-4 py-2 rounded-lg text-sm font-medium transition-all"
-            style={{ color: 'var(--nav-text)', border: '1px solid var(--card-border, #e2e8f0)' }}
-            onMouseEnter={e => e.currentTarget.style.background = 'var(--nav-bg-hover)'}
-            onMouseLeave={e => e.currentTarget.style.background = ''}>
-            Cancel
-          </button>
-          <button type="button" onClick={handleSubmit} disabled={mut.isPending}
-            className="px-5 py-2 rounded-lg text-sm font-semibold text-white transition-all disabled:opacity-60"
-            style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
-            {mut.isPending ? 'Saving…' : editing ? 'Update' : 'Create'}
-          </button>
         </div>
       </div>
     </div>
   )
 }
 
-// ── Main page ─────────────────────────────────────────────────────────────────
+// ── Right panel — codes in selected group ─────────────────────────────────────
 
-export default function CodeMaster() {
+function CodesPanel({ groupId }) {
   const qc = useQueryClient()
-  const [modalOpen, setModal] = useState(false)
-  const [editing, setEditing]   = useState(null)
-  const [search, setSearch]     = useState('')
-  const [filterGroup, setFilterGroup] = useState('')
-  const [filterActive, setFilterActive] = useState('')
+  const [addOpen, setAddOpen]     = useState(false)
+  const [editingId, setEditingId] = useState(null)
 
-  const params = {}
-  if (filterGroup)  params.code_group_id = Number(filterGroup)
-  if (filterActive) params.active_flag   = filterActive
-
-  const { data: rows = [], isLoading } = useQuery({
-    queryKey: ['code-master', params],
-    queryFn:  () => codeMasterApi.list(params),
-    staleTime: 30_000,
+  const { data: codes = [], isLoading } = useQuery({
+    queryKey: ['cm-codes', groupId],
+    queryFn:  () => codeMasterApi.list({ code_group_id: groupId }),
+    staleTime: 20_000,
+    enabled: groupId != null,
   })
 
-  const { data: groups = [] } = useQuery({
-    queryKey: ['code-master-groups'],
-    queryFn:  codeMasterApi.groups,
-    staleTime: 60_000,
-  })
-
-  const deleteMut = useMutation({
+  const delMut = useMutation({
     mutationFn: codeMasterApi.remove,
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['code-master'] })
-      qc.invalidateQueries({ queryKey: ['code-master-groups'] })
-      toast.success('Record deleted')
+      qc.invalidateQueries({ queryKey: ['cm-codes', groupId] })
+      qc.invalidateQueries({ queryKey: ['cm-groups'] })
+      toast.success('Deleted')
     },
     onError: (e) => toast.error(e?.response?.data?.detail || 'Delete failed'),
   })
 
-  const handleDelete = (row) => {
+  const handleDel = (row) => {
     if (row.fix_flag === 'Y') return toast.error('Cannot delete a fixed record')
     if (!window.confirm(`Delete "${row.code_desc}"?`)) return
-    deleteMut.mutate(row.code_mst_id)
-  }
-
-  const openNew  = () => { setEditing(null); setModal(true) }
-  const openEdit = (r) => { setEditing(r);   setModal(true) }
-
-  const filtered = rows.filter(r =>
-    !search || r.code_desc.toLowerCase().includes(search.toLowerCase()) ||
-    (r.display_code || '').toLowerCase().includes(search.toLowerCase())
-  )
-
-  const total   = rows.length
-  const active  = rows.filter(r => r.active_flag === 'Y').length
-  const inactive = rows.filter(r => r.active_flag === 'N').length
-
-  const clearFilters = () => { setFilterGroup(''); setFilterActive(''); setSearch('') }
-
-  const sel = 'px-3 py-2 rounded-lg text-sm border outline-none transition-all'
-  const selStyle = {
-    background: 'var(--input-bg, #f8fafc)',
-    border: '1px solid var(--input-border, #e2e8f0)',
-    color: 'var(--input-text, #1e293b)',
-    cursor: 'pointer',
+    delMut.mutate(row.code_mst_id)
   }
 
   return (
-    <div className="p-6 space-y-6 min-h-full" style={{ color: 'var(--nav-text)' }}>
-
-      {/* ── Header ── */}
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
+    <div className="flex flex-col h-full">
+      {/* Panel header */}
+      <div className="flex items-center justify-between px-5 py-3 flex-shrink-0"
+        style={{ borderBottom: '1px solid var(--card-border,#e2e8f0)' }}>
+        <div className="flex items-center gap-2">
+          <FolderOpen className="w-4 h-4" style={{ color: '#6366f1' }} />
+          <span className="font-bold text-sm" style={{ color: 'var(--nav-active-text,#1e293b)' }}>
+            Group {groupId}
+          </span>
+          <span className="text-xs px-2 py-0.5 rounded-full font-medium"
+            style={{ background: '#6366f118', color: '#6366f1' }}>
+            {codes.length} code{codes.length !== 1 ? 's' : ''}
+          </span>
+        </div>
+        {!addOpen && (
+          <button onClick={() => { setAddOpen(true); setEditingId(null) }}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition-all hover:opacity-90"
             style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
-            <BookMarked className="w-5 h-5 text-white" />
+            <Plus className="w-3.5 h-3.5" />Add
+          </button>
+        )}
+      </div>
+
+      {/* Inline add form */}
+      {addOpen && (
+        <div className="px-4 py-3 flex-shrink-0"
+          style={{ borderBottom: '1px solid var(--card-border,#e2e8f0)', background: 'var(--input-bg,#f8fafc)' }}>
+          <p className="text-xs font-bold mb-2" style={{ color: '#6366f1' }}>+ New Code in Group {groupId}</p>
+          <CodeForm
+            groupId={groupId}
+            initial={null}
+            onDone={() => setAddOpen(false)}
+            onCancel={() => setAddOpen(false)}
+          />
+        </div>
+      )}
+
+      {/* Code list */}
+      <div className="flex-1 overflow-y-auto">
+        {isLoading && (
+          <div className="p-5 space-y-2">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="h-12 rounded-xl animate-pulse" style={{ background: 'var(--card-border,#e2e8f0)' }} />
+            ))}
+          </div>
+        )}
+
+        {!isLoading && codes.length === 0 && (
+          <div className="flex flex-col items-center justify-center h-full py-16 text-center px-6">
+            <div className="w-12 h-12 rounded-2xl flex items-center justify-center mb-3"
+              style={{ background: '#6366f110' }}>
+              <BookMarked className="w-6 h-6" style={{ color: '#6366f1' }} />
+            </div>
+            <p className="text-sm font-medium" style={{ color: 'var(--nav-active-text)' }}>No codes yet</p>
+            <p className="text-xs mt-1" style={{ color: 'var(--nav-icon-color)' }}>Click "Add" to create the first value in this group.</p>
+          </div>
+        )}
+
+        {!isLoading && codes.length > 0 && (
+          <div className="p-3 space-y-1">
+            {codes.map(row => (
+              <div key={row.code_mst_id}>
+                {/* Code row */}
+                <div className="rounded-xl px-4 py-3 flex items-center gap-3 transition-all group"
+                  style={{
+                    border: editingId === row.code_mst_id
+                      ? '2px solid #6366f140'
+                      : '1px solid var(--card-border,#e2e8f0)',
+                    background: editingId === row.code_mst_id
+                      ? 'var(--input-bg,#f8fafc)'
+                      : 'var(--card-bg,#fff)',
+                  }}>
+
+                  {/* Left — identity */}
+                  <div className="flex items-center gap-2 flex-1 min-w-0">
+                    {/* Active dot */}
+                    <span className="w-2 h-2 rounded-full flex-shrink-0"
+                      style={{ background: row.active_flag === 'Y' ? '#10b981' : '#f59e0b' }} />
+
+                    {/* Description */}
+                    <span className="font-semibold text-sm truncate" style={{ color: 'var(--nav-active-text,#1e293b)' }}>
+                      {row.code_desc}
+                    </span>
+
+                    {/* Display code chip */}
+                    {row.display_code && (
+                      <span className="px-2 py-0.5 rounded font-mono text-[11px] flex-shrink-0"
+                        style={{ background: '#0ea5e918', color: '#0284c7' }}>
+                        {row.display_code}
+                      </span>
+                    )}
+
+                    {/* Parent badge */}
+                    {row.parent_flag === 'Y' && (
+                      <span className="px-2 py-0.5 rounded text-[10px] font-bold flex-shrink-0"
+                        style={{ background: '#8b5cf615', color: '#7c3aed' }}>PARENT</span>
+                    )}
+
+                    {/* Fix lock */}
+                    {row.fix_flag === 'Y' && (
+                      <Lock className="w-3 h-3 flex-shrink-0" style={{ color: '#f59e0b' }} />
+                    )}
+                  </div>
+
+                  {/* Right — ID + actions */}
+                  <div className="flex items-center gap-2 flex-shrink-0">
+                    <span className="text-[11px] font-mono" style={{ color: 'var(--nav-icon-color)' }}>
+                      #{row.code_mst_id}
+                    </span>
+
+                    <button
+                      onClick={() => {
+                        if (editingId === row.code_mst_id) { setEditingId(null) }
+                        else { setEditingId(row.code_mst_id); setAddOpen(false) }
+                      }}
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all"
+                      style={{
+                        background: editingId === row.code_mst_id ? '#6366f1' : '#6366f110',
+                        color:      editingId === row.code_mst_id ? '#fff'    : '#6366f1',
+                      }}>
+                      <Pencil className="w-3 h-3" />
+                      {editingId === row.code_mst_id ? 'Close' : 'Modify'}
+                    </button>
+
+                    <button onClick={() => handleDel(row)}
+                      title={row.fix_flag === 'Y' ? 'Fixed — cannot delete' : 'Delete'}
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all"
+                      style={{
+                        background: row.fix_flag === 'Y' ? '#f1f5f9' : '#ef444410',
+                        color:      row.fix_flag === 'Y' ? '#cbd5e1' : '#ef4444',
+                      }}>
+                      <Trash2 className="w-3 h-3" />Delete
+                    </button>
+                  </div>
+                </div>
+
+                {/* Inline edit form */}
+                {editingId === row.code_mst_id && (
+                  <div className="ml-4 mt-1">
+                    <CodeForm
+                      groupId={groupId}
+                      initial={row}
+                      onDone={() => setEditingId(null)}
+                      onCancel={() => setEditingId(null)}
+                    />
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ── Main ─────────────────────────────────────────────────────────────────────
+
+export default function CodeMaster() {
+  const [selectedGroup, setSelectedGroup] = useState(null)
+  const [newGroupOpen, setNewGroupOpen]   = useState(false)
+  const [pendingGroups, setPendingGroups] = useState([]) // groups created but not yet in DB
+
+  const { data: dbGroups = [] } = useQuery({
+    queryKey: ['cm-groups'],
+    queryFn:  codeMasterApi.groups,
+    staleTime: 30_000,
+  })
+
+  // Merge DB groups + pending (empty) groups the admin just created
+  const allGroups = [
+    ...dbGroups,
+    ...pendingGroups
+      .filter(id => !dbGroups.find(g => g.code_group_id === id))
+      .map(id => ({ code_group_id: id, count: 0 })),
+  ].sort((a, b) => a.code_group_id - b.code_group_id)
+
+  const handleNewGroup = (id) => {
+    setPendingGroups(p => [...p, id])
+    setSelectedGroup(id)
+  }
+
+  return (
+    <div className="flex flex-col h-full" style={{ color: 'var(--nav-text)' }}>
+
+      {/* ── Page header ── */}
+      <div className="flex items-center justify-between px-6 py-4 flex-shrink-0"
+        style={{ borderBottom: '1px solid var(--card-border,#e2e8f0)' }}>
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl flex items-center justify-center"
+            style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
+            <BookMarked className="w-4.5 h-4.5 text-white" style={{ width: 18, height: 18 }} />
           </div>
           <div>
-            <h1 className="text-xl font-bold" style={{ color: 'var(--nav-active-text, #1e293b)' }}>Code Master</h1>
-            <p className="text-xs" style={{ color: 'var(--nav-icon-color, #94a3b8)' }}>
-              Central reference data — powers all dynamic dropdowns
+            <h1 className="font-bold text-base" style={{ color: 'var(--nav-active-text,#1e293b)' }}>Code Master</h1>
+            <p className="text-[11px]" style={{ color: 'var(--nav-icon-color)' }}>
+              Select a group on the left, then add or modify its codes on the right
             </p>
           </div>
         </div>
-        <button onClick={openNew}
-          className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-white transition-all hover:opacity-90 active:scale-95"
-          style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)', boxShadow: '0 4px 14px rgba(99,102,241,0.35)' }}>
-          <Plus className="w-4 h-4" />
-          Add Code
-        </button>
       </div>
 
-      {/* ── Stats ── */}
-      <div className="grid grid-cols-3 gap-4">
-        {[
-          { label: 'Total Codes', value: total,   color: '#6366f1', icon: BookMarked },
-          { label: 'Active',      value: active,  color: '#10b981', icon: CheckCircle2 },
-          { label: 'Inactive',    value: inactive, color: '#f59e0b', icon: XCircle },
-        ].map(({ label, value, color, icon: Icon }) => (
-          <div key={label} className="rounded-2xl p-4 flex items-center gap-4"
-            style={{ background: 'var(--card-bg, #fff)', border: '1px solid var(--card-border, #e2e8f0)', boxShadow: '0 1px 8px rgba(0,0,0,0.04)' }}>
-            <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
-              style={{ background: `${color}18` }}>
-              <Icon className="w-5 h-5" style={{ color }} />
-            </div>
-            <div>
-              <p className="text-2xl font-bold leading-none" style={{ color }}>{isLoading ? '—' : value}</p>
-              <p className="text-xs mt-0.5" style={{ color: 'var(--nav-icon-color)' }}>{label}</p>
-            </div>
+      {/* ── Two-panel body ── */}
+      <div className="flex flex-1 overflow-hidden">
+
+        {/* ── Left panel — Groups ── */}
+        <div className="w-56 flex-shrink-0 flex flex-col"
+          style={{ borderRight: '1px solid var(--card-border,#e2e8f0)', background: 'var(--sidebar-bg,#f8fafc)' }}>
+
+          {/* Add group button */}
+          <div className="p-3 flex-shrink-0" style={{ borderBottom: '1px solid var(--card-border,#e2e8f0)' }}>
+            <button onClick={() => setNewGroupOpen(true)}
+              className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold text-white transition-all hover:opacity-90"
+              style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
+              <Plus className="w-3.5 h-3.5" />New Group
+            </button>
           </div>
-        ))}
-      </div>
 
-      {/* ── Filter bar ── */}
-      <div className="rounded-2xl p-4 flex items-center gap-3 flex-wrap"
-        style={{ background: 'var(--card-bg, #fff)', border: '1px solid var(--card-border, #e2e8f0)' }}>
-        <Filter className="w-4 h-4 flex-shrink-0" style={{ color: 'var(--nav-icon-color)' }} />
-
-        {/* Search */}
-        <div className="relative flex-1 min-w-[180px]">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5" style={{ color: 'var(--nav-icon-color)' }} />
-          <input type="text" placeholder="Search description or code…"
-            className="w-full pl-8 pr-3 py-2 rounded-lg text-sm border outline-none"
-            style={{ background: 'var(--input-bg,#f8fafc)', border: '1px solid var(--input-border,#e2e8f0)', color: 'var(--input-text,#1e293b)' }}
-            value={search} onChange={e => setSearch(e.target.value)} />
-        </div>
-
-        {/* Group filter */}
-        <select className={sel} style={selStyle}
-          value={filterGroup} onChange={e => setFilterGroup(e.target.value)}>
-          <option value="">All Groups</option>
-          {groups.map(g => <option key={g} value={g}>Group {g}</option>)}
-        </select>
-
-        {/* Active flag filter */}
-        <select className={sel} style={selStyle}
-          value={filterActive} onChange={e => setFilterActive(e.target.value)}>
-          <option value="">All Status</option>
-          <option value="Y">Active (Y)</option>
-          <option value="N">Inactive (N)</option>
-        </select>
-
-        {(search || filterGroup || filterActive) && (
-          <button onClick={clearFilters}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium transition-all"
-            style={{ color: '#ef4444', background: '#fef2f2', border: '1px solid #fecaca' }}>
-            <X className="w-3 h-3" />Clear
-          </button>
-        )}
-
-        <span className="ml-auto text-xs font-medium" style={{ color: 'var(--nav-icon-color)' }}>
-          {filtered.length} record{filtered.length !== 1 ? 's' : ''}
-        </span>
-      </div>
-
-      {/* ── Table ── */}
-      <div className="rounded-2xl overflow-hidden"
-        style={{ background: 'var(--card-bg,#fff)', border: '1px solid var(--card-border,#e2e8f0)', boxShadow: '0 1px 8px rgba(0,0,0,0.04)' }}>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr style={{ background: 'var(--table-header-bg, #f8fafc)', borderBottom: '2px solid var(--card-border,#e2e8f0)' }}>
-                {['ID', 'Grp', 'Sub-Grp', 'Description', 'Display Code', 'Identify', 'Position', 'Active', 'Parent', 'Fix', 'Actions'].map(h => (
-                  <th key={h} className="px-4 py-3 text-left text-[11px] font-bold uppercase tracking-wide whitespace-nowrap"
-                    style={{ color: 'var(--section-label, #94a3b8)' }}>
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {isLoading && Array.from({ length: 6 }).map((_, i) => (
-                <tr key={i} style={{ borderBottom: '1px solid var(--card-border,#e2e8f0)' }}>
-                  {Array.from({ length: 11 }).map((_, j) => (
-                    <td key={j} className="px-4 py-3">
-                      <div className="h-4 rounded animate-pulse" style={{ background: 'var(--card-border,#e2e8f0)', width: j === 3 ? 140 : 50 }} />
-                    </td>
-                  ))}
-                </tr>
-              ))}
-
-              {!isLoading && filtered.length === 0 && (
-                <tr>
-                  <td colSpan={11} className="px-4 py-12 text-center text-sm" style={{ color: 'var(--nav-icon-color)' }}>
-                    No records found. {!rows.length && 'Click "Add Code" to create the first entry.'}
-                  </td>
-                </tr>
-              )}
-
-              {!isLoading && filtered.map((row, idx) => (
-                <tr key={row.code_mst_id}
+          {/* Group list */}
+          <div className="flex-1 overflow-y-auto py-2">
+            {allGroups.length === 0 && (
+              <p className="text-xs text-center px-4 pt-6" style={{ color: 'var(--nav-icon-color)' }}>
+                No groups yet.<br />Click "New Group" to start.
+              </p>
+            )}
+            {allGroups.map(g => {
+              const active = selectedGroup === g.code_group_id
+              return (
+                <button key={g.code_group_id}
+                  onClick={() => setSelectedGroup(g.code_group_id)}
+                  className="w-full flex items-center justify-between px-3 py-2.5 text-left transition-all"
                   style={{
-                    borderBottom: '1px solid var(--card-border,#e2e8f0)',
-                    background: idx % 2 === 0 ? 'transparent' : 'var(--table-alt-bg, rgba(99,102,241,0.02))',
-                    transition: 'background 0.15s',
+                    background:  active ? 'var(--nav-active-bg,rgba(99,102,241,0.1))' : 'transparent',
+                    borderLeft:  active ? '3px solid #6366f1' : '3px solid transparent',
+                    color:       active ? '#6366f1' : 'var(--nav-text)',
                   }}
-                  onMouseEnter={e => e.currentTarget.style.background = 'var(--nav-bg-hover,rgba(99,102,241,0.06))'}
-                  onMouseLeave={e => e.currentTarget.style.background = idx % 2 === 0 ? 'transparent' : 'var(--table-alt-bg,rgba(99,102,241,0.02))'}>
+                  onMouseEnter={e => { if (!active) e.currentTarget.style.background = 'var(--nav-bg-hover)' }}
+                  onMouseLeave={e => { if (!active) e.currentTarget.style.background = 'transparent' }}>
+                  <span className="flex items-center gap-2 min-w-0">
+                    {active
+                      ? <FolderOpen className="w-3.5 h-3.5 flex-shrink-0" style={{ color: '#6366f1' }} />
+                      : <Folder    className="w-3.5 h-3.5 flex-shrink-0" style={{ color: 'var(--nav-icon-color)' }} />}
+                    <span className="text-sm font-medium truncate">Group {g.code_group_id}</span>
+                  </span>
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full flex-shrink-0 ml-1"
+                    style={{
+                      background: active ? '#6366f125' : 'var(--badge-bg,#f1f5f9)',
+                      color:      active ? '#6366f1'   : 'var(--nav-icon-color)',
+                    }}>
+                    {g.count}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
 
-                  <td className="px-4 py-3 font-mono text-xs" style={{ color: 'var(--nav-icon-color)' }}>{row.code_mst_id}</td>
-                  <td className="px-4 py-3">
-                    {row.code_group_id != null
-                      ? <span className="px-2 py-0.5 rounded-md text-[11px] font-bold" style={{ background: '#6366f118', color: '#6366f1' }}>{row.code_group_id}</span>
-                      : <span style={{ color: 'var(--nav-icon-color)' }}>—</span>}
-                  </td>
-                  <td className="px-4 py-3 text-xs" style={{ color: 'var(--nav-icon-color)' }}>{row.code_sub_group_id ?? '—'}</td>
-                  <td className="px-4 py-3 font-medium max-w-[200px] truncate" title={row.code_desc}>{row.code_desc}</td>
-                  <td className="px-4 py-3">
-                    {row.display_code
-                      ? <span className="px-2 py-0.5 rounded font-mono text-[11px]" style={{ background: '#0ea5e918', color: '#0284c7' }}>{row.display_code}</span>
-                      : <span style={{ color: 'var(--nav-icon-color)' }}>—</span>}
-                  </td>
-                  <td className="px-4 py-3 text-xs" style={{ color: 'var(--nav-icon-color)' }}>{row.identify_code}</td>
-                  <td className="px-4 py-3 text-xs" style={{ color: 'var(--nav-icon-color)' }}>{row.print_position}</td>
-                  <td className="px-4 py-3">{FLAG_BADGE[row.active_flag] ?? row.active_flag}</td>
-                  <td className="px-4 py-3">{FLAG_BADGE[row.parent_flag] ?? row.parent_flag}</td>
-                  <td className="px-4 py-3">
-                    {row.fix_flag === 'Y'
-                      ? <span title="Fixed"><Lock className="w-3.5 h-3.5 inline" style={{ color: '#f59e0b' }} /></span>
-                      : <span title="Editable"><Unlock className="w-3.5 h-3.5 inline" style={{ color: '#94a3b8' }} /></span>}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      <button onClick={() => openEdit(row)} title="Edit"
-                        className="w-7 h-7 rounded-lg flex items-center justify-center transition-all"
-                        style={{ color: '#6366f1', background: '#6366f110' }}
-                        onMouseEnter={e => e.currentTarget.style.background = '#6366f125'}
-                        onMouseLeave={e => e.currentTarget.style.background = '#6366f110'}>
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button onClick={() => handleDelete(row)} title={row.fix_flag === 'Y' ? 'Fixed — cannot delete' : 'Delete'}
-                        className="w-7 h-7 rounded-lg flex items-center justify-center transition-all"
-                        style={{ color: row.fix_flag === 'Y' ? '#cbd5e1' : '#ef4444', background: row.fix_flag === 'Y' ? '#f1f5f9' : '#ef444410' }}
-                        onMouseEnter={e => { if (row.fix_flag !== 'Y') e.currentTarget.style.background = '#ef444425' }}
-                        onMouseLeave={e => { if (row.fix_flag !== 'Y') e.currentTarget.style.background = '#ef444410' }}>
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        {/* ── Right panel — Codes ── */}
+        <div className="flex-1 overflow-hidden"
+          style={{ background: 'var(--card-bg,#fff)' }}>
+          {selectedGroup == null
+            ? (
+              <div className="flex flex-col items-center justify-center h-full text-center px-8">
+                <div className="w-16 h-16 rounded-3xl flex items-center justify-center mb-4"
+                  style={{ background: '#6366f110' }}>
+                  <ChevronRight className="w-8 h-8" style={{ color: '#6366f1' }} />
+                </div>
+                <p className="font-semibold text-sm" style={{ color: 'var(--nav-active-text)' }}>Select a group</p>
+                <p className="text-xs mt-1" style={{ color: 'var(--nav-icon-color)' }}>
+                  Pick a group from the left panel to view and manage its codes.
+                </p>
+              </div>
+            )
+            : <CodesPanel groupId={selectedGroup} />
+          }
         </div>
       </div>
 
-      {/* Modal */}
-      {modalOpen && <CodeModal editing={editing} onClose={() => setModal(false)} />}
+      {/* New group modal */}
+      {newGroupOpen && (
+        <NewGroupModal
+          existingIds={allGroups.map(g => g.code_group_id)}
+          onCreate={handleNewGroup}
+          onClose={() => setNewGroupOpen(false)}
+        />
+      )}
     </div>
   )
 }

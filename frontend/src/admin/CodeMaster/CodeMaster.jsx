@@ -26,22 +26,32 @@ function Label({ children, req }) {
   )
 }
 
-// ── Code form (inline below each row) ────────────────────────────────────────
+// ── Code form (inline) ────────────────────────────────────────────────────────
+// parentCodes: codes with parent_flag='Y' in this group (for the dropdown)
 
-function CodeForm({ groupId, initial, onDone, onCancel }) {
+function CodeForm({ groupId, initial, parentCodes = [], onDone, onCancel }) {
   const qc = useQueryClient()
-  const blank = {
-    code_group_id: groupId ?? '',
-    code_sub_group_id: '',
-    code_desc: '', code_desc_ol: '', display_code: '',
-    identify_code: 0, print_position: 0,
-    active_flag: 'Y', parent_flag: 'N', fix_flag: 'Y',
-    enter_desc: '', pass_desc: '',
-    varchar_1: '', varchar_2: '', varchar_3: '',
-  }
-  const [f, setF] = useState(initial
-    ? { ...initial, code_group_id: initial.code_group_id ?? '', code_sub_group_id: initial.code_sub_group_id ?? '', code_desc_ol: initial.code_desc_ol ?? '', display_code: initial.display_code ?? '', enter_desc: initial.enter_desc ?? '', pass_desc: initial.pass_desc ?? '', varchar_1: initial.varchar_1 ?? '', varchar_2: initial.varchar_2 ?? '', varchar_3: initial.varchar_3 ?? '' }
-    : blank)
+
+  const initParentId = initial
+    ? (initial.code_sub_group_id ?? '')
+    : ''
+  const initIsParent = initial ? initial.parent_flag === 'Y' : false
+
+  const [isParent, setIsParent] = useState(initIsParent)
+  const [parentId, setParentId] = useState(String(initParentId))
+  const [f, setF] = useState({
+    code_desc:     initial?.code_desc     ?? '',
+    code_desc_ol:  initial?.code_desc_ol  ?? '',
+    display_code:  initial?.display_code  ?? '',
+    identify_code: initial?.identify_code ?? 0,
+    print_position:initial?.print_position ?? 0,
+    active_flag:   initial?.active_flag   ?? 'Y',
+    fix_flag:      initial?.fix_flag      ?? 'Y',
+    enter_desc:    initial?.enter_desc    ?? '',
+    varchar_1:     initial?.varchar_1     ?? '',
+    varchar_2:     initial?.varchar_2     ?? '',
+    varchar_3:     initial?.varchar_3     ?? '',
+  })
 
   const set = (k, v) => setF(p => ({ ...p, [k]: v }))
 
@@ -62,15 +72,16 @@ function CodeForm({ groupId, initial, onDone, onCancel }) {
     if (!f.code_desc.trim()) return toast.error('Description required')
     mut.mutate({
       ...f,
-      code_group_id:     f.code_group_id     !== '' ? Number(f.code_group_id)     : null,
-      code_sub_group_id: f.code_sub_group_id !== '' ? Number(f.code_sub_group_id) : null,
-      identify_code:  Number(f.identify_code),
-      print_position: Number(f.print_position),
-      varchar_1: f.varchar_1 || null,
-      varchar_2: f.varchar_2 || null,
-      varchar_3: f.varchar_3 || null,
+      code_group_id:     groupId ?? null,
+      parent_flag:       isParent ? 'Y' : 'N',
+      code_sub_group_id: isParent ? null : (parentId !== '' ? Number(parentId) : null),
+      identify_code:     Number(f.identify_code),
+      print_position:    Number(f.print_position),
+      varchar_1:  f.varchar_1  || null,
+      varchar_2:  f.varchar_2  || null,
+      varchar_3:  f.varchar_3  || null,
       enter_desc: f.enter_desc || null,
-      pass_desc:  f.pass_desc  || null,
+      pass_desc:  null,
     })
   }
 
@@ -78,52 +89,68 @@ function CodeForm({ groupId, initial, onDone, onCancel }) {
     <div className="rounded-xl p-4 mt-1 space-y-3"
       style={{ background: 'var(--input-bg,#f8fafc)', border: '2px solid #6366f140' }}>
 
-      {/* Row 1 */}
-      <div className="grid grid-cols-4 gap-3">
-        <div><Label>Group ID</Label>
-          <input type="number" className={INP} style={inpSt} value={f.code_group_id}
-            onChange={e => set('code_group_id', e.target.value)} /></div>
-        <div><Label>Sub-Group ID</Label>
-          <input type="number" className={INP} style={inpSt} value={f.code_sub_group_id}
-            onChange={e => set('code_sub_group_id', e.target.value)} /></div>
+      {/* Is Parent toggle */}
+      <div className="flex items-center gap-3">
+        <button type="button" onClick={() => { setIsParent(p => !p); setParentId('') }}
+          className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all"
+          style={{
+            background: isParent ? '#8b5cf6' : 'var(--card-border,#e2e8f0)',
+            color:      isParent ? '#fff'    : 'var(--nav-text)',
+          }}>
+          {isParent ? '★ Parent code' : '○ Child code'}
+        </button>
+        {!isParent && parentCodes.length > 0 && (
+          <div className="flex items-center gap-2 flex-1">
+            <span className="text-[11px] font-bold uppercase tracking-wide" style={{ color: 'var(--section-label,#94a3b8)' }}>Under</span>
+            <select className={INP} style={selSt} value={parentId} onChange={e => setParentId(e.target.value)}>
+              <option value="">— No parent —</option>
+              {parentCodes.map(p => (
+                <option key={p.code_mst_id} value={p.code_mst_id}>{p.code_desc}</option>
+              ))}
+            </select>
+          </div>
+        )}
+      </div>
+
+      {/* Description row */}
+      <div className="grid grid-cols-2 gap-3">
+        <div><Label req>Description</Label>
+          <input type="text" className={INP} style={inpSt} placeholder="Label shown in dropdown"
+            autoFocus value={f.code_desc} onChange={e => set('code_desc', e.target.value)} /></div>
+        <div><Label>Description (Other Language)</Label>
+          <input type="text" className={INP} style={inpSt} value={f.code_desc_ol}
+            onChange={e => set('code_desc_ol', e.target.value)} /></div>
+      </div>
+
+      {/* Display + Identify + Position */}
+      <div className="grid grid-cols-3 gap-3">
         <div><Label>Display Code</Label>
           <input type="text" className={INP} style={inpSt} value={f.display_code}
             onChange={e => set('display_code', e.target.value)} /></div>
         <div><Label>Identify Code</Label>
           <input type="number" className={INP} style={inpSt} value={f.identify_code}
             onChange={e => set('identify_code', e.target.value)} /></div>
-      </div>
-
-      {/* Row 2 */}
-      <div className="grid grid-cols-2 gap-3">
-        <div><Label req>Description</Label>
-          <input type="text" className={INP} style={inpSt} placeholder="Label shown in dropdown"
-            value={f.code_desc} onChange={e => set('code_desc', e.target.value)} /></div>
-        <div><Label>Description (Other Language)</Label>
-          <input type="text" className={INP} style={inpSt} value={f.code_desc_ol}
-            onChange={e => set('code_desc_ol', e.target.value)} /></div>
-      </div>
-
-      {/* Row 3 — flags + position */}
-      <div className="grid grid-cols-4 gap-3">
-        <div><Label>Active</Label>
-          <select className={INP} style={selSt} value={f.active_flag} onChange={e => set('active_flag', e.target.value)}>
-            <option value="Y">Y</option><option value="N">N</option>
-          </select></div>
-        <div><Label>Parent</Label>
-          <select className={INP} style={selSt} value={f.parent_flag} onChange={e => set('parent_flag', e.target.value)}>
-            <option value="N">N</option><option value="Y">Y</option>
-          </select></div>
-        <div><Label>Fix</Label>
-          <select className={INP} style={selSt} value={f.fix_flag} onChange={e => set('fix_flag', e.target.value)}>
-            <option value="Y">Y</option><option value="N">N</option>
-          </select></div>
         <div><Label>Print Position</Label>
           <input type="number" step="0.001" className={INP} style={inpSt} value={f.print_position}
             onChange={e => set('print_position', e.target.value)} /></div>
       </div>
 
-      {/* Row 4 — spare + notes */}
+      {/* Flags */}
+      <div className="grid grid-cols-3 gap-3">
+        <div><Label>Active</Label>
+          <select className={INP} style={selSt} value={f.active_flag} onChange={e => set('active_flag', e.target.value)}>
+            <option value="Y">Y</option><option value="N">N</option>
+          </select></div>
+        <div><Label>Fix</Label>
+          <select className={INP} style={selSt} value={f.fix_flag} onChange={e => set('fix_flag', e.target.value)}>
+            <option value="Y">Y</option><option value="N">N</option>
+          </select></div>
+        <div><Label>Entry Note</Label>
+          <input type="text" className={INP} style={inpSt} value={f.enter_desc}
+            onChange={e => set('enter_desc', e.target.value)} /></div>
+      </div>
+
+      {/* Spare */}
       <div className="grid grid-cols-3 gap-3">
         {['varchar_1','varchar_2','varchar_3'].map(k => (
           <div key={k}><Label>{k}</Label>
@@ -132,10 +159,9 @@ function CodeForm({ groupId, initial, onDone, onCancel }) {
         ))}
       </div>
 
-      {/* Actions */}
       <div className="flex items-center gap-2 pt-1">
         <button type="button" onClick={submit} disabled={mut.isPending}
-          className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white transition-all disabled:opacity-60"
+          className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-60"
           style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
           <Save className="w-3.5 h-3.5" />
           {mut.isPending ? 'Saving…' : initial ? 'Update' : 'Add'}
@@ -219,6 +245,75 @@ function NewGroupModal({ onClose, onCreated }) {
   )
 }
 
+// ── Single code row ───────────────────────────────────────────────────────────
+
+function CodeRow({ row, indent, editingId, setEditingId, setAddOpen, handleDel, groupId, parentCodes }) {
+  const active = editingId === row.code_mst_id
+  return (
+    <div style={{ marginLeft: indent ? 28 : 0 }}>
+      <div className="rounded-xl px-4 py-2.5 flex items-center gap-3 transition-all"
+        style={{
+          border:     active ? '2px solid #6366f140' : '1px solid var(--card-border,#e2e8f0)',
+          background: active ? 'var(--input-bg,#f8fafc)' : indent ? 'var(--table-alt-bg,rgba(99,102,241,0.02))' : 'var(--card-bg,#fff)',
+        }}>
+
+        {/* Indent connector */}
+        {indent && (
+          <span className="flex-shrink-0 text-xs" style={{ color: 'var(--section-label,#cbd5e1)' }}>└</span>
+        )}
+
+        {/* Active dot */}
+        <span className="w-2 h-2 rounded-full flex-shrink-0"
+          style={{ background: row.active_flag === 'Y' ? '#10b981' : '#f59e0b' }} />
+
+        {/* Description */}
+        <span className="font-semibold text-sm truncate flex-1" style={{ color: 'var(--nav-active-text,#1e293b)' }}>
+          {row.code_desc}
+        </span>
+
+        {row.display_code && (
+          <span className="px-2 py-0.5 rounded font-mono text-[11px] flex-shrink-0"
+            style={{ background: '#0ea5e918', color: '#0284c7' }}>
+            {row.display_code}
+          </span>
+        )}
+
+        {row.parent_flag === 'Y' && (
+          <span className="px-2 py-0.5 rounded text-[10px] font-bold flex-shrink-0"
+            style={{ background: '#8b5cf615', color: '#7c3aed' }}>PARENT</span>
+        )}
+
+        {row.fix_flag === 'Y' && (
+          <Lock className="w-3 h-3 flex-shrink-0" style={{ color: '#f59e0b' }} />
+        )}
+
+        <span className="text-[11px] font-mono flex-shrink-0" style={{ color: 'var(--nav-icon-color)' }}>
+          #{row.code_mst_id}
+        </span>
+
+        <button onClick={() => { setEditingId(active ? null : row.code_mst_id); setAddOpen(false) }}
+          className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all flex-shrink-0"
+          style={{ background: active ? '#6366f1' : '#6366f110', color: active ? '#fff' : '#6366f1' }}>
+          <Pencil className="w-3 h-3" />{active ? 'Close' : 'Modify'}
+        </button>
+
+        <button onClick={() => handleDel(row)}
+          className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all flex-shrink-0"
+          style={{ background: row.fix_flag === 'Y' ? '#f1f5f9' : '#ef444410', color: row.fix_flag === 'Y' ? '#cbd5e1' : '#ef4444' }}>
+          <Trash2 className="w-3 h-3" />Delete
+        </button>
+      </div>
+
+      {active && (
+        <div className="mt-1" style={{ marginLeft: indent ? 0 : 4 }}>
+          <CodeForm groupId={groupId} initial={row} parentCodes={parentCodes}
+            onDone={() => setEditingId(null)} onCancel={() => setEditingId(null)} />
+        </div>
+      )}
+    </div>
+  )
+}
+
 // ── Right panel — codes in selected group ─────────────────────────────────────
 
 function CodesPanel({ groupId, groupName }) {
@@ -249,6 +344,14 @@ function CodesPanel({ groupId, groupName }) {
     delMut.mutate(row.code_mst_id)
   }
 
+  // Build tree: parents first, children indented under their parent
+  const parents  = codes.filter(c => c.parent_flag === 'Y')
+  const children = codes.filter(c => c.parent_flag === 'N')
+  const childrenOf = (parentId) => children.filter(c => c.code_sub_group_id === parentId)
+  const orphans = children.filter(c => !c.code_sub_group_id || !parents.find(p => p.code_mst_id === c.code_sub_group_id))
+
+  const rowProps = { editingId, setEditingId, setAddOpen, handleDel, groupId, parentCodes: parents }
+
   return (
     <div className="flex flex-col h-full">
       {/* Panel header */}
@@ -256,9 +359,7 @@ function CodesPanel({ groupId, groupName }) {
         style={{ borderBottom: '1px solid var(--card-border,#e2e8f0)' }}>
         <div className="flex items-center gap-2">
           <FolderOpen className="w-4 h-4" style={{ color: '#6366f1' }} />
-          <span className="font-bold text-sm" style={{ color: 'var(--nav-active-text,#1e293b)' }}>
-            {groupName}
-          </span>
+          <span className="font-bold text-sm" style={{ color: 'var(--nav-active-text,#1e293b)' }}>{groupName}</span>
           <span className="text-[10px] font-mono" style={{ color: 'var(--nav-icon-color)' }}>#{groupId}</span>
           <span className="text-xs px-2 py-0.5 rounded-full font-medium"
             style={{ background: '#6366f118', color: '#6366f1' }}>
@@ -267,7 +368,7 @@ function CodesPanel({ groupId, groupName }) {
         </div>
         {!addOpen && (
           <button onClick={() => { setAddOpen(true); setEditingId(null) }}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white transition-all hover:opacity-90"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white hover:opacity-90"
             style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
             <Plus className="w-3.5 h-3.5" />Add
           </button>
@@ -278,30 +379,25 @@ function CodesPanel({ groupId, groupName }) {
       {addOpen && (
         <div className="px-4 py-3 flex-shrink-0"
           style={{ borderBottom: '1px solid var(--card-border,#e2e8f0)', background: 'var(--input-bg,#f8fafc)' }}>
-          <p className="text-xs font-bold mb-2" style={{ color: '#6366f1' }}>+ New Code in Group {groupId}</p>
-          <CodeForm
-            groupId={groupId}
-            initial={null}
-            onDone={() => setAddOpen(false)}
-            onCancel={() => setAddOpen(false)}
-          />
+          <p className="text-xs font-bold mb-2" style={{ color: '#6366f1' }}>+ New Code in {groupName}</p>
+          <CodeForm groupId={groupId} initial={null} parentCodes={parents}
+            onDone={() => setAddOpen(false)} onCancel={() => setAddOpen(false)} />
         </div>
       )}
 
-      {/* Code list */}
+      {/* Tree list */}
       <div className="flex-1 overflow-y-auto">
         {isLoading && (
           <div className="p-5 space-y-2">
             {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="h-12 rounded-xl animate-pulse" style={{ background: 'var(--card-border,#e2e8f0)' }} />
+              <div key={i} className="h-11 rounded-xl animate-pulse" style={{ background: 'var(--card-border,#e2e8f0)' }} />
             ))}
           </div>
         )}
 
         {!isLoading && codes.length === 0 && (
           <div className="flex flex-col items-center justify-center h-full py-16 text-center px-6">
-            <div className="w-12 h-12 rounded-2xl flex items-center justify-center mb-3"
-              style={{ background: '#6366f110' }}>
+            <div className="w-12 h-12 rounded-2xl flex items-center justify-center mb-3" style={{ background: '#6366f110' }}>
               <BookMarked className="w-6 h-6" style={{ color: '#6366f1' }} />
             </div>
             <p className="text-sm font-medium" style={{ color: 'var(--nav-active-text)' }}>No codes yet</p>
@@ -310,96 +406,32 @@ function CodesPanel({ groupId, groupName }) {
         )}
 
         {!isLoading && codes.length > 0 && (
-          <div className="p-3 space-y-1">
-            {codes.map(row => (
-              <div key={row.code_mst_id}>
-                {/* Code row */}
-                <div className="rounded-xl px-4 py-3 flex items-center gap-3 transition-all group"
-                  style={{
-                    border: editingId === row.code_mst_id
-                      ? '2px solid #6366f140'
-                      : '1px solid var(--card-border,#e2e8f0)',
-                    background: editingId === row.code_mst_id
-                      ? 'var(--input-bg,#f8fafc)'
-                      : 'var(--card-bg,#fff)',
-                  }}>
-
-                  {/* Left — identity */}
-                  <div className="flex items-center gap-2 flex-1 min-w-0">
-                    {/* Active dot */}
-                    <span className="w-2 h-2 rounded-full flex-shrink-0"
-                      style={{ background: row.active_flag === 'Y' ? '#10b981' : '#f59e0b' }} />
-
-                    {/* Description */}
-                    <span className="font-semibold text-sm truncate" style={{ color: 'var(--nav-active-text,#1e293b)' }}>
-                      {row.code_desc}
-                    </span>
-
-                    {/* Display code chip */}
-                    {row.display_code && (
-                      <span className="px-2 py-0.5 rounded font-mono text-[11px] flex-shrink-0"
-                        style={{ background: '#0ea5e918', color: '#0284c7' }}>
-                        {row.display_code}
-                      </span>
-                    )}
-
-                    {/* Parent badge */}
-                    {row.parent_flag === 'Y' && (
-                      <span className="px-2 py-0.5 rounded text-[10px] font-bold flex-shrink-0"
-                        style={{ background: '#8b5cf615', color: '#7c3aed' }}>PARENT</span>
-                    )}
-
-                    {/* Fix lock */}
-                    {row.fix_flag === 'Y' && (
-                      <Lock className="w-3 h-3 flex-shrink-0" style={{ color: '#f59e0b' }} />
-                    )}
-                  </div>
-
-                  {/* Right — ID + actions */}
-                  <div className="flex items-center gap-2 flex-shrink-0">
-                    <span className="text-[11px] font-mono" style={{ color: 'var(--nav-icon-color)' }}>
-                      #{row.code_mst_id}
-                    </span>
-
-                    <button
-                      onClick={() => {
-                        if (editingId === row.code_mst_id) { setEditingId(null) }
-                        else { setEditingId(row.code_mst_id); setAddOpen(false) }
-                      }}
-                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all"
-                      style={{
-                        background: editingId === row.code_mst_id ? '#6366f1' : '#6366f110',
-                        color:      editingId === row.code_mst_id ? '#fff'    : '#6366f1',
-                      }}>
-                      <Pencil className="w-3 h-3" />
-                      {editingId === row.code_mst_id ? 'Close' : 'Modify'}
-                    </button>
-
-                    <button onClick={() => handleDel(row)}
-                      title={row.fix_flag === 'Y' ? 'Fixed — cannot delete' : 'Delete'}
-                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all"
-                      style={{
-                        background: row.fix_flag === 'Y' ? '#f1f5f9' : '#ef444410',
-                        color:      row.fix_flag === 'Y' ? '#cbd5e1' : '#ef4444',
-                      }}>
-                      <Trash2 className="w-3 h-3" />Delete
-                    </button>
-                  </div>
-                </div>
-
-                {/* Inline edit form */}
-                {editingId === row.code_mst_id && (
-                  <div className="ml-4 mt-1">
-                    <CodeForm
-                      groupId={groupId}
-                      initial={row}
-                      onDone={() => setEditingId(null)}
-                      onCancel={() => setEditingId(null)}
-                    />
-                  </div>
-                )}
+          <div className="p-3 space-y-1.5">
+            {/* Parents with their children */}
+            {parents.map(parent => (
+              <div key={parent.code_mst_id} className="space-y-1">
+                <CodeRow row={parent} indent={false} {...rowProps} />
+                {childrenOf(parent.code_mst_id).map(child => (
+                  <CodeRow key={child.code_mst_id} row={child} indent={true} {...rowProps} />
+                ))}
               </div>
             ))}
+
+            {/* Orphan children (no parent assigned) */}
+            {orphans.length > 0 && (
+              <>
+                {parents.length > 0 && (
+                  <div className="flex items-center gap-2 py-1 px-1">
+                    <div className="flex-1 h-px" style={{ background: 'var(--card-border,#e2e8f0)' }} />
+                    <span className="text-[10px] font-bold uppercase tracking-wide" style={{ color: 'var(--section-label,#94a3b8)' }}>No Parent</span>
+                    <div className="flex-1 h-px" style={{ background: 'var(--card-border,#e2e8f0)' }} />
+                  </div>
+                )}
+                {orphans.map(row => (
+                  <CodeRow key={row.code_mst_id} row={row} indent={false} {...rowProps} />
+                ))}
+              </>
+            )}
           </div>
         )}
       </div>

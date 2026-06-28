@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 GFP Deploy Agent — runs on the HOST machine (not inside Docker).
-Listens on localhost:9998, executes deploy.sh, streams logs.
+Listens on localhost:9998, executes deploy commands, streams logs.
 
 Usage:
     python3 deploy_agent.py
@@ -27,13 +27,29 @@ PROJECT_ROOT  = Path(__file__).resolve().parent          # directory of this fil
 DEPLOY_SCRIPT = PROJECT_ROOT / "deploy.sh"
 TOKEN         = os.environ.get("DEPLOY_TOKEN", "gfp-deploy-2024")
 
+# ── action definitions ────────────────────────────────────────────────────────
+
+ACTION_CMDS = {
+    # Fast restart — no image rebuild (picks up bind-mounted generated files)
+    "docker_restart":   [["docker", "compose", "restart"]],
+    # Full rebuild — rebuilds Docker images (needed for pip/npm changes)
+    "docker_rebuild":   [["docker", "compose", "up", "-d", "--build"]],
+    # Git only
+    "git_pull":         [["git", "pull"]],
+    # Pull + full rebuild
+    "pull_and_rebuild": [["git", "pull"], ["docker", "compose", "up", "-d", "--build"]],
+    # Legacy: runs deploy.sh (git pull + rebuild combined)
+    "deploy":           None,
+}
+
 # ── job store ─────────────────────────────────────────────────────────────────
 
 _jobs: dict[str, dict] = {}
 _lock = threading.Lock()
 
 
-def _run_job(job_id: str, root: Path, script: Path) -> None:
+def _run_script(job_id: str, root: Path, script: Path) -> None:
+    """Legacy runner — executes deploy.sh."""
     try:
         proc = subprocess.Popen(
             ["/bin/bash", str(script)],
@@ -61,6 +77,40 @@ def _run_job(job_id: str, root: Path, script: Path) -> None:
             _jobs[job_id]["status"] = "error"
 
 
+def _run_commands(job_id: str, root: Path, cmds: list) -> None:
+    """Run a list of commands sequentially, streaming output."""
+    try:
+        for cmd in cmds:
+            with _lock:
+                _jobs[job_id]["logs"].append(f"$ {' '.join(cmd)}\n")
+            proc = subprocess.Popen(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                cwd=str(root),
+            )
+            assert proc.stdout
+            for raw in proc.stdout:
+                line = raw.decode(errors="replace")
+                with _lock:
+                    _jobs[job_id]["logs"].append(line)
+            proc.wait()
+            with _lock:
+                rc = proc.returncode
+                _jobs[job_id]["returncode"] = rc
+                if rc != 0:
+                    _jobs[job_id]["status"] = "error"
+                    _jobs[job_id]["logs"].append(f"\n[FAILED] exit code {rc}\n")
+                    return
+        with _lock:
+            _jobs[job_id]["status"] = "done"
+            _jobs[job_id]["logs"].append("\n[COMPLETED SUCCESSFULLY]\n")
+    except Exception as exc:
+        with _lock:
+            _jobs[job_id]["logs"].append(f"[ERROR] {exc}\n")
+            _jobs[job_id]["status"] = "error"
+
+
 # ── HTTP handler ──────────────────────────────────────────────────────────────
 
 class Handler(BaseHTTPRequestHandler):
@@ -75,6 +125,15 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def _read_body(self) -> dict:
+        length = int(self.headers.get("Content-Length", 0))
+        if not length:
+            return {}
+        try:
+            return json.loads(self.rfile.read(length))
+        except Exception:
+            return {}
 
     def do_GET(self):
         parsed = urlparse(self.path)
@@ -118,17 +177,32 @@ class Handler(BaseHTTPRequestHandler):
         if not self._auth():
             self._json(403, {"error": "forbidden"}); return
 
-        # POST /start
+        # POST /start  —  body: {"action": "docker_restart"}
         if self.path == "/start":
+            body   = self._read_body()
+            action = body.get("action", "deploy")
+
+            if action not in ACTION_CMDS:
+                self._json(400, {"error": f"Unknown action: {action}"}); return
+
             job_id = str(uuid.uuid4())[:8]
             with _lock:
                 _jobs[job_id] = {"status": "running", "logs": [], "returncode": None}
 
-            t = threading.Thread(
-                target=_run_job,
-                args=(job_id, PROJECT_ROOT, DEPLOY_SCRIPT),
-                daemon=True,
-            )
+            cmds = ACTION_CMDS[action]
+            if cmds is None:
+                # legacy path: run deploy.sh
+                t = threading.Thread(
+                    target=_run_script,
+                    args=(job_id, PROJECT_ROOT, DEPLOY_SCRIPT),
+                    daemon=True,
+                )
+            else:
+                t = threading.Thread(
+                    target=_run_commands,
+                    args=(job_id, PROJECT_ROOT, cmds),
+                    daemon=True,
+                )
             t.start()
             self._json(200, {"job_id": job_id})
             return
@@ -152,15 +226,16 @@ def main():
     DEPLOY_SCRIPT = PROJECT_ROOT / "deploy.sh"
 
     if not DEPLOY_SCRIPT.exists():
-        print(f"[ERROR] deploy.sh not found at {DEPLOY_SCRIPT}", file=sys.stderr)
-        sys.exit(1)
+        print(f"[WARN] deploy.sh not found at {DEPLOY_SCRIPT} (legacy deploy action unavailable)",
+              file=sys.stderr)
 
-    os.chmod(DEPLOY_SCRIPT, 0o755)
+    if DEPLOY_SCRIPT.exists():
+        os.chmod(DEPLOY_SCRIPT, 0o755)
 
     print(f"GFP Deploy Agent")
     print(f"  listening : localhost:{args.port}")
     print(f"  project   : {PROJECT_ROOT}")
-    print(f"  script    : {DEPLOY_SCRIPT}")
+    print(f"  actions   : {', '.join(ACTION_CMDS.keys())}")
     print(f"  token env : DEPLOY_TOKEN (current: {'set' if os.environ.get('DEPLOY_TOKEN') else 'default'})")
     print()
 

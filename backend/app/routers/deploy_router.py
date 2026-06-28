@@ -138,7 +138,10 @@ async def get_info(user=Depends(get_current_user)):
 
 
 class StartRequest(BaseModel):
-    action: str  # git_pull | docker_rebuild | pull_and_rebuild
+    action: str  # git_pull | docker_restart | docker_rebuild | pull_and_rebuild
+
+
+ALLOWED_ACTIONS = {"git_pull", "docker_restart", "docker_rebuild", "pull_and_rebuild"}
 
 
 @router.post("/start")
@@ -150,7 +153,7 @@ async def start_job(
     if not user.is_superuser:
         raise HTTPException(403, "Admin only")
 
-    if req.action not in ("git_pull", "docker_rebuild", "pull_and_rebuild"):
+    if req.action not in ALLOWED_ACTIONS:
         raise HTTPException(400, f"Unknown action: {req.action}")
 
     # ── agent mode (Docker / production) ─────────────────────────────────────
@@ -160,6 +163,7 @@ async def start_job(
                 r = await c.post(
                     f"{AGENT_BASE}/start",
                     headers=_AGENT_HEADERS,
+                    json={"action": req.action},   # pass action so agent runs the right command
                 )
             data = r.json()
             job_id = data["job_id"]
@@ -176,6 +180,7 @@ async def start_job(
     # ── direct mode (dev / uvicorn on host) ───────────────────────────────────
     ACTION_CMDS = {
         "git_pull":         [["git", "pull"]],
+        "docker_restart":   [["docker", "compose", "restart"]],
         "docker_rebuild":   [["docker", "compose", "up", "-d", "--build"]],
         "pull_and_rebuild": [["git", "pull"], ["docker", "compose", "up", "-d", "--build"]],
     }

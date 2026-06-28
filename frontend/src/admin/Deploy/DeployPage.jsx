@@ -4,7 +4,7 @@ import {
   GitBranch, GitPullRequest, RefreshCw, Terminal,
   CheckCircle, XCircle, Loader2, Package, Clock,
   Rocket, RotateCcw, Copy, Trash2, ChevronRight,
-  AlertTriangle, Wifi, WifiOff,
+  AlertTriangle, Wifi, WifiOff, Zap,
 } from 'lucide-react'
 
 // ─── log line colorizer ───────────────────────────────────────────────────────
@@ -252,6 +252,17 @@ export default function DeployPage() {
           <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">Actions</p>
           <div className="flex flex-wrap gap-3">
             <button
+              onClick={() => runAction('docker_restart')}
+              disabled={isRunning}
+              className="flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-xl shadow-sm transition-colors"
+              title="Fast restart — picks up newly generated pages without rebuilding the image"
+            >
+              {isRunning
+                ? <Loader2 className="h-4 w-4 animate-spin" />
+                : <Zap className="h-4 w-4" />}
+              Restart Services
+            </button>
+            <button
               onClick={() => runAction('git_pull')}
               disabled={isRunning}
               className="flex items-center gap-2 px-4 py-2.5 bg-sky-600 hover:bg-sky-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-xl shadow-sm transition-colors"
@@ -278,6 +289,11 @@ export default function DeployPage() {
               Pull + Rebuild
             </button>
           </div>
+          <p className="mt-3 text-[11px] text-slate-400">
+            <span className="font-semibold text-emerald-600">Restart Services</span> — fast restart after generating pages (5–10s, no rebuild).&nbsp;
+            <span className="font-semibold text-orange-500">Rebuild Docker</span> — full image rebuild (use when adding packages).&nbsp;
+            <span className="font-semibold text-indigo-600">Pull + Rebuild</span> — git pull then full rebuild.
+          </p>
           {isRunning && (
             <p className="mt-3 text-xs text-amber-600 flex items-center gap-1.5">
               <Loader2 className="h-3.5 w-3.5 animate-spin" />

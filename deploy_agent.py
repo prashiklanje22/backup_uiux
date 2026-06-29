@@ -34,6 +34,8 @@ ACTION_CMDS = {
     "docker_restart":     [["docker", "compose", "restart"]],
     # Rebuild frontend only — picks up newly generated routes.jsx (faster than full rebuild)
     "rebuild_frontend":   [["docker", "compose", "up", "-d", "--build", "--no-deps", "frontend"]],
+    # Rebuild backend only — picks up new Python deps / code changes
+    "rebuild_backend":    [["docker", "compose", "up", "-d", "--build", "--no-deps", "backend"]],
     # Full rebuild — rebuilds all Docker images (needed for pip/npm package changes)
     "docker_rebuild":     [["docker", "compose", "up", "-d", "--build"]],
     # Git only

@@ -30,4 +30,4 @@ CMD ["sh", "-c", \
    echo '>>> Building frontend...' && \
    npm run build && \
    echo '>>> Build complete, starting server...' && \
-   serve -s dist -l 80"]
+   serve -s dist -l tcp://0.0.0.0:80"]

@@ -32,6 +32,11 @@ services:
         VITE_API_BASE: ${VITE_API_BASE:-/tool/api}
     container_name: ${COMPOSE_PROJECT_NAME:-gfp}_frontend
     restart: unless-stopped
+    volumes:
+      # Generated files (routes.jsx, page components) are written by the backend
+      # via its bind mount. Mounting the same directory here lets the runtime
+      # npm build (in CMD) see the current routes.jsx when the container starts.
+      - ./frontend/src/generated:/app/src/generated
     ports:
       - "${FRONTEND_PORT:-8088}:80"
     depends_on:

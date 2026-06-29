@@ -299,6 +299,11 @@ export default function Sidebar({ open = false }) {
   const inboxUrgent  = inboxItems.filter(a => ['BREACHED', 'AT_RISK'].includes(a.sla_status)).length
   const inboxFormSet = new Set(inboxFormCodes)
 
+  console.log('[Sidebar] GENERATED_ROUTES:', GENERATED_ROUTES.length)
+  console.log('[Sidebar] dbForms:', dbForms.length, 'loaded:', dbFormsLoaded)
+  console.log('[Sidebar] dbFormCodes:', [...dbFormCodes])
+  console.log('[Sidebar] user:', user?.username, 'superuser:', user?.is_superuser)
+
   const visibleRoutes = !user || !dbFormsLoaded
     ? []
     : user.is_superuser
@@ -306,6 +311,8 @@ export default function Sidebar({ open = false }) {
       : accessLoaded
         ? GENERATED_ROUTES.filter(r => dbFormCodes.has(r.table_code) && (accessibleFormCodes || []).includes(r.table_code))
         : []
+
+  console.log('[Sidebar] visibleRoutes:', visibleRoutes.length)
 
   const nonInboxRoutes = visibleRoutes.filter(r => !inboxFormSet.has(r.table_code))
 

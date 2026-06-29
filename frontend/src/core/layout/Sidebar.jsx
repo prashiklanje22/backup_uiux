@@ -238,7 +238,7 @@ export default function Sidebar({ open = false }) {
     staleTime: 60_000,
   })
 
-  const { data: dbForms = [] } = useQuery({
+  const { data: dbForms = [], isSuccess: dbFormsLoaded } = useQuery({
     queryKey: ['form-workflow-forms'],
     queryFn:  formWorkflowApi.listForms,
     staleTime: 60_000,
@@ -256,6 +256,9 @@ export default function Sidebar({ open = false }) {
     acc[m.module_code] = { name: m.module_name, icon: m.icon || '📁', order: m.order_index ?? 99 }
     return acc
   }, {})
+
+  // Only show a form if it exists in BOTH routes.jsx and the database
+  const dbFormCodes = new Set(dbForms.map(f => f.table_code))
 
   const formOrderMap = dbForms.reduce((acc, f) => {
     acc[f.table_code] = f.order_index ?? 99
@@ -296,23 +299,25 @@ export default function Sidebar({ open = false }) {
   const inboxUrgent  = inboxItems.filter(a => ['BREACHED', 'AT_RISK'].includes(a.sla_status)).length
   const inboxFormSet = new Set(inboxFormCodes)
 
-  const visibleRoutes = !user
+  const visibleRoutes = !user || !dbFormsLoaded
     ? []
     : user.is_superuser
-      ? GENERATED_ROUTES
+      ? GENERATED_ROUTES.filter(r => dbFormCodes.has(r.table_code))
       : accessLoaded
-        ? GENERATED_ROUTES.filter(r => (accessibleFormCodes || []).includes(r.table_code))
+        ? GENERATED_ROUTES.filter(r => dbFormCodes.has(r.table_code) && (accessibleFormCodes || []).includes(r.table_code))
         : []
 
   const nonInboxRoutes = visibleRoutes.filter(r => !inboxFormSet.has(r.table_code))
 
   const activeCodes = [...new Set(nonInboxRoutes.map(r => formModuleMap[r.table_code] || r.module_code))]
+  // Module group only renders if a record exists in cfg_modules (no fallback to raw code)
   const activeModules = activeCodes
+    .filter(code => !!moduleMetaMap[code])
     .map(code => ({
       code,
-      name:  moduleMetaMap[code]?.name  || code.replace(/_/g, ' '),
-      icon:  moduleMetaMap[code]?.icon  || '📁',
-      order: moduleMetaMap[code]?.order ?? 99,
+      name:  moduleMetaMap[code].name,
+      icon:  moduleMetaMap[code].icon || '📁',
+      order: moduleMetaMap[code].order ?? 99,
     }))
     .sort((a, b) => a.order - b.order)
 

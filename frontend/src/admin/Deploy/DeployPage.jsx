@@ -4,7 +4,7 @@ import {
   GitBranch, GitPullRequest, RefreshCw, Terminal,
   CheckCircle, XCircle, Loader2, Package, Clock,
   Rocket, RotateCcw, Copy, Trash2, ChevronRight,
-  AlertTriangle, Wifi, WifiOff, Zap,
+  AlertTriangle, Wifi, WifiOff, Zap, Monitor,
 } from 'lucide-react'
 
 // ─── log line colorizer ───────────────────────────────────────────────────────
@@ -255,12 +255,23 @@ export default function DeployPage() {
               onClick={() => runAction('docker_restart')}
               disabled={isRunning}
               className="flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-xl shadow-sm transition-colors"
-              title="Fast restart — picks up newly generated pages without rebuilding the image"
+              title="Fast restart — restarts backend, picks up bind-mounted generated Python files"
             >
               {isRunning
                 ? <Loader2 className="h-4 w-4 animate-spin" />
                 : <Zap className="h-4 w-4" />}
               Restart Services
+            </button>
+            <button
+              onClick={() => runAction('rebuild_frontend')}
+              disabled={isRunning}
+              className="flex items-center gap-2 px-4 py-2.5 bg-violet-600 hover:bg-violet-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm font-semibold rounded-xl shadow-sm transition-colors"
+              title="Rebuild only the frontend container — use after generating new pages so they appear in the sidebar"
+            >
+              {isRunning
+                ? <Loader2 className="h-4 w-4 animate-spin" />
+                : <Monitor className="h-4 w-4" />}
+              Rebuild Frontend
             </button>
             <button
               onClick={() => runAction('git_pull')}
@@ -290,8 +301,9 @@ export default function DeployPage() {
             </button>
           </div>
           <p className="mt-3 text-[11px] text-slate-400">
-            <span className="font-semibold text-emerald-600">Restart Services</span> — fast restart after generating pages (5–10s, no rebuild).&nbsp;
-            <span className="font-semibold text-orange-500">Rebuild Docker</span> — full image rebuild (use when adding packages).&nbsp;
+            <span className="font-semibold text-emerald-600">Restart Services</span> — fast restart, picks up new Python routers (5–10s).&nbsp;
+            <span className="font-semibold text-violet-600">Rebuild Frontend</span> — rebuilds only the UI bundle after generating new pages (~2 min).&nbsp;
+            <span className="font-semibold text-orange-500">Rebuild Docker</span> — full image rebuild for all containers.&nbsp;
             <span className="font-semibold text-indigo-600">Pull + Rebuild</span> — git pull then full rebuild.
           </p>
           {isRunning && (

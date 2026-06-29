@@ -30,16 +30,18 @@ TOKEN         = os.environ.get("DEPLOY_TOKEN", "gfp-deploy-2024")
 # ── action definitions ────────────────────────────────────────────────────────
 
 ACTION_CMDS = {
-    # Fast restart — no image rebuild (picks up bind-mounted generated files)
-    "docker_restart":   [["docker", "compose", "restart"]],
-    # Full rebuild — rebuilds Docker images (needed for pip/npm changes)
-    "docker_rebuild":   [["docker", "compose", "up", "-d", "--build"]],
+    # Fast restart — no image rebuild (picks up bind-mounted generated files on backend)
+    "docker_restart":     [["docker", "compose", "restart"]],
+    # Rebuild frontend only — picks up newly generated routes.jsx (faster than full rebuild)
+    "rebuild_frontend":   [["docker", "compose", "up", "-d", "--build", "--no-deps", "frontend"]],
+    # Full rebuild — rebuilds all Docker images (needed for pip/npm package changes)
+    "docker_rebuild":     [["docker", "compose", "up", "-d", "--build"]],
     # Git only
-    "git_pull":         [["git", "pull"]],
+    "git_pull":           [["git", "pull"]],
     # Pull + full rebuild
-    "pull_and_rebuild": [["git", "pull"], ["docker", "compose", "up", "-d", "--build"]],
+    "pull_and_rebuild":   [["git", "pull"], ["docker", "compose", "up", "-d", "--build"]],
     # Legacy: runs deploy.sh (git pull + rebuild combined)
-    "deploy":           None,
+    "deploy":             None,
 }
 
 # ── job store ─────────────────────────────────────────────────────────────────

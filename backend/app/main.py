@@ -690,13 +690,21 @@ app.include_router(deploy_router,    prefix="/api")
 app.include_router(audit_admin_router, prefix="/api")
 
 # ─── Auto-register generated routers ─────────────────────────────────────────
+# Wrapped in try/except per router so a single bad generated file cannot crash
+# the entire backend on startup.
 import app.generated.routers as gen_routers_pkg
 for _, module_name, _ in pkgutil.iter_modules(gen_routers_pkg.__path__):
     if module_name == "__init__":
         continue
-    module = importlib.import_module(f"app.generated.routers.{module_name}")
-    if hasattr(module, "router"):
-        app.include_router(module.router, prefix="/api")
+    try:
+        module = importlib.import_module(f"app.generated.routers.{module_name}")
+        if hasattr(module, "router"):
+            app.include_router(module.router, prefix="/api")
+    except Exception as _e:
+        import logging
+        logging.getLogger(__name__).error(
+            "Failed to load generated router %s: %s", module_name, _e
+        )
 
 
 @app.get("/")

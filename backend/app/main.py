@@ -16,7 +16,22 @@ async def lifespan(app: FastAPI):
     await create_tables()
     # Seed initial data
     await seed_initial_data()
+    # Regenerate routes.jsx so it always reflects the current DB state.
+    # This ensures the frontend build (which runs after container start) sees
+    # the correct routes regardless of what was committed to git.
+    await _startup_regenerate_routes()
     yield
+
+
+async def _startup_regenerate_routes():
+    try:
+        from app.core.database import AsyncSessionLocal
+        from app.generator.engine import regenerate_routes_only
+        async with AsyncSessionLocal() as db:
+            await regenerate_routes_only(db)
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).warning("Could not regenerate routes.jsx on startup: %s", e)
 
 
 async def seed_initial_data():

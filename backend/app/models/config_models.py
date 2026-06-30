@@ -44,6 +44,7 @@ class CfgGenTable(Base):
     list_row_density:  Mapped[Optional[str]]  = mapped_column(String(20),  nullable=True)  # compact|normal|comfortable
     # ── Phase 3 & 4 ──────────────────────────────────────────────────────────
     list_columns_order: Mapped[Optional[list]] = mapped_column(JSONB, nullable=True)  # ordered list of col codes for list page; null = use show_in_list
+    section_order:      Mapped[Optional[list]] = mapped_column(JSONB, nullable=True)  # explicit section ordering; null = natural (first-field) order
     save_btn_variant:   Mapped[Optional[str]]  = mapped_column(String(20), nullable=True)   # primary|success|warning|outline
     new_record_label:   Mapped[Optional[str]]  = mapped_column(String(100), nullable=True)  # custom "New" button label in list page
     # ── Phase 5 ──────────────────────────────────────────────────────────────

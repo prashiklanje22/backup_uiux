@@ -62,7 +62,7 @@ const LINES_CONFIG = [
 const _tableMarked = LINES_CONFIG.filter(c => c.showInTable)
 const TABLE_COLS   = _tableMarked.length ? _tableMarked : LINES_CONFIG.slice(0, 4)
 
-const HEAD_SECTIONS = [...new Set(Object.values(FIELD_CONFIG).map(f => f.section))]
+const HEAD_SECTIONS = {{ ordered_sections | tojson }}
 
 const READONLY_STATUSES = ['APPROVED', 'REJECTED', 'CANCELLED', 'VERIFIED']
 

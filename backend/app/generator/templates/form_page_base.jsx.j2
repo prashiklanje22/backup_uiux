@@ -50,8 +50,8 @@ const FIELD_CONFIG = {
 {% endfor %}
 }
 
-// ─── Sections derived from field configs ─────────────────────────────────────
-const SECTIONS = [...new Set(Object.values(FIELD_CONFIG).map(f => f.section))]
+// ─── Sections in designer-specified order ────────────────────────────────────
+const SECTIONS = {{ ordered_sections | tojson }}
 
 // ─── UI Theme — baked in at generation time ───────────────────────────────────
 const FORM_THEME = {

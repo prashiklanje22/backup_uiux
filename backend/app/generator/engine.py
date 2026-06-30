@@ -192,6 +192,13 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
         if c["show_in_form"] and c["column_code"] not in fixed_filter_keys
     ]
 
+    # Compute ordered sections for form using saved section_order
+    _seen_sections = list(dict.fromkeys(c["section_name"] for c in form_columns_visible))
+    _saved_order   = getattr(table, 'section_order', None) or []
+    _saved_set     = set(_saved_order)
+    ordered_sections = [s for s in _saved_order if s in set(_seen_sections)] + \
+                       [s for s in _seen_sections if s not in _saved_set]
+
     ctx = {
         "table": {
             "table_code":          table.table_code,
@@ -238,6 +245,7 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
         "base_class_name":   base_class_name,
         "fixed_filters":     fixed_filters,
         "fixed_filter_keys": fixed_filter_keys,
+        "ordered_sections":  ordered_sections,
     }
 
     # ── HEAD_LINES: load lines table columns ──────────────────────────────────

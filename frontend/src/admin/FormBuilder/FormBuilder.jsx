@@ -860,6 +860,7 @@ export default function FormBuilder() {
   const [newSectionName, setNewSectionName] = useState('')
   const [showAddSection, setShowAddSection] = useState(false)
   const [extraSections, setExtraSections] = useState([])   // empty sections not yet backed by a column
+  const [sectionOrder,  setSectionOrder]  = useState([])   // explicit section display order (SINGLE forms)
   const [pendingSteps,       setPendingSteps]       = useState([])   // wizard steps not yet backed by a column
   const [pendingSubSections, setPendingSubSections] = useState({})   // { stepName: [subSecName, ...] }
   const [stepOrder,          setStepOrder]          = useState([])   // explicit step display order
@@ -873,6 +874,9 @@ export default function FormBuilder() {
   useEffect(() => {
     if (tableData?.columns) {
       setLocalColumns([...tableData.columns].sort((a, b) => a.order_index - b.order_index))
+    }
+    if (tableData) {
+      setSectionOrder(tableData.section_order || [])
     }
   }, [tableData])
 
@@ -900,11 +904,20 @@ export default function FormBuilder() {
   const effectiveLocalColumns    = activeTab === 'LINES' ? linesLocalColumns : localColumns
   const setEffectiveLocalColumns = activeTab === 'LINES' ? setLinesLocalColumns : setLocalColumns
 
+  const isWizardLike = tableData?.form_type === 'WIZARD' || tableData?.form_type === 'TABBED'
+
   // Sections derived from active tab's columns + any user-added empty sections
-  const sections = [...new Set([
+  // For non-wizard forms, honour sectionOrder from the backend
+  const _knownSections = [...new Set([
     ...effectiveLocalColumns.map(c => c.section_name || 'Details'),
     ...extraSections,
   ])]
+  const sections = isWizardLike
+    ? _knownSections
+    : [
+        ...sectionOrder.filter(s => _knownSections.includes(s)),
+        ..._knownSections.filter(s => !sectionOrder.includes(s)),
+      ]
 
   // Grouped columns per section
   const grouped = {}
@@ -914,8 +927,6 @@ export default function FormBuilder() {
     if (!grouped[sec]) grouped[sec] = []
     grouped[sec].push(c)
   })
-
-  const isWizardLike = tableData?.form_type === 'WIZARD' || tableData?.form_type === 'TABBED'
 
   // Derive step names from columns (for stepOrder sync)
   const allColumnStepNames = useMemo(() => {
@@ -1064,6 +1075,9 @@ export default function FormBuilder() {
       (c.section_name || 'Details') === oldName ? { ...c, section_name: newName } : c
     ))
     setExtraSections(prev => prev.map(s => s === oldName ? newName : s))
+    const nextOrder = sections.map(s => s === oldName ? newName : s)
+    setSectionOrder(nextOrder)
+    try { await client.put(`/admin/tables/${tableCode}/section-order`, { section_order: nextOrder }) } catch {}
     qc.invalidateQueries(['admin-table', effectiveTc])
   }
 
@@ -1083,6 +1097,9 @@ export default function FormBuilder() {
       (c.section_name || 'Details') === sectionName ? { ...c, section_name: targetSection } : c
     ))
     setExtraSections(prev => prev.filter(s => s !== sectionName))
+    const nextOrder = sections.filter(s => s !== sectionName)
+    setSectionOrder(nextOrder)
+    try { await client.put(`/admin/tables/${tableCode}/section-order`, { section_order: nextOrder }) } catch {}
     setSectionDeleteModal(null)
     qc.invalidateQueries(['admin-table', effectiveTc])
   }
@@ -1096,6 +1113,9 @@ export default function FormBuilder() {
     setEffectiveLocalColumns(prev => prev.filter(c => (c.section_name || 'Details') !== sectionName))
     if (selectedField && (selectedField.section_name || 'Details') === sectionName) setSelectedField(null)
     setExtraSections(prev => prev.filter(s => s !== sectionName))
+    const nextOrder = sections.filter(s => s !== sectionName)
+    setSectionOrder(nextOrder)
+    try { await client.put(`/admin/tables/${tableCode}/section-order`, { section_order: nextOrder }) } catch {}
     setSectionDeleteModal(null)
     qc.invalidateQueries(['admin-table', effectiveTc])
   }
@@ -1113,8 +1133,31 @@ export default function FormBuilder() {
     const name = newSectionName.trim()
     if (!name || sections.includes(name)) return
     setExtraSections(prev => [...prev, name])
+    setSectionOrder(prev => [...prev, name])
     setNewSectionName('')
     setShowAddSection(false)
+  }
+
+  const handleMoveSectionUp = async (sec) => {
+    const cur = sections
+    const i = cur.indexOf(sec)
+    if (i <= 0) return
+    const next = [...cur]
+    ;[next[i - 1], next[i]] = [next[i], next[i - 1]]
+    setSectionOrder(next)
+    setNeedsRegen(true)
+    try { await client.put(`/admin/tables/${tableCode}/section-order`, { section_order: next }) } catch {}
+  }
+
+  const handleMoveSectionDown = async (sec) => {
+    const cur = sections
+    const i = cur.indexOf(sec)
+    if (i === -1 || i >= cur.length - 1) return
+    const next = [...cur]
+    ;[next[i], next[i + 1]] = [next[i + 1], next[i]]
+    setSectionOrder(next)
+    setNeedsRegen(true)
+    try { await client.put(`/admin/tables/${tableCode}/section-order`, { section_order: next }) } catch {}
   }
 
   // ── Backend-only toggle ───────────────────────────────────────────────────
@@ -1739,12 +1782,33 @@ export default function FormBuilder() {
                   <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Sections</p>
                 </div>
                 <div className="flex-1 py-2 overflow-y-auto">
-                  {sections.map(sec => (
+                  {sections.map((sec, secIdx) => (
                     <div key={sec}>
-                      <div className="flex items-center justify-between px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 rounded-md mx-1">
+                      <div className="flex items-center justify-between px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 rounded-md mx-1">
                         <span className="truncate">{sec}</span>
                         <div className="flex items-center gap-1 flex-shrink-0 ml-1">
                           <span className="text-xs text-slate-400">{(grouped[sec] || []).length}</span>
+                          {/* up/down stacked */}
+                          <div className="flex flex-col">
+                            <button
+                              type="button"
+                              onClick={() => handleMoveSectionUp(sec)}
+                              disabled={secIdx === 0}
+                              className="leading-none p-px rounded text-slate-300 hover:text-indigo-600 disabled:opacity-20 transition-colors"
+                              title="Move up"
+                            >
+                              <ChevronUp className="h-2.5 w-2.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleMoveSectionDown(sec)}
+                              disabled={secIdx === sections.length - 1}
+                              className="leading-none p-px rounded text-slate-300 hover:text-indigo-600 disabled:opacity-20 transition-colors"
+                              title="Move down"
+                            >
+                              <ChevronDown className="h-2.5 w-2.5" />
+                            </button>
+                          </div>
                           <button
                             type="button"
                             onClick={() => setSectionEditKey(k => k === sec ? null : sec)}

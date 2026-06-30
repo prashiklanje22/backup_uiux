@@ -47,7 +47,7 @@ const FIELD_CONFIG = {
 {% endfor %}
 }
 
-const SECTIONS = [...new Set(Object.values(FIELD_CONFIG).map(f => f.section))]
+const SECTIONS = {{ ordered_sections | tojson }}
 
 const READONLY_STATUSES = ['APPROVED', 'REJECTED', 'CANCELLED', 'VERIFIED']
 

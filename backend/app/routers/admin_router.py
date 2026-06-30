@@ -54,6 +54,10 @@ class OrderUpdate(BaseModel):
     order_index: int
 
 
+class SectionOrderIn(BaseModel):
+    section_order: list
+
+
 class ColumnCreate(BaseModel):
     column_code:         str
 
@@ -452,6 +456,20 @@ async def update_table_order(
     return {"ok": True, "table_code": table_code, "order_index": t.order_index}
 
 
+@router.put("/tables/{table_code}/section-order")
+async def update_section_order(
+    table_code: str,
+    body: SectionOrderIn,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    t = await _get_table_or_404(table_code, db)
+    t.section_order = body.section_order
+    await db.commit()
+    await db.refresh(t)
+    return {"section_order": t.section_order}
+
+
 @router.delete("/tables/{table_code}", status_code=204)
 async def delete_table(
     table_code: str,
@@ -674,6 +692,7 @@ def _table_to_dict(t: CfgGenTable) -> dict:
         "lines_table_code": t.lines_table_code,
         "base_table_code":  t.base_table_code,
         "fixed_filters":    t.fixed_filters or {},
+        "section_order":    getattr(t, 'section_order', None) or [],
         "created_at":       t.created_at.isoformat() if t.created_at else None,
     }
 

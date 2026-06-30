@@ -165,6 +165,7 @@ async def seed_initial_data():
             "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS is_transaction BOOLEAN DEFAULT FALSE",
             "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS t_code_id BIGINT",
             "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS doc_series_id BIGINT",
+            "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS section_order JSONB",
             "ALTER TABLE doc_series ALTER COLUMN form_code DROP NOT NULL",
             # ── Document Series (record numbering config) ────────────────────
             """CREATE TABLE IF NOT EXISTS doc_series (

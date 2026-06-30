@@ -33,7 +33,8 @@ function buildFormUrl(formCode, recordId, appId, stageCode, isNew = false, isRea
   const base = isNew
     ? `/forms/${slug}/new`
     : `/forms/${slug}/${recordId}`
-  let url = `${base}?app_id=${appId}&stage_code=${stageCode}&embed=1`
+  const basePath = (import.meta.env.BASE_URL || '/').replace(/\/$/, '')
+  let url = `${basePath}${base}?app_id=${appId}&stage_code=${stageCode}&embed=1`
   if (isReadonly) url += '&readonly=1'
   return url
 }

@@ -83,7 +83,7 @@ function CheckRow({ label, checked, onChange }) {
 function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formType, allColumns, pendingSteps = [], pendingSubSections = {}, isLinesColumn = false }) {
   const DISPLAY_DIRTY = ['column_label','help_text','placeholder','col_span',
                          'is_required','show_in_form','show_in_list','is_list_filter','section_name','is_encrypted']
-  const dirty = DISPLAY_DIRTY.some(k => form[k] !== (col[k] ?? (k === 'col_span' ? 1 : k === 'section_name' ? 'Details' : false)))
+  const dirty = DISPLAY_DIRTY.some(k => form[k] !== (col[k] ?? (k === 'col_span' ? 2 : k === 'section_name' ? 'Details' : false)))
 
   const isWizardLike = formType === 'WIZARD' || formType === 'TABBED'
   const stepLabel    = formType === 'WIZARD' ? 'Wizard Step' : 'Tab Name'
@@ -1274,7 +1274,7 @@ export default function FieldConfigPanel({ col, tableCode, allColumns, onSave, i
     column_label:   col.column_label,
     help_text:      col.help_text    || '',
     placeholder:    col.placeholder  || '',
-    col_span:       col.col_span     || 1,
+    col_span:       col.col_span     || 2,
     is_required:    col.is_required,
     show_in_form:   col.show_in_form,
     show_in_list:   col.show_in_list,
@@ -1288,7 +1288,7 @@ export default function FieldConfigPanel({ col, tableCode, allColumns, onSave, i
       column_label:   col.column_label,
       help_text:      col.help_text    || '',
       placeholder:    col.placeholder  || '',
-      col_span:       col.col_span     || 1,
+      col_span:       col.col_span     || 2,
       is_required:    col.is_required,
       show_in_form:   col.show_in_form,
       show_in_list:   col.show_in_list,

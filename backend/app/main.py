@@ -131,6 +131,8 @@ async def seed_initial_data():
             "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS is_multi_select BOOLEAN DEFAULT FALSE",
             # ── Per-column dropdown page size ────────────────────────────────────
             "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS lookup_limit INTEGER DEFAULT NULL",
+            # ── Read-only field flag ─────────────────────────────────────────────
+            "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS is_readonly BOOLEAN DEFAULT FALSE",
             # ── Integration Manager (new schema) — idempotent column additions ──
             "ALTER TABLE cfg_integrations ADD COLUMN IF NOT EXISTS name VARCHAR(100)",
             "ALTER TABLE cfg_integrations ADD COLUMN IF NOT EXISTS display_name VARCHAR(200)",
@@ -254,6 +256,8 @@ async def seed_initial_data():
 (NULL,NULL,'MEA','Month-end Adjustment Entry'      ,'ACCOUNTING' ,'CLOSING','NONE'    ,TRUE ,'CLOSING'     ,NULL      ,TRUE ,FALSE,TRUE),
 (NULL,NULL,'YEA','Year-end Adjustment Entry'       ,'ACCOUNTING' ,'CLOSING','NONE'    ,TRUE ,'CLOSING'     ,NULL      ,TRUE ,FALSE,TRUE)
 ON CONFLICT DO NOTHING""",
+            # ── Code Master: entity field ────────────────────────────────────────
+            "ALTER TABLE code_master ADD COLUMN IF NOT EXISTS entity VARCHAR(100)",
         ]
         for sql in migrations:
             try:

@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Search, X, Check, ChevronRight, Database, Filter, BookOpen, Loader2 } from 'lucide-react'
+import { Search, X, Check, ChevronRight, Database, BookOpen, Loader2, MousePointerClick } from 'lucide-react'
 import client from '../../core/api/client'
 
 export default function CodeGroupPicker({ groups, value, onChange }) {
@@ -32,7 +32,9 @@ export default function CodeGroupPicker({ groups, value, onChange }) {
     staleTime: 120_000,
   })
 
-  const filtered      = groups.filter(g => g.group_name.toLowerCase().includes(search.toLowerCase()))
+  const filtered = groups.filter(g =>
+    g.group_name.toLowerCase().includes(search.toLowerCase())
+  )
   const selectedGroup = groups.find(g => String(g.children_group_id) === String(value))
   const previewGroup  = groups.find(g => g.children_group_id === displayGid)
 
@@ -99,7 +101,7 @@ export default function CodeGroupPicker({ groups, value, onChange }) {
               {/* ── Left: group list ── */}
               <div style={{ width: 260, borderRight: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', background: '#f8fafc' }}>
 
-                {/* Search */}
+                {/* Search + Entity filter */}
                 <div style={{ padding: '10px', borderBottom: '1px solid #e2e8f0' }}>
                   <div style={{
                     display: 'flex', alignItems: 'center', gap: 7,
@@ -121,6 +123,7 @@ export default function CodeGroupPicker({ groups, value, onChange }) {
                       </button>
                     )}
                   </div>
+
                   <p style={{ fontSize: 10, color: '#94a3b8', marginTop: 4, paddingLeft: 2 }}>
                     {filtered.length} of {groups.length} group{groups.length !== 1 ? 's' : ''}
                   </p>
@@ -156,12 +159,19 @@ export default function CodeGroupPicker({ groups, value, onChange }) {
                         }}>
                           {isSel && <Check className="w-2.5 h-2.5" style={{ color: '#fff' }} />}
                         </div>
-                        <span style={{
-                          flex: 1, fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                          fontWeight: isSel ? 600 : 400, color: isSel ? '#4338ca' : '#334155',
-                        }}>
-                          {g.group_name}
-                        </span>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <span style={{
+                            display: 'block', fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                            fontWeight: isSel ? 600 : 400, color: isSel ? '#4338ca' : '#334155',
+                          }}>
+                            {g.group_name}
+                          </span>
+                          {g.entity && (
+                            <span style={{ fontSize: 9, color: '#7c3aed', background: '#f3e8ff', padding: '0 5px', borderRadius: 4, fontWeight: 600 }}>
+                              {g.entity}
+                            </span>
+                          )}
+                        </div>
                         <span style={{
                           fontSize: 10, flexShrink: 0,
                           background: isSel ? '#c7d2fe' : '#f1f5f9',
@@ -180,7 +190,7 @@ export default function CodeGroupPicker({ groups, value, onChange }) {
               <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
                 {!displayGid ? (
                   <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-                    <Filter className="w-8 h-8" style={{ color: '#e2e8f0' }} />
+                    <MousePointerClick className="w-8 h-8" style={{ color: '#e2e8f0' }} />
                     <p style={{ color: '#94a3b8', fontSize: 13 }}>Hover a group to preview its values</p>
                   </div>
                 ) : (

@@ -3,9 +3,10 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
   Plus, Pencil, Trash2, X, BookMarked, FolderOpen, Folder,
-  CheckCircle2, XCircle, Lock, ChevronRight, Save, RotateCcw,
+  CheckCircle2, XCircle, Lock, ChevronRight, Save, RotateCcw, Search,
+  Upload, AlertCircle, CheckCheck,
 } from 'lucide-react'
-import { codeMasterApi } from '../../core/api/codeMasterApi'
+import { codeMasterApi, entityApi } from '../../core/api/codeMasterApi'
 
 // ── Shared input style ────────────────────────────────────────────────────────
 
@@ -23,6 +24,22 @@ function Label({ children, req }) {
       style={{ color: 'var(--section-label,#94a3b8)' }}>
       {children}{req && <span className="text-red-500 ml-0.5">*</span>}
     </label>
+  )
+}
+
+function EntitySelect({ value, onChange, placeholder = 'Select entity…' }) {
+  const { data: entities = [], isLoading } = useQuery({
+    queryKey: ['entities'],
+    queryFn:  entityApi.list,
+    staleTime: 120_000,
+  })
+  return (
+    <select className={INP} style={selSt} value={value} onChange={e => onChange(e.target.value)} disabled={isLoading}>
+      <option value="">{isLoading ? 'Loading…' : placeholder}</option>
+      {entities.filter(e => !e.is_deleted && e.is_active).map(e => (
+        <option key={e.entity_id} value={String(e.entity_id)}>{e.entity_name}</option>
+      ))}
+    </select>
   )
 }
 
@@ -48,6 +65,7 @@ function CodeForm({ groupId, initial, parentCodes = [], onDone, onCancel }) {
     active_flag:   initial?.active_flag   ?? 'Y',
     fix_flag:      initial?.fix_flag      ?? 'Y',
     enter_desc:    initial?.enter_desc    ?? '',
+    entity:        initial?.entity        ?? '',
     varchar_1:     initial?.varchar_1     ?? '',
     varchar_2:     initial?.varchar_2     ?? '',
     varchar_3:     initial?.varchar_3     ?? '',
@@ -81,6 +99,7 @@ function CodeForm({ groupId, initial, parentCodes = [], onDone, onCancel }) {
       varchar_2:  f.varchar_2  || null,
       varchar_3:  f.varchar_3  || null,
       enter_desc: f.enter_desc || null,
+      entity:     f.entity     || null,
       pass_desc:  null,
     })
   }
@@ -136,7 +155,7 @@ function CodeForm({ groupId, initial, parentCodes = [], onDone, onCancel }) {
       </div>
 
       {/* Flags */}
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-4 gap-3">
         <div><Label>Active</Label>
           <select className={INP} style={selSt} value={f.active_flag} onChange={e => set('active_flag', e.target.value)}>
             <option value="Y">Y</option><option value="N">N</option>
@@ -145,6 +164,8 @@ function CodeForm({ groupId, initial, parentCodes = [], onDone, onCancel }) {
           <select className={INP} style={selSt} value={f.fix_flag} onChange={e => set('fix_flag', e.target.value)}>
             <option value="Y">Y</option><option value="N">N</option>
           </select></div>
+        <div><Label>Entity</Label>
+          <EntitySelect value={f.entity ?? ''} onChange={v => set('entity', v)} /></div>
         <div><Label>Entry Note</Label>
           <input type="text" className={INP} style={inpSt} value={f.enter_desc}
             onChange={e => set('enter_desc', e.target.value)} /></div>
@@ -182,10 +203,11 @@ function CodeForm({ groupId, initial, parentCodes = [], onDone, onCancel }) {
 
 function NewGroupModal({ onClose, onCreated }) {
   const qc = useQueryClient()
-  const [name, setName] = useState('')
+  const [name, setName]     = useState('')
+  const [entity, setEntity] = useState('')
 
   const mut = useMutation({
-    mutationFn: (n) => codeMasterApi.createGroup(n),
+    mutationFn: () => codeMasterApi.createGroup(name.trim(), entity.trim() || null),
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: ['cm-groups'] })
       toast.success(`Group "${data.group_name}" created (children group ${data.children_group_id})`)
@@ -197,13 +219,13 @@ function NewGroupModal({ onClose, onCreated }) {
 
   const submit = () => {
     if (!name.trim()) return toast.error('Group name is required')
-    mut.mutate(name.trim())
+    mut.mutate()
   }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center"
       style={{ background: 'rgba(0,0,0,0.4)', backdropFilter: 'blur(4px)' }}>
-      <div className="w-80 rounded-2xl shadow-2xl overflow-hidden"
+      <div className="w-96 rounded-2xl shadow-2xl overflow-hidden"
         style={{ background: 'var(--card-bg,#fff)', border: '1px solid var(--card-border,#e2e8f0)' }}>
         <div className="flex items-center justify-between px-5 py-4"
           style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
@@ -224,6 +246,10 @@ function NewGroupModal({ onClose, onCreated }) {
             <p className="text-[11px] mt-1.5" style={{ color: 'var(--nav-icon-color)' }}>
               ID is assigned automatically.
             </p>
+          </div>
+          <div>
+            <Label>Entity</Label>
+            <EntitySelect value={entity} onChange={setEntity} placeholder="Select entity (optional)" />
           </div>
           <div className="flex gap-2">
             <button onClick={submit} disabled={mut.isPending}
@@ -320,6 +346,7 @@ function CodesPanel({ groupId, groupName }) {
   const qc = useQueryClient()
   const [addOpen, setAddOpen]     = useState(false)
   const [editingId, setEditingId] = useState(null)
+  const [search, setSearch]       = useState('')
 
   const { data: codes = [], isLoading } = useQuery({
     queryKey: ['cm-codes', groupId],
@@ -345,8 +372,17 @@ function CodesPanel({ groupId, groupName }) {
   }
 
   // Build tree: parents first, children indented under their parent
-  const parents  = codes.filter(c => c.parent_flag === 'Y')
-  const children = codes.filter(c => c.parent_flag === 'N')
+  const sq = search.toLowerCase().trim()
+  const visibleCodes = sq
+    ? codes.filter(c =>
+        c.code_desc?.toLowerCase().includes(sq) ||
+        c.code_desc_ol?.toLowerCase().includes(sq) ||
+        c.display_code?.toLowerCase().includes(sq) ||
+        c.entity?.toLowerCase().includes(sq)
+      )
+    : codes
+  const parents  = visibleCodes.filter(c => c.parent_flag === 'Y')
+  const children = visibleCodes.filter(c => c.parent_flag === 'N')
   const childrenOf = (parentId) => children.filter(c => c.code_sub_group_id === parentId)
   const orphans = children.filter(c => !c.code_sub_group_id || !parents.find(p => p.code_mst_id === c.code_sub_group_id))
 
@@ -355,24 +391,51 @@ function CodesPanel({ groupId, groupName }) {
   return (
     <div className="flex flex-col h-full">
       {/* Panel header */}
-      <div className="flex items-center justify-between px-5 py-3 flex-shrink-0"
-        style={{ borderBottom: '1px solid var(--card-border,#e2e8f0)' }}>
-        <div className="flex items-center gap-2">
-          <FolderOpen className="w-4 h-4" style={{ color: '#6366f1' }} />
-          <span className="font-bold text-sm" style={{ color: 'var(--nav-active-text,#1e293b)' }}>{groupName}</span>
-          <span className="text-[10px] font-mono" style={{ color: 'var(--nav-icon-color)' }}>#{groupId}</span>
-          <span className="text-xs px-2 py-0.5 rounded-full font-medium"
-            style={{ background: '#6366f118', color: '#6366f1' }}>
-            {codes.length} code{codes.length !== 1 ? 's' : ''}
-          </span>
+      <div className="flex-shrink-0" style={{ borderBottom: '1px solid var(--card-border,#e2e8f0)' }}>
+        <div className="flex items-center justify-between px-5 py-3">
+          <div className="flex items-center gap-2">
+            <FolderOpen className="w-4 h-4" style={{ color: '#6366f1' }} />
+            <span className="font-bold text-sm" style={{ color: 'var(--nav-active-text,#1e293b)' }}>{groupName}</span>
+            <span className="text-[10px] font-mono" style={{ color: 'var(--nav-icon-color)' }}>#{groupId}</span>
+            <span className="text-xs px-2 py-0.5 rounded-full font-medium"
+              style={{ background: '#6366f118', color: '#6366f1' }}>
+              {codes.length} code{codes.length !== 1 ? 's' : ''}
+            </span>
+          </div>
+          {!addOpen && (
+            <button onClick={() => { setAddOpen(true); setEditingId(null) }}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white hover:opacity-90"
+              style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
+              <Plus className="w-3.5 h-3.5" />Add
+            </button>
+          )}
         </div>
-        {!addOpen && (
-          <button onClick={() => { setAddOpen(true); setEditingId(null) }}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white hover:opacity-90"
-            style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
-            <Plus className="w-3.5 h-3.5" />Add
-          </button>
-        )}
+        {/* Search bar */}
+        <div className="px-4 pb-2.5">
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg"
+            style={{ background: 'var(--input-bg,#f8fafc)', border: '1px solid var(--input-border,#e2e8f0)' }}>
+            <Search className="w-3.5 h-3.5 flex-shrink-0" style={{ color: '#94a3b8' }} />
+            <input
+              type="text"
+              placeholder="Search codes, descriptions, entity…"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              className="flex-1 text-xs bg-transparent outline-none"
+              style={{ color: 'var(--input-text,#1e293b)' }}
+            />
+            {search && (
+              <button type="button" onClick={() => setSearch('')}
+                className="flex-shrink-0" style={{ color: '#94a3b8', lineHeight: 1 }}>
+                <X className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+          {sq && (
+            <p className="text-[10px] mt-1 pl-1" style={{ color: 'var(--nav-icon-color)' }}>
+              {visibleCodes.length} of {codes.length} match
+            </p>
+          )}
+        </div>
       </div>
 
       {/* Inline add form */}
@@ -439,11 +502,125 @@ function CodesPanel({ groupId, groupName }) {
   )
 }
 
+// ── Import TSV modal ─────────────────────────────────────────────────────────
+
+function ImportTsvModal({ onClose }) {
+  const qc = useQueryClient()
+  const [tsv, setTsv]       = useState('')
+  const [entity, setEntity] = useState('')
+  const [result, setResult] = useState(null)
+
+  const mut = useMutation({
+    mutationFn: () => codeMasterApi.importTsv(tsv, entity.trim() || null),
+    onSuccess: (data) => {
+      setResult(data)
+      qc.invalidateQueries({ queryKey: ['cm-groups'] })
+      qc.invalidateQueries({ queryKey: ['cm-codes'] })
+    },
+    onError: (e) => toast.error(e?.response?.data?.detail || 'Import failed'),
+  })
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center"
+      style={{ background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)' }}>
+      <div className="w-[640px] max-h-[90vh] rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+        style={{ background: 'var(--card-bg,#fff)', border: '1px solid var(--card-border,#e2e8f0)' }}>
+
+        {/* Header */}
+        <div className="flex items-center justify-between px-5 py-4 flex-shrink-0"
+          style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
+          <div className="flex items-center gap-2">
+            <Upload className="w-4 h-4 text-white" />
+            <span className="text-white font-bold text-sm">Import Legacy TSV Data</span>
+          </div>
+          <button onClick={onClose} className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-white/20 transition-all">
+            <X className="w-4 h-4 text-white" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+          <p className="text-xs" style={{ color: 'var(--nav-icon-color)' }}>
+            Paste the tab-separated code master data below. Each row must have at least 10 columns
+            (code_mst_id, code_group_id, code_sub_group_id, code_desc, code_desc_ol, …, print_position, active_flag, parent_flag).
+            Existing rows are skipped silently (ON CONFLICT DO NOTHING).
+          </p>
+
+          <div>
+            <Label>Entity (applied to all imported rows)</Label>
+            <EntitySelect value={entity} onChange={v => { setEntity(v); setResult(null) }} placeholder="Select entity (optional)" />
+          </div>
+
+          <textarea
+            className="w-full rounded-lg text-xs font-mono resize-none outline-none p-3"
+            style={{
+              height: 280,
+              background: 'var(--input-bg,#f8fafc)',
+              border: '1px solid var(--input-border,#e2e8f0)',
+              color: 'var(--input-text,#1e293b)',
+            }}
+            placeholder="Paste TSV rows here…"
+            value={tsv}
+            onChange={e => { setTsv(e.target.value); setResult(null) }}
+            spellCheck={false}
+          />
+
+          {result && (
+            <div className="rounded-xl p-3 space-y-2"
+              style={{ background: result.skipped > 0 ? '#fffbeb' : '#f0fdf4', border: `1px solid ${result.skipped > 0 ? '#fde68a' : '#bbf7d0'}` }}>
+              <div className="flex items-center gap-2">
+                <CheckCheck className="w-4 h-4" style={{ color: '#10b981' }} />
+                <span className="text-sm font-semibold" style={{ color: '#065f46' }}>
+                  Import complete — {result.inserted} inserted, {result.skipped} skipped
+                </span>
+              </div>
+              {result.errors.length > 0 && (
+                <div className="space-y-1">
+                  <div className="flex items-center gap-1.5">
+                    <AlertCircle className="w-3.5 h-3.5" style={{ color: '#d97706' }} />
+                    <span className="text-xs font-semibold" style={{ color: '#92400e' }}>Errors (first 20):</span>
+                  </div>
+                  {result.errors.map((err, i) => (
+                    <p key={i} className="text-xs font-mono pl-5" style={{ color: '#92400e' }}>{err}</p>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="flex items-center justify-end gap-2 px-5 py-3 flex-shrink-0"
+          style={{ borderTop: '1px solid var(--card-border,#e2e8f0)' }}>
+          <button onClick={onClose}
+            className="px-4 py-2 rounded-lg text-sm font-medium transition-all"
+            style={{ border: '1px solid var(--card-border,#e2e8f0)', color: 'var(--nav-text)' }}>
+            {result ? 'Close' : 'Cancel'}
+          </button>
+          {!result && (
+            <button
+              onClick={() => mut.mutate()}
+              disabled={!tsv.trim() || mut.isPending}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-50"
+              style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
+              <Upload className="w-3.5 h-3.5" />
+              {mut.isPending ? 'Importing…' : 'Import'}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+
 // ── Main ─────────────────────────────────────────────────────────────────────
 
 export default function CodeMaster() {
   const [selectedGroup, setSelectedGroup] = useState(null)
   const [newGroupOpen, setNewGroupOpen]   = useState(false)
+  const [importOpen, setImportOpen]       = useState(false)
+  const [groupSearch, setGroupSearch]     = useState('')
 
   const { data: allGroups = [] } = useQuery({
     queryKey: ['cm-groups'],
@@ -452,6 +629,14 @@ export default function CodeMaster() {
   })
 
   const handleCreated = (newId) => setSelectedGroup(newId)
+
+  const gq = groupSearch.toLowerCase().trim()
+  const filteredGroups = gq
+    ? allGroups.filter(g =>
+        g.group_name.toLowerCase().includes(gq) ||
+        g.entity?.toLowerCase().includes(gq)
+      )
+    : allGroups
 
   return (
     <div className="flex flex-col h-full" style={{ color: 'var(--nav-text)' }}>
@@ -471,6 +656,11 @@ export default function CodeMaster() {
             </p>
           </div>
         </div>
+        <button onClick={() => setImportOpen(true)}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white hover:opacity-90"
+          style={{ background: 'linear-gradient(135deg,#0ea5e9,#6366f1)' }}>
+          <Upload className="w-3.5 h-3.5" />Import Legacy Data
+        </button>
       </div>
 
       {/* ── Two-panel body ── */}
@@ -480,13 +670,35 @@ export default function CodeMaster() {
         <div className="w-56 flex-shrink-0 flex flex-col"
           style={{ borderRight: '1px solid var(--card-border,#e2e8f0)', background: 'var(--sidebar-bg,#f8fafc)' }}>
 
-          {/* Add group button */}
-          <div className="p-3 flex-shrink-0" style={{ borderBottom: '1px solid var(--card-border,#e2e8f0)' }}>
+          {/* Add group button + search */}
+          <div className="p-3 flex-shrink-0 space-y-2" style={{ borderBottom: '1px solid var(--card-border,#e2e8f0)' }}>
             <button onClick={() => setNewGroupOpen(true)}
               className="w-full flex items-center justify-center gap-1.5 py-2 rounded-xl text-xs font-semibold text-white transition-all hover:opacity-90"
               style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
               <Plus className="w-3.5 h-3.5" />New Group
             </button>
+            <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg"
+              style={{ background: 'var(--card-bg,#fff)', border: '1px solid var(--input-border,#e2e8f0)' }}>
+              <Search className="w-3 h-3 flex-shrink-0" style={{ color: '#94a3b8' }} />
+              <input
+                type="text"
+                placeholder="Search groups…"
+                value={groupSearch}
+                onChange={e => setGroupSearch(e.target.value)}
+                className="flex-1 text-xs bg-transparent outline-none"
+                style={{ color: 'var(--input-text,#1e293b)' }}
+              />
+              {groupSearch && (
+                <button type="button" onClick={() => setGroupSearch('')} style={{ lineHeight: 1 }}>
+                  <X className="w-3 h-3" style={{ color: '#94a3b8' }} />
+                </button>
+              )}
+            </div>
+            {gq && (
+              <p className="text-[10px] px-1" style={{ color: 'var(--nav-icon-color)' }}>
+                {filteredGroups.length} of {allGroups.length} groups
+              </p>
+            )}
           </div>
 
           {/* Group list */}
@@ -496,7 +708,12 @@ export default function CodeMaster() {
                 No groups yet.<br />Click "New Group" to start.
               </p>
             )}
-            {allGroups.map(g => {
+            {allGroups.length > 0 && filteredGroups.length === 0 && (
+              <p className="text-xs text-center px-4 pt-6" style={{ color: 'var(--nav-icon-color)' }}>
+                No groups match.
+              </p>
+            )}
+            {filteredGroups.map(g => {
               const active = selectedGroup === g.children_group_id
               return (
                 <button key={g.children_group_id}
@@ -558,6 +775,11 @@ export default function CodeMaster() {
           onCreated={handleCreated}
           onClose={() => setNewGroupOpen(false)}
         />
+      )}
+
+      {/* Import TSV modal */}
+      {importOpen && (
+        <ImportTsvModal onClose={() => setImportOpen(false)} />
       )}
     </div>
   )

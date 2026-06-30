@@ -112,6 +112,7 @@ def build_column_context(col: CfgGenColumn) -> dict:
         "lookup_limit":    col.lookup_limit,
         "code_snippet":    col.code_snippet if hasattr(col, 'code_snippet') else None,
         "is_encrypted":    getattr(col, 'is_encrypted', False) or False,
+        "is_readonly":     getattr(col, 'is_readonly',  False) or False,
     }
 
 

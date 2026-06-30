@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { adminApi } from '../../core/api/adminApi'
 import client from '../../core/api/client'
 import { X, BookOpen, Search, Plus, Trash2 } from 'lucide-react'
+import CodeGroupPicker from '../shared/CodeGroupPicker'
 
 const DATA_TYPES = ['VARCHAR', 'TEXT', 'INTEGER', 'NUMERIC', 'DATE', 'BOOLEAN', 'TIMESTAMP']
 const REF_TYPES  = [
@@ -12,6 +13,7 @@ const REF_TYPES  = [
   { value: 'STATIC',      label: 'Static Dropdown Options' },
   { value: 'API',         label: 'External API Endpoint' },
   { value: 'INTEGRATION', label: 'Integration (Internal DB / External API)' },
+  { value: 'CODE_MASTER', label: 'Code Master Group (lookup data)' },
 ]
 
 // ─── Static Options Row Builder ───────────────────────────────────────────────
@@ -75,10 +77,11 @@ const EMPTY = {
   is_required: false, is_nullable: true, default_value: '',
   ref_type: '', ref_target: '', ref_filter: '', ref_display_fields: '',
   static_options: null, show_in_list: false, show_in_form: true,
-  section_name: 'Details', help_text: '', order_index: 0, code_snippet: '',
+  section_name: 'Details', help_text: '', order_index: 0, col_span: 2, code_snippet: '',
   is_multi_select: false,
   is_shuttle_field: false,
   lookup_limit: null,
+  is_readonly: false,
 }
 
 export default function ColumnEditor({ column, tableCode, formType, existingColumns, onSave, onClose }) {
@@ -106,6 +109,13 @@ export default function ColumnEditor({ column, tableCode, formType, existingColu
     queryKey: ['integrations'],
     queryFn: () => client.get('/admin/integrations').then(r => r.data),
     enabled: form.ref_type === 'INTEGRATION',
+  })
+
+  const { data: codeGroups = [] } = useQuery({
+    queryKey: ['cm-groups'],
+    queryFn:  () => client.get('/code-master/groups').then(r => r.data),
+    enabled:  form.ref_type === 'CODE_MASTER',
+    staleTime: 30_000,
   })
 
   const hasAutoSynced = useRef(false)
@@ -199,6 +209,9 @@ export default function ColumnEditor({ column, tableCode, formType, existingColu
     if (!payload.ref_type) {
       payload.ref_type = null
       payload.ref_target = null
+    }
+    if (payload.ref_type === 'CODE_MASTER' && !payload.ref_target) {
+      return alert('Please select a Code Master group')
     }
     onSave(payload)
   }
@@ -384,7 +397,10 @@ export default function ColumnEditor({ column, tableCode, formType, existingColu
                 </button>
               )}
             </div>
-            <select className="input" value={form.ref_type || ''} onChange={e => set('ref_type', e.target.value)}>
+            <select className="input" value={form.ref_type || ''} onChange={e => {
+              set('ref_type', e.target.value)
+              if (e.target.value !== form.ref_type) set('ref_target', '')
+            }}>
               {REF_TYPES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
             </select>
           </div>
@@ -581,11 +597,26 @@ export default function ColumnEditor({ column, tableCode, formType, existingColu
             )
           })()}
 
+          {form.ref_type === 'CODE_MASTER' && (
+            <div className="p-3 rounded-lg space-y-2" style={{ background: '#eef2ff', border: '1px solid #c7d2fe' }}>
+              <p className="text-xs font-semibold" style={{ color: '#4338ca' }}>Code Master Group</p>
+              <CodeGroupPicker
+                groups={codeGroups}
+                value={form.ref_target || ''}
+                onChange={v => set('ref_target', v)}
+              />
+            </div>
+          )}
+
           {/* Flags */}
           <div className="flex flex-wrap gap-4">
             <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
               <input type="checkbox" checked={form.is_required} onChange={e => set('is_required', e.target.checked)} className="h-4 w-4 text-indigo-600" />
               Required
+            </label>
+            <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+              <input type="checkbox" checked={!!form.is_readonly} onChange={e => set('is_readonly', e.target.checked)} className="h-4 w-4 text-amber-500" />
+              <span className={form.is_readonly ? 'text-amber-700 font-medium' : ''}>Read Only</span>
             </label>
             <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
               <input type="checkbox" checked={form.show_in_list} onChange={e => set('show_in_list', e.target.checked)} className="h-4 w-4 text-indigo-600" />

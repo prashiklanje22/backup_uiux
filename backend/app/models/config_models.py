@@ -80,7 +80,7 @@ class CfgGenColumn(Base):
     order_index: Mapped[int] = mapped_column(Integer, default=0)
     section_name: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     help_text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    col_span: Mapped[int] = mapped_column(Integer, default=1)
+    col_span: Mapped[int] = mapped_column(Integer, default=2)
     placeholder: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
     ref_config: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
     code_snippet: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -88,6 +88,7 @@ class CfgGenColumn(Base):
     is_shuttle_field: Mapped[bool] = mapped_column(Boolean, default=False)
     lookup_limit: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     is_encrypted: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_readonly:  Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[DateTime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -563,6 +564,7 @@ class CodeMaster(Base):
     enter_desc:        Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     pass_user_id:      Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     pass_desc:         Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    entity:            Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     varchar_1:         Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
     varchar_2:         Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
     varchar_3:         Mapped[Optional[str]] = mapped_column(String(200), nullable=True)

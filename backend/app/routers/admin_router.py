@@ -79,13 +79,14 @@ class ColumnCreate(BaseModel):
     section_name:        Optional[str]   = None
     help_text:           Optional[str]   = None
     placeholder:         Optional[str]   = None
-    col_span:            int             = 1
+    col_span:            int             = 2
     order_index:         int             = 0
     code_snippet:        Optional[str]   = None
     is_multi_select:     bool            = False
     is_shuttle_field:    bool            = False
     lookup_limit:        Optional[int]   = None
     is_encrypted:        bool            = False
+    is_readonly:         bool            = False
 
 
 # ─── Lookup endpoints ──────────────────────────────────────────────────────────
@@ -505,11 +506,30 @@ async def update_column(
     db: AsyncSession = Depends(get_db),
     user=Depends(get_current_user),
 ):
+    from sqlalchemy import text as _text
     col = await _get_col_or_404(column_id, table_code, db)
+    old_required = col.is_required
+
     for k, v in payload.model_dump().items():
         setattr(col, k, v)
     await db.commit()
     await db.refresh(col)
+
+    # Sync NOT NULL constraint on the physical table if is_required changed
+    new_required = col.is_required
+    if old_required != new_required:
+        tbl = await _get_table_or_404(table_code, db)
+        physical_table = f"form_{tbl.base_table_code or table_code}"
+        constraint = "SET NOT NULL" if new_required else "DROP NOT NULL"
+        try:
+            await db.execute(_text(
+                f"ALTER TABLE {physical_table} ALTER COLUMN {col.column_code} {constraint}"
+            ))
+            await db.commit()
+        except Exception:
+            # Table may not exist yet (not generated) — ignore
+            await db.rollback()
+
     return _col_to_dict(col)
 
 
@@ -520,8 +540,21 @@ async def delete_column(
     db: AsyncSession = Depends(get_db),
     user=Depends(get_current_user),
 ):
+    from sqlalchemy import text as _text
     col = await _get_col_or_404(column_id, table_code, db)
+    column_code = col.column_code
+
+    # Determine physical table name (variant forms share the base table)
+    tbl = await _get_table_or_404(table_code, db)
+    physical_table = f"form_{tbl.base_table_code or table_code}"
+
     await db.delete(col)
+    await db.commit()
+
+    # Drop the column from the physical table if it exists
+    await db.execute(_text(
+        f"ALTER TABLE {physical_table} DROP COLUMN IF EXISTS {column_code}"
+    ))
     await db.commit()
 
 
@@ -674,6 +707,7 @@ def _col_to_dict(c: CfgGenColumn) -> dict:
         "is_shuttle_field":  getattr(c, 'is_shuttle_field', False) or False,
         "lookup_limit":      c.lookup_limit,
         "is_encrypted":      c.is_encrypted if c.is_encrypted is not None else False,
+        "is_readonly":       c.is_readonly if c.is_readonly is not None else False,
         "created_at":        c.created_at.isoformat() if c.created_at else None,
     }
 

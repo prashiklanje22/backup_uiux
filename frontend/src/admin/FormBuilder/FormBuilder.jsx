@@ -68,7 +68,7 @@ function buildColConfig(col) {
     required:         col.is_required,
     helpText:         col.help_text,
     placeholder:      col.placeholder,
-    colSpan:          col.col_span || 1,
+    colSpan:          col.col_span || 2,
     section:          col.section_name || 'Details',
   }
 }

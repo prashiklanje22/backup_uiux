@@ -38,6 +38,7 @@ const FIELD_CONFIG = {
     staticOptions:    {{ col.static_options | tojson if col.static_options else 'null' }},
     refConfig:        {{ col.ref_config | tojson if col.ref_config else 'null' }},
     required:         {{ 'true' if col.is_required else 'false' }},
+    readonly:         {{ 'true' if col.is_readonly else 'false' }},
     helpText:         {{ ('\''+col.help_text+'\'') if col.help_text and col.help_text != 'None' else 'null' }},
     section:          '{{ col.section_name or "Details" }}',
     colSpan:          {{ col.col_span or 1 }},
@@ -469,7 +470,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
                         value={form[cfg.code] ?? null}
                         onChange={v => set(cfg.code, v)}
                         error={errors[cfg.code]}
-                        disabled={isReadonly || lockedFields.has(cfg.code)}
+                        disabled={isReadonly || lockedFields.has(cfg.code) || cfg.readonly}
                         onFormRefSelected={handleFormRefSelected}
                         formValues={form}
                         cascadeRules={cascadeRules}

@@ -277,6 +277,7 @@ export default function FieldRenderer({
     const fetchUrl = `/lookups/${lookup_code}${paramStr ? '?' + paramStr : ''}`
     const hasLov = Object.keys(config.lovMapping || {}).length > 0
     const displayFields = config.refConfig?.lov_display_fields || []
+    const lovPanel = config.refConfig?.lov_panel || {}
 
     // Grid panel mode — when admin configured display columns
     if (displayFields.length > 0) {
@@ -291,6 +292,9 @@ export default function FieldRenderer({
             disabled={disabled}
             onSelectFull={hasLov ? (item) => onLovSelect?.(config.code, item) : undefined}
             limit={lookupLimit}
+            panelPosition={lovPanel.position}
+            panelWidth={lovPanel.width}
+            panelMaxHeight={lovPanel.maxHeight}
           />
         </FieldWrap>
       )

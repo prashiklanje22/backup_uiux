@@ -13,26 +13,30 @@ function normCols(displayFields) {
   )
 }
 
-const PANEL_W  = 560  // desired panel width in px
-const PANEL_MH = 360  // max panel height in px
+const DEFAULT_W  = 560
+const DEFAULT_MH = 360
 
 /**
  * LovGridDropdown — Oracle LOV-style grid panel for LOOKUP fields.
  *
- * • Trigger text  → always shows item.display (the SQL AS alias)
- * • Grid columns  → driven by displayFields [{col, label}] or string[]
- * • Search        → client-side filter (lookup endpoint ignores ?q=)
- * • Panel         → position:fixed, opens to whichever side has more room
+ * • Trigger text   → always shows item.display (the SQL AS alias)
+ * • Grid columns   → driven by displayFields [{col, label}] or string[]
+ * • Search         → client-side filter (lookup endpoint ignores ?q=)
+ * • Panel position → panelPosition prop: 'auto'|'right'|'left'|'below' (default auto)
+ * • Panel size     → panelWidth / panelMaxHeight props with sensible defaults
  *
  * Props:
- *   value          — currently selected id
- *   onChange       — called with id (or null on clear)
- *   fetchUrl       — lookup API endpoint
- *   displayFields  — string[] | {col,label}[] — columns to show in grid
- *   onSelectFull   — optional; called with full item on selection (LOV auto-fill)
+ *   value           — currently selected id
+ *   onChange        — called with id (or null on clear)
+ *   fetchUrl        — lookup API endpoint
+ *   displayFields   — string[] | {col,label}[] — columns to show in grid
+ *   onSelectFull    — optional; called with full item on selection (LOV auto-fill)
  *   placeholder
  *   disabled
- *   limit          — rows fetched (default 200, all for client-side search)
+ *   limit           — rows fetched (default 200; client-side search)
+ *   panelPosition   — 'auto' | 'right' | 'left' | 'below'
+ *   panelWidth      — panel width in px (default 560)
+ *   panelMaxHeight  — panel max-height in px (default 360)
  */
 export default function LovGridDropdown({
   value,
@@ -43,6 +47,9 @@ export default function LovGridDropdown({
   placeholder = 'Search…',
   disabled = false,
   limit = 200,
+  panelPosition = 'auto',
+  panelWidth    = DEFAULT_W,
+  panelMaxHeight = DEFAULT_MH,
 }) {
   const [open, setOpen]             = useState(false)
   const [query, setQuery]           = useState('')
@@ -113,20 +120,25 @@ export default function LovGridDropdown({
     if (open) fetchOptions()
   }, [fetchUrl]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── Panel positioning — fixed, opens to whichever side has more room ──────
+  // ── Panel positioning — fixed, respects panelPosition prop ──────────────
   const handleOpen = () => {
     if (disabled) return
     const rect = containerRef.current.getBoundingClientRect()
-    const top  = Math.max(8, Math.min(rect.top, window.innerHeight - PANEL_MH - 8))
+    const pw   = panelWidth
+    const ph   = panelMaxHeight
+    const top  = Math.max(8, Math.min(rect.top, window.innerHeight - ph - 8))
     let style
-    if (rect.right + PANEL_W + 12 <= window.innerWidth) {
-      // Enough space to the right
-      style = { position: 'fixed', top, left: rect.right + 8, width: PANEL_W }
-    } else if (rect.left - PANEL_W - 12 >= 0) {
-      // Enough space to the left
-      style = { position: 'fixed', top, left: rect.left - PANEL_W - 8, width: PANEL_W }
+
+    const pos = panelPosition || 'auto'
+    const canRight = rect.right + pw + 12 <= window.innerWidth
+    const canLeft  = rect.left  - pw - 12 >= 0
+
+    if (pos === 'right' || (pos === 'auto' && canRight)) {
+      style = { position: 'fixed', top, left: rect.right + 8, width: pw }
+    } else if (pos === 'left' || (pos === 'auto' && canLeft)) {
+      style = { position: 'fixed', top, left: rect.left - pw - 8, width: pw }
     } else {
-      // Below fallback
+      // 'below' or no room on either side
       style = { position: 'fixed', top: rect.bottom + 4, left: rect.left,
                 minWidth: rect.width, maxWidth: '90vw' }
     }
@@ -195,7 +207,7 @@ export default function LovGridDropdown({
         <div
           ref={panelRef}
           className="dropdown-panel rounded-xl shadow-2xl overflow-hidden z-[9999]"
-          style={{ ...panelStyle, maxHeight: PANEL_MH }}
+          style={{ ...panelStyle, maxHeight: panelMaxHeight }}
         >
           {/* Search row */}
           <div className="dropdown-search-box flex items-center gap-2 px-3 py-2 border-b">
@@ -214,8 +226,8 @@ export default function LovGridDropdown({
             }
           </div>
 
-          {/* Grid */}
-          <div style={{ overflowY: 'auto', maxHeight: PANEL_MH - 44 }}>
+          {/* Grid — scrollable body */}
+          <div style={{ overflowY: 'auto', maxHeight: panelMaxHeight - 44 }}>
             {cols.length === 0 ? (
               <p className="dropdown-empty px-4 py-3 text-sm text-center text-slate-400">
                 No display columns configured in admin

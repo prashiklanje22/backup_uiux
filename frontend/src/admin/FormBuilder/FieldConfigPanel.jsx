@@ -316,6 +316,9 @@ function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }) {
   const [lookupCode, setLookupCode]       = useState(col.ref_config?.lookup_code || '')
   const [paramMappings, setParamMappings] = useState(col.ref_config?.param_mappings || [])
   const [lovPanelOpen, setLovPanelOpen]   = useState(false)
+  const [lovPanel, setLovPanel]           = useState(col.ref_config?.lov_panel || {
+    position: 'auto', width: 560, maxHeight: 360,
+  })
 
   // LOV mapping state — [{src: masterCol, tgt: formFieldCode}]
   const [lovRows, setLovRows] = useState(
@@ -404,6 +407,7 @@ function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }) {
           lookup_code:        lookupCode,
           param_mappings:     paramMappings.filter(m => m.param && m.source),
           lov_display_fields: lovDisplayFields.length > 0 ? lovDisplayFields : undefined,
+          lov_panel:          lovPanel,
         }
         : null,
     }
@@ -697,6 +701,53 @@ function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }) {
 
             {/* Scrollable content */}
             <div className="flex-1 overflow-y-auto p-5 space-y-6">
+
+              {/* ── Panel Settings ───────────────────────────────── */}
+              <div className="space-y-3">
+                <h4 className="text-sm font-semibold text-slate-700">Panel Settings</h4>
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide block mb-1">Position</label>
+                    <select
+                      className="input text-xs"
+                      value={lovPanel.position || 'auto'}
+                      onChange={e => setLovPanel(p => ({ ...p, position: e.target.value }))}
+                    >
+                      <option value="auto">Auto</option>
+                      <option value="right">Right</option>
+                      <option value="left">Left</option>
+                      <option value="below">Below</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide block mb-1">Width (px)</label>
+                    <input
+                      type="number"
+                      className="input text-xs"
+                      min={300}
+                      max={1200}
+                      step={20}
+                      value={lovPanel.width || 560}
+                      onChange={e => setLovPanel(p => ({ ...p, width: Number(e.target.value) }))}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-semibold text-slate-500 uppercase tracking-wide block mb-1">Max Height (px)</label>
+                    <input
+                      type="number"
+                      className="input text-xs"
+                      min={200}
+                      max={800}
+                      step={20}
+                      value={lovPanel.maxHeight || 360}
+                      onChange={e => setLovPanel(p => ({ ...p, maxHeight: Number(e.target.value) }))}
+                    />
+                  </div>
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  Auto chooses whichever side has more room. Data exceeding max height scrolls inside the grid.
+                </p>
+              </div>
 
               {/* ── Grid Display Columns ─────────────────────────── */}
               <div className="space-y-3">

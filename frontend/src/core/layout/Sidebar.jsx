@@ -307,8 +307,9 @@ export default function Sidebar({ open = false }) {
         ? GENERATED_ROUTES.filter(r => dbFormCodes.has(r.table_code) && (accessibleFormCodes || []).includes(r.table_code))
         : []
 
-  // Show all visible forms in the Modules section regardless of inbox status
-  const nonInboxRoutes = visibleRoutes
+  // Forms attached to a workflow are accessed via applications — hide from module nav
+  const workflowFormCodes = new Set(dbForms.filter(f => f.workflow_code).map(f => f.table_code))
+  const nonInboxRoutes = visibleRoutes.filter(r => !workflowFormCodes.has(r.table_code))
 
   const activeCodes = [...new Set(nonInboxRoutes.map(r => formModuleMap[r.table_code] || r.module_code))]
   // Module group only renders if a record exists in cfg_modules (no fallback to raw code)

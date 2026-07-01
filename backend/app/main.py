@@ -454,11 +454,7 @@ ON CONFLICT DO NOTHING""",
             await db.flush()
 
         # ── 7c. Clean-slate demo users ────────────────────────────────────
-        # Always wipe all users/roles and recreate exactly the 4 demo accounts.
-        # CASCADE clears gen_workflow_history and any other FK deps automatically.
-        await db.execute(text("TRUNCATE app_users CASCADE"))
-        await db.flush()
-
+        # Create only if they don't exist yet — preserves users added via admin UI.
         demo_users = [
             {
                 "login_id": "admin",     "full_name": "System Administrator",
@@ -486,6 +482,9 @@ ON CONFLICT DO NOTHING""",
             },
         ]
         for ud in demo_users:
+            ex_u = await db.execute(select(AppUser).where(AppUser.login_id == ud["login_id"]))
+            if ex_u.scalar_one_or_none():
+                continue
             u_obj = AppUser(
                 login_id=ud["login_id"],
                 full_name=ud["full_name"],

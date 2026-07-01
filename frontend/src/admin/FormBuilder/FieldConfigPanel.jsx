@@ -324,6 +324,11 @@ function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }) {
   const removeLovRow = (i) => setLovRows(r => r.filter((_, idx) => idx !== i))
   const setLovRow    = (i, key, val) => setLovRows(r => r.map((row, idx) => idx === i ? { ...row, [key]: val } : row))
 
+  // LOV display columns — which lookup columns to show in the dropdown rows
+  const [lovDisplayFields, setLovDisplayFields] = useState(col.ref_config?.lov_display_fields || [])
+  const toggleLovDisplay = (col) =>
+    setLovDisplayFields(prev => prev.includes(col) ? prev.filter(c => c !== col) : [...prev, col])
+
   // CODE_MASTER state — ref_target stores the children_group_id as a string
   const [codeGroupId, setCodeGroupId] = useState(
     col.ref_type === 'CODE_MASTER' ? (col.ref_target || '') : ''
@@ -382,8 +387,9 @@ function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }) {
           label_key: apiLabelKey || 'record_number',
         }
         : refType === 'LOOKUP' ? {
-          lookup_code:    lookupCode,
-          param_mappings: paramMappings.filter(m => m.param && m.source),
+          lookup_code:        lookupCode,
+          param_mappings:     paramMappings.filter(m => m.param && m.source),
+          lov_display_fields: lovDisplayFields.length > 0 ? lovDisplayFields : undefined,
         }
         : null,
     }
@@ -678,6 +684,34 @@ function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }) {
               </div>
             )}
           </div>
+
+          {/* Dropdown Display Columns */}
+          {lookupColumns.filter(c => c !== 'id' && c !== 'display').length > 0 && (
+            <div className="bg-slate-50 rounded-lg p-3 space-y-2 border border-slate-200">
+              <p className="text-xs font-semibold text-slate-600">Dropdown Display Columns</p>
+              <p className="text-[11px] text-slate-400">
+                Tick the columns to show in each dropdown row. Leave all unchecked to use the default <code className="bg-slate-100 px-1 rounded font-mono">display</code> alias.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {lookupColumns.filter(c => c !== 'id' && c !== 'display').map(c => (
+                  <label key={c} className="flex items-center gap-1.5 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={lovDisplayFields.includes(c)}
+                      onChange={() => toggleLovDisplay(c)}
+                      className="h-3.5 w-3.5 text-indigo-600 rounded border-slate-300"
+                    />
+                    <span className="text-xs font-mono text-slate-700">{c}</span>
+                  </label>
+                ))}
+              </div>
+              {lovDisplayFields.length > 0 && (
+                <p className="text-[11px] text-indigo-600 font-mono">
+                  Preview: {lovDisplayFields.join(' — ')}
+                </p>
+              )}
+            </div>
+          )}
         </div>
       )}
 

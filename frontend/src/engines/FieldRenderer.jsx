@@ -1,6 +1,7 @@
 import React from 'react'
 import SearchableDropdown from './SearchableDropdown'
 import MultiSelectDropdown from './MultiSelectDropdown'
+import LovGridDropdown from './LovGridDropdown'
 import client from '../core/api/client'
 import { useAuth } from '../core/auth/AuthContext'
 
@@ -275,6 +276,26 @@ export default function FieldRenderer({
     const paramStr = qParams.toString()
     const fetchUrl = `/lookups/${lookup_code}${paramStr ? '?' + paramStr : ''}`
     const hasLov = Object.keys(config.lovMapping || {}).length > 0
+    const displayFields = config.refConfig?.lov_display_fields || []
+
+    // Grid panel mode — when admin configured display columns
+    if (displayFields.length > 0) {
+      return (
+        <FieldWrap config={config} error={error} labelPosition={labelPosition}>
+          <LovGridDropdown
+            value={value}
+            onChange={onChange}
+            fetchUrl={fetchUrl}
+            displayFields={displayFields}
+            placeholder={`Select ${config.label}…`}
+            disabled={disabled}
+            onSelectFull={hasLov ? (item) => onLovSelect?.(config.code, item) : undefined}
+            limit={lookupLimit}
+          />
+        </FieldWrap>
+      )
+    }
+
     if (isMultiSelect) {
       return (
         <FieldWrap config={config} error={error} labelPosition={labelPosition}>

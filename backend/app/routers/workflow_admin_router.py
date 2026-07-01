@@ -8,7 +8,7 @@ from app.core.database import get_db
 from app.core.dependencies import get_current_user
 from app.models.config_models import (
     CfgWorkflow, CfgWorkflowTransition, CfgGenTable, CfgWorkflowStage,
-    CfgStageCatalog, CfgWorkflowDocuments, CfgDocType,
+    CfgStageCatalog, CfgWorkflowDocuments, CfgDocType, CfgWorkflowForms,
 )
 
 router = APIRouter(prefix="/workflow-admin", tags=["Workflow Admin"])
@@ -589,7 +589,17 @@ async def get_form_assignments(
         for f in forms_r.scalars().all()
     ]
 
-    return {"workflow_code": code, "stages": stages, "forms": forms}
+    # Per-stage form ordering from cfg_workflow_forms
+    wf_forms_r = await db.execute(
+        select(CfgWorkflowForms)
+        .where(CfgWorkflowForms.workflow_code == code)
+        .order_by(CfgWorkflowForms.stage_code, CfgWorkflowForms.order_index)
+    )
+    stage_form_order: dict = {}
+    for wf in wf_forms_r.scalars().all():
+        stage_form_order.setdefault(wf.stage_code, []).append(wf.form_code)
+
+    return {"workflow_code": code, "stages": stages, "forms": forms, "stage_form_order": stage_form_order}
 
 
 class FormAssignmentRow(BaseModel):
@@ -638,7 +648,71 @@ async def set_form_assignments(
             form.workflow_code = code
 
     await db.commit()
+
+    # Sync cfg_workflow_forms to match the new assignments (preserve existing order_index)
+    # Load existing entries for this workflow
+    existing_r = await db.execute(
+        select(CfgWorkflowForms).where(CfgWorkflowForms.workflow_code == code)
+    )
+    existing = {(e.form_code, e.stage_code): e for e in existing_r.scalars().all()}
+    # Determine desired form→stage pairs from the updated assignment_map
+    desired = set()
+    for table_code, stage_list in assignment_map.items():
+        for sc in stage_list:
+            desired.add((table_code, sc))
+    # Delete entries that are no longer assigned
+    for key, entry in existing.items():
+        if key not in desired:
+            await db.delete(entry)
+    # Add entries for newly assigned pairs (at end of stage; get max order per stage)
+    stage_max: dict[str, int] = {}
+    for (fc, sc), e in existing.items():
+        if (fc, sc) in desired:
+            stage_max[sc] = max(stage_max.get(sc, 0), e.order_index)
+    for (fc, sc) in desired:
+        if (fc, sc) not in existing:
+            nxt = stage_max.get(sc, 0) + 10
+            stage_max[sc] = nxt
+            db.add(CfgWorkflowForms(
+                workflow_code=code, form_code=fc, stage_code=sc,
+                order_index=nxt, is_required=True,
+            ))
+    await db.commit()
+
     return {"ok": True, "updated": len(assignment_map)}
+
+
+class FormStageOrderIn(BaseModel):
+    stage_code: str
+    forms: List[str]   # form_codes in desired display order
+
+
+@router.put("/workflows/{code}/form-stage-order")
+async def update_form_stage_order(
+    code: str,
+    body: FormStageOrderIn,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """Replace cfg_workflow_forms order for a single stage of a workflow."""
+    if not user.is_superuser:
+        raise HTTPException(403, "Admin only")
+    await db.execute(
+        delete(CfgWorkflowForms).where(
+            CfgWorkflowForms.workflow_code == code,
+            CfgWorkflowForms.stage_code == body.stage_code,
+        )
+    )
+    for idx, form_code in enumerate(body.forms):
+        db.add(CfgWorkflowForms(
+            workflow_code=code,
+            stage_code=body.stage_code,
+            form_code=form_code,
+            order_index=idx * 10,
+            is_required=True,
+        ))
+    await db.commit()
+    return {"ok": True, "stage_code": body.stage_code, "count": len(body.forms)}
 
 
 # ─── Stage Action Assignment (shared GLOBAL transitions) ─────────────────────

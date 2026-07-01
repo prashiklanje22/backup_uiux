@@ -547,24 +547,42 @@ async def get_application(
         for r in fr_r.scalars().all()
     ]
 
-    # Fetch configured forms for this workflow from cfg_gen_tables,
-    # expanding active_stages CSV into one row per stage per form.
-    gen_tables_r = await db.execute(
-        select(CfgGenTable)
-        .where(CfgGenTable.workflow_code == app.workflow_code)
-        .order_by(CfgGenTable.order_index)
+    # Prefer cfg_workflow_forms ordering when it has entries for this workflow,
+    # otherwise fall back to expanding cfg_gen_tables.active_stages.
+    wf_forms_r = await db.execute(
+        select(CfgWorkflowForms)
+        .where(CfgWorkflowForms.workflow_code == app.workflow_code)
+        .order_by(CfgWorkflowForms.stage_code, CfgWorkflowForms.order_index)
     )
-    configured_forms = []
-    for f in gen_tables_r.scalars().all():
-        stages_csv = f.active_stages or ''
-        stage_codes = [s.strip() for s in stages_csv.split(',') if s.strip()]
-        for idx, stage_code in enumerate(stage_codes):
-            configured_forms.append({
-                "form_code":   f.table_code,
-                "stage_code":  stage_code,
-                "order_index": idx,
-                "is_required": True,
-            })
+    wf_forms = wf_forms_r.scalars().all()
+    if wf_forms:
+        configured_forms = [
+            {
+                "form_code":   f.form_code,
+                "stage_code":  f.stage_code,
+                "order_index": f.order_index,
+                "is_required": f.is_required,
+            }
+            for f in wf_forms
+        ]
+    else:
+        # Fallback: expand cfg_gen_tables.active_stages
+        gen_tables_r = await db.execute(
+            select(CfgGenTable)
+            .where(CfgGenTable.workflow_code == app.workflow_code)
+            .order_by(CfgGenTable.order_index)
+        )
+        configured_forms = []
+        for f in gen_tables_r.scalars().all():
+            stages_csv = f.active_stages or ''
+            stage_codes = [s.strip() for s in stages_csv.split(',') if s.strip()]
+            for idx, stage_code in enumerate(stage_codes):
+                configured_forms.append({
+                    "form_code":   f.table_code,
+                    "stage_code":  stage_code,
+                    "order_index": idx,
+                    "is_required": True,
+                })
 
     # Compute available transitions and next stage
     available_transitions = await _get_available_transitions(db, app, user)

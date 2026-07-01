@@ -307,11 +307,11 @@ function FormRow({ form, idx, total, isSel, onSelect, onMove, onMoveTo, onToggle
       <div className="flex flex-col gap-0.5 flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity"
         onClick={e => e.stopPropagation()}>
         <button type="button" disabled={idx === 0 || reordering} onClick={() => onMove(idx, -1)}
-          className="w-5 h-4 flex items-center justify-center rounded text-slate-400 hover:bg-slate-200 hover:text-slate-700 disabled:opacity-20">
+          className="w-5 h-4 flex items-center justify-center rounded text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 disabled:opacity-20">
           <ChevronUp className="h-3 w-3" />
         </button>
         <button type="button" disabled={idx === total - 1 || reordering} onClick={() => onMove(idx, 1)}
-          className="w-5 h-4 flex items-center justify-center rounded text-slate-400 hover:bg-slate-200 hover:text-slate-700 disabled:opacity-20">
+          className="w-5 h-4 flex items-center justify-center rounded text-slate-600 hover:bg-indigo-50 hover:text-indigo-600 disabled:opacity-20">
           <ChevronUp className="h-3 w-3 rotate-180" />
         </button>
       </div>

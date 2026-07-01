@@ -1547,12 +1547,12 @@ function FormAssignmentsColumn({ workflowCode, workflowName, highlightStage }) {
                             <div className="flex flex-col gap-0.5 flex-shrink-0">
                               <button onClick={() => handleMoveFormInStage(stage.stage_code, idx, -1)}
                                 disabled={idx === 0 || saving}
-                                className="leading-none p-0.5 rounded text-slate-300 hover:text-indigo-600 disabled:opacity-20 disabled:cursor-not-allowed">
+                                className="leading-none p-0.5 rounded text-slate-500 hover:text-indigo-600 disabled:opacity-20 disabled:cursor-not-allowed">
                                 <ChevronUp className="h-3 w-3" />
                               </button>
                               <button onClick={() => handleMoveFormInStage(stage.stage_code, idx, 1)}
                                 disabled={idx === stageForms.length - 1 || saving}
-                                className="leading-none p-0.5 rounded text-slate-300 hover:text-indigo-600 disabled:opacity-20 disabled:cursor-not-allowed">
+                                className="leading-none p-0.5 rounded text-slate-500 hover:text-indigo-600 disabled:opacity-20 disabled:cursor-not-allowed">
                                 <ChevronDown className="h-3 w-3" />
                               </button>
                             </div>

@@ -124,11 +124,11 @@ function FieldCard({
         <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity ml-2">
           <div className="flex flex-col gap-0.5">
             <button type="button" onClick={(e) => { e.stopPropagation(); onMoveUp() }}
-              disabled={!canMoveUp} className="p-0.5 text-slate-400 hover:text-indigo-600 disabled:opacity-20">
+              disabled={!canMoveUp} className="p-0.5 text-slate-500 hover:text-indigo-600 disabled:opacity-20">
               <ChevronUp className="h-3 w-3" />
             </button>
             <button type="button" onClick={(e) => { e.stopPropagation(); onMoveDown() }}
-              disabled={!canMoveDown} className="p-0.5 text-slate-400 hover:text-indigo-600 disabled:opacity-20">
+              disabled={!canMoveDown} className="p-0.5 text-slate-500 hover:text-indigo-600 disabled:opacity-20">
               <ChevronDown className="h-3 w-3" />
             </button>
           </div>
@@ -485,11 +485,11 @@ function StepsManager({
                 <span className="text-[10px] bg-slate-100 text-slate-400 px-1 rounded mr-1">empty</span>
                 <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 flex-shrink-0">
                   <button onClick={() => moveStep(stepName, -1)} disabled={idx === 0}
-                    className="text-slate-300 hover:text-indigo-500 disabled:opacity-20">
+                    className="text-slate-500 hover:text-indigo-600 disabled:opacity-20">
                     <ChevronUp className="h-3 w-3" />
                   </button>
                   <button onClick={() => moveStep(stepName, 1)} disabled={idx === sorted.length - 1}
-                    className="text-slate-300 hover:text-indigo-500 disabled:opacity-20">
+                    className="text-slate-500 hover:text-indigo-600 disabled:opacity-20">
                     <ChevronDown className="h-3 w-3" />
                   </button>
                   <button onClick={() => onPendingStepsChange(prev => prev.filter(s => s !== stepName))}
@@ -531,11 +531,11 @@ function StepsManager({
                       <span className="text-[10px] text-slate-400 mr-0.5">{step.total}f</span>
                       {/* Up / Down (always visible, dims at boundary) */}
                       <button title="Move up" onClick={() => moveStep(step.name, -1)} disabled={idx === 0}
-                        className="text-slate-200 hover:text-indigo-400 disabled:opacity-20 opacity-0 group-hover:opacity-100">
+                        className="text-slate-500 hover:text-indigo-600 disabled:opacity-20 opacity-0 group-hover:opacity-100">
                         <ChevronUp className="h-3 w-3" />
                       </button>
                       <button title="Move down" onClick={() => moveStep(step.name, 1)} disabled={idx === sorted.length - 1}
-                        className="text-slate-200 hover:text-indigo-400 disabled:opacity-20 opacity-0 group-hover:opacity-100">
+                        className="text-slate-500 hover:text-indigo-600 disabled:opacity-20 opacity-0 group-hover:opacity-100">
                         <ChevronDown className="h-3 w-3" />
                       </button>
                       {/* + sub-section button (hover) */}
@@ -1794,7 +1794,7 @@ export default function FormBuilder() {
                               type="button"
                               onClick={() => handleMoveSectionUp(sec)}
                               disabled={secIdx === 0}
-                              className="leading-none p-px rounded text-slate-300 hover:text-indigo-600 disabled:opacity-20 transition-colors"
+                              className="leading-none p-px rounded text-slate-500 hover:text-indigo-600 disabled:opacity-20 transition-colors"
                               title="Move up"
                             >
                               <ChevronUp className="h-2.5 w-2.5" />
@@ -1803,7 +1803,7 @@ export default function FormBuilder() {
                               type="button"
                               onClick={() => handleMoveSectionDown(sec)}
                               disabled={secIdx === sections.length - 1}
-                              className="leading-none p-px rounded text-slate-300 hover:text-indigo-600 disabled:opacity-20 transition-colors"
+                              className="leading-none p-px rounded text-slate-500 hover:text-indigo-600 disabled:opacity-20 transition-colors"
                               title="Move down"
                             >
                               <ChevronDown className="h-2.5 w-2.5" />

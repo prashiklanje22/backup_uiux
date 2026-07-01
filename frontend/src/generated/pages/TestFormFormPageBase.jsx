@@ -7,6 +7,7 @@ import { ArrowLeft, Save, Send, CheckCircle, RotateCcw, XCircle, Loader2, X, Ale
 import FieldRenderer from '../../engines/FieldRenderer'
 import { useFormValidation } from '../../engines/useFormValidation'
 import WorkflowTimeline from '../../engines/WorkflowTimeline'
+import DocChecklistPanel from '../../components/DocChecklistPanel'
 import { testFormApi } from '../services/testFormApi'
 import client from '../../core/api/client'
 import { GENERATED_ROUTES } from '../routes'
@@ -26,6 +27,7 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         true,
+    readonly:         false,
     helpText:         null,
     section:          'Test Details',
     colSpan:          2,
@@ -33,6 +35,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   department_id: {
     code:             'department_id',
@@ -45,6 +48,7 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         true,
+    readonly:         false,
     helpText:         null,
     section:          'Test Details',
     colSpan:          2,
@@ -52,6 +56,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   country: {
     code:             'country',
@@ -64,6 +69,7 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         false,
+    readonly:         false,
     helpText:         null,
     section:          'Address',
     colSpan:          2,
@@ -71,6 +77,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   state: {
     code:             'state',
@@ -83,6 +90,7 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         false,
+    readonly:         false,
     helpText:         null,
     section:          'Address',
     colSpan:          2,
@@ -90,6 +98,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   city: {
     code:             'city',
@@ -102,6 +111,7 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         false,
+    readonly:         false,
     helpText:         null,
     section:          'Address',
     colSpan:          2,
@@ -109,6 +119,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   pan_no: {
     code:             'pan_no',
@@ -121,6 +132,7 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         false,
+    readonly:         false,
     helpText:         null,
     section:          'Details',
     colSpan:          2,
@@ -128,6 +140,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   amount: {
     code:             'amount',
@@ -140,6 +153,7 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         false,
+    readonly:         false,
     helpText:         null,
     section:          'Details',
     colSpan:          2,
@@ -147,6 +161,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   department_lookup: {
     code:             'department_lookup',
@@ -159,6 +174,7 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        {"lookup_code": "load_department", "param_mappings": []},
     required:         false,
+    readonly:         false,
     helpText:         null,
     section:          'Details',
     colSpan:          2,
@@ -166,6 +182,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   offices_lookup: {
     code:             'offices_lookup',
@@ -176,8 +193,9 @@ const FIELD_CONFIG = {
     refFilter:        null,
     refDisplayFields: null,
     staticOptions:    null,
-    refConfig:        {"lookup_code": "offices_list", "param_mappings": [{"param": "department_id", "source": "form_field", "source_value": "department_lookup"}]},
+    refConfig:        {"lookup_code": "offices_list", "lov_display_fields": [{"col": "display", "label": "Name"}, {"col": "office_type", "label": "Office Type"}, {"col": "department_name", "label": "Department Name"}], "lov_panel": {"maxHeight": 360, "position": "below", "width": 560}, "param_mappings": [{"param": "department_id", "source": "form_field", "source_value": "department_lookup"}]},
     required:         false,
+    readonly:         false,
     helpText:         null,
     section:          'Details',
     colSpan:          2,
@@ -185,25 +203,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
-  },
-  department_ref: {
-    code:             'department_ref',
-    label:            'Department',
-    dataType:         'INTEGER',
-    refType:          'INTEGRATION',
-    refTarget:        'active_departments',
-    refFilter:        'id',
-    refDisplayFields: 'name',
-    staticOptions:    null,
-    refConfig:        null,
-    required:         false,
-    helpText:         null,
-    section:          'Details',
-    colSpan:          2,
-    placeholder:      null,
-    isMultiSelect:    false,
-    lookupLimit:      null,
-    codeSnippet:      null,
+    lovMapping:       {"department_name": "los_emp_department"},
   },
   religion: {
     code:             'religion',
@@ -216,6 +216,7 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         false,
+    readonly:         false,
     helpText:         null,
     section:          'Details',
     colSpan:          2,
@@ -223,6 +224,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   transaction_date: {
     code:             'transaction_date',
@@ -235,6 +237,7 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         true,
+    readonly:         false,
     helpText:         null,
     section:          'Test Details',
     colSpan:          2,
@@ -242,6 +245,28 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
+  },
+  los_emp_department: {
+    code:             'los_emp_department',
+    label:            'Test Los Department',
+    dataType:         'VARCHAR',
+    refType:          null,
+    refTarget:        null,
+    refFilter:        null,
+    refDisplayFields: null,
+    staticOptions:    null,
+    refConfig:        null,
+    required:         false,
+    readonly:         false,
+    helpText:         null,
+    section:          'Details',
+    colSpan:          2,
+    placeholder:      null,
+    isMultiSelect:    false,
+    lookupLimit:      null,
+    codeSnippet:      null,
+    lovMapping:       {},
   },
   office_id: {
     code:             'office_id',
@@ -254,6 +279,7 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         true,
+    readonly:         false,
     helpText:         null,
     section:          'Test Details',
     colSpan:          2,
@@ -261,6 +287,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   narration: {
     code:             'narration',
@@ -273,6 +300,7 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         true,
+    readonly:         false,
     helpText:         null,
     section:          'Details',
     colSpan:          2,
@@ -280,6 +308,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   purpose: {
     code:             'purpose',
@@ -292,6 +321,7 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         false,
+    readonly:         false,
     helpText:         null,
     section:          'Test Details',
     colSpan:          2,
@@ -299,6 +329,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   valid_from: {
     code:             'valid_from',
@@ -311,6 +342,7 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         false,
+    readonly:         false,
     helpText:         null,
     section:          'Test Details',
     colSpan:          2,
@@ -318,6 +350,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   valid_to: {
     code:             'valid_to',
@@ -330,6 +363,7 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         false,
+    readonly:         false,
     helpText:         null,
     section:          'Test Details',
     colSpan:          2,
@@ -337,6 +371,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   budget_control_level: {
     code:             'budget_control_level',
@@ -349,6 +384,7 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         false,
+    readonly:         false,
     helpText:         null,
     section:          'Test Details',
     colSpan:          2,
@@ -356,6 +392,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   rule_code: {
     code:             'rule_code',
@@ -368,6 +405,7 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         true,
+    readonly:         false,
     helpText:         'Unique code e.g. BCR-001',
     section:          'Second section',
     colSpan:          2,
@@ -375,6 +413,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   control_type: {
     code:             'control_type',
@@ -387,6 +426,7 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         false,
+    readonly:         false,
     helpText:         null,
     section:          'Second section',
     colSpan:          2,
@@ -394,15 +434,17 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
 }
 
-// ─── Sections derived from field configs ─────────────────────────────────────
-const SECTIONS = [...new Set(Object.values(FIELD_CONFIG).map(f => f.section))]
+// ─── Sections in designer-specified order ────────────────────────────────────
+const SECTIONS = ["Test Details", "Address", "Details", "Second section"]
 
 // ─── UI Theme — baked in at generation time ───────────────────────────────────
 const FORM_THEME = {
   primaryColor:    '#dc2626',
+  headerColor2:    '',  // second gradient stop; empty = auto dark
   sectionStyle:    'card',    // card | flat | bordered
   formColumns:     4,        // 1 | 2 | 3 | 4
   formWidth:       'wide',        // compact | normal | wide | full
@@ -411,26 +453,43 @@ const FORM_THEME = {
   inputStyle:      'outlined',      // outlined | filled | rounded
   labelPosition:   'top',   // top | left
   sectionConfig:   {},
+  saveBtnVariant:  'primary',   // primary | success | warning | outline
+  borderRadius:    'rounded',     // sharp | rounded | pill
 }
 const _FORM_MAX_W = { compact: '36rem', normal: '56rem', wide: '72rem', full: '100%' }[FORM_THEME.formWidth] || '56rem'
 
+const _GRAD_FROM  = FORM_THEME.headerColor2 || '#1e2044'
 const _HEADER_STYLE = FORM_THEME.headerStyle === 'solid'
   ? { background: FORM_THEME.primaryColor, boxShadow: `0 2px 8px ${FORM_THEME.primaryColor}55` }
   : FORM_THEME.headerStyle === 'minimal'
   ? { background: '#fff', borderBottom: `2px solid ${FORM_THEME.primaryColor}` }
   : FORM_THEME.headerStyle === 'none'
   ? { background: 'transparent' }
-  : { background: `linear-gradient(135deg, #1e2044 0%, ${FORM_THEME.primaryColor} 100%)`, boxShadow: `0 2px 14px ${FORM_THEME.primaryColor}55` }
+  : { background: `linear-gradient(135deg, ${_GRAD_FROM} 0%, ${FORM_THEME.primaryColor} 100%)`, boxShadow: `0 2px 14px ${FORM_THEME.primaryColor}55` }
 
 const _HEADER_LIGHT = FORM_THEME.headerStyle === 'minimal' || FORM_THEME.headerStyle === 'none'
 
+const _RADIUS_VAL = { sharp: '0px', rounded: '0.5rem', pill: '1rem' }[FORM_THEME.borderRadius] || '0.5rem'
+const _RADIUS_BTN = FORM_THEME.borderRadius === 'pill' ? '9999px' : _RADIUS_VAL
+
 const _INPUT_VARS = FORM_THEME.inputStyle === 'filled'
-  ? { '--input-bg': '#f1f5f9', '--input-border': '#f1f5f9', '--input-focus-border': FORM_THEME.primaryColor, '--input-focus-ring': `${FORM_THEME.primaryColor}22` }
+  ? { '--input-bg': '#f1f5f9', '--input-border': '#f1f5f9', '--input-radius': _RADIUS_VAL, '--input-focus-border': FORM_THEME.primaryColor, '--input-focus-ring': `${FORM_THEME.primaryColor}22` }
   : FORM_THEME.inputStyle === 'rounded'
   ? { '--input-radius': '9999px', '--input-focus-border': FORM_THEME.primaryColor, '--input-focus-ring': `${FORM_THEME.primaryColor}22` }
-  : { '--input-focus-border': FORM_THEME.primaryColor, '--input-focus-ring': `${FORM_THEME.primaryColor}22` }
+  : { '--input-radius': _RADIUS_VAL, '--input-focus-border': FORM_THEME.primaryColor, '--input-focus-ring': `${FORM_THEME.primaryColor}22` }
 
 const _SECTION_ICONS = { Users, FileText, DollarSign, MapPin, Phone, Calendar, Briefcase, Settings2, Star, Info, CreditCard, Building2 }
+
+const _SAVE_BTN_STYLE = {
+  borderRadius: _RADIUS_BTN,
+  ...(FORM_THEME.saveBtnVariant === 'success'
+    ? { background: '#16a34a', color: '#fff', boxShadow: '0 1px 4px rgba(22,163,74,0.4)' }
+    : FORM_THEME.saveBtnVariant === 'warning'
+    ? { background: '#d97706', color: '#fff', boxShadow: '0 1px 4px rgba(217,119,6,0.4)' }
+    : FORM_THEME.saveBtnVariant === 'outline'
+    ? { background: 'transparent', color: FORM_THEME.primaryColor, border: `1.5px solid ${FORM_THEME.primaryColor}` }
+    : { background: FORM_THEME.primaryColor, color: '#fff', boxShadow: `0 1px 4px ${FORM_THEME.primaryColor}66` })
+}
 
 // ─── Dependency rules — loaded at runtime from /field-config API ─────────────
 
@@ -605,6 +664,20 @@ export function TestFormFormPageBase({ extraFields, onAfterSave }) {
     setErrors(e => ({ ...e, [field]: null }))
   }
 
+  // ── LOV auto-fill: when a master dropdown is selected, fill mapped fields ───
+  const handleLovSelect = (fieldCode, selectedItem) => {
+    const mapping = FIELD_CONFIG[fieldCode]?.lovMapping || {}
+    const updates = {}
+    Object.entries(mapping).forEach(([srcCol, tgtField]) => {
+      if (selectedItem[srcCol] !== undefined && FIELD_CONFIG[tgtField]) {
+        updates[tgtField] = selectedItem[srcCol]
+      }
+    })
+    if (Object.keys(updates).length > 0) {
+      setForm(f => ({ ...f, ...updates }))
+    }
+  }
+
   // ── Error parser — handles Pydantic v2 array detail ──────────────────
   const apiErr = (e, fallback = 'Failed to save. Please try again.') => {
     const d = e?.response?.data?.detail
@@ -719,7 +792,8 @@ export function TestFormFormPageBase({ extraFields, onAfterSave }) {
             {SAVE_BTN_POS !== 'BOTTOM' && !_isReadonly && (isNew || (hasWorkflow ? ['DRAFT', 'RETURNED'].includes(record?.status) : !READONLY_STATUSES.includes(record?.status))) && (
               <button onClick={() => { if (validate()) saveMutation.mutate(form) }}
                 disabled={saveMutation.isPending}
-                className="btn-primary flex items-center gap-1.5">
+                className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-all hover:opacity-90 disabled:opacity-50"
+                style={_SAVE_BTN_STYLE}>
                 {saveMutation.isPending
                   ? <Loader2 className="h-4 w-4 animate-spin" />
                   : <Save className="h-4 w-4" />}
@@ -752,9 +826,9 @@ export function TestFormFormPageBase({ extraFields, onAfterSave }) {
           const sectionFields = Object.values(FIELD_CONFIG).filter(f => f.section === section)
           const _sw = FORM_THEME.sectionStyle
           const _sectionWrapStyle = _sw === 'card'
-            ? { background: '#fff', borderRadius: 12, padding: '1.25rem 1.5rem', borderTop: `2px solid ${FORM_THEME.primaryColor}`, boxShadow: '0 1px 3px rgba(0,0,0,0.07)', border: '1px solid #e2e8f0', borderTopColor: FORM_THEME.primaryColor }
+            ? { background: '#fff', borderRadius: _RADIUS_VAL, padding: '1.25rem 1.5rem', borderTop: `2px solid ${FORM_THEME.primaryColor}`, boxShadow: '0 1px 3px rgba(0,0,0,0.07)', border: '1px solid #e2e8f0', borderTopColor: FORM_THEME.primaryColor }
             : _sw === 'bordered'
-            ? { background: '#fff', borderRadius: 12, padding: '1.25rem 1.5rem', border: `1.5px solid ${FORM_THEME.primaryColor}` }
+            ? { background: '#fff', borderRadius: _RADIUS_VAL, padding: '1.25rem 1.5rem', border: `1.5px solid ${FORM_THEME.primaryColor}` }
             : { paddingTop: '1rem', paddingBottom: '1rem', borderBottom: '1px solid #e2e8f0' }
           const _sc = FORM_THEME.sectionConfig[section] || {}
           const SectionIcon = _sc.icon ? _SECTION_ICONS[_sc.icon] : null
@@ -782,8 +856,9 @@ export function TestFormFormPageBase({ extraFields, onAfterSave }) {
                         value={form[cfg.code] ?? null}
                         onChange={v => set(cfg.code, v)}
                         error={errors[cfg.code]}
-                        disabled={isReadonly || lockedFields.has(cfg.code)}
+                        disabled={isReadonly || lockedFields.has(cfg.code) || cfg.readonly}
                         onFormRefSelected={handleFormRefSelected}
+                        onLovSelect={handleLovSelect}
                         formValues={form}
                         cascadeRules={cascadeRules}
                         fieldConfigs={FIELD_CONFIG}
@@ -814,7 +889,8 @@ export function TestFormFormPageBase({ extraFields, onAfterSave }) {
         <div className="mt-5 flex justify-end">
           <button onClick={() => { if (validate()) saveMutation.mutate(form) }}
             disabled={saveMutation.isPending}
-            className="btn-primary flex items-center gap-2 px-6 py-2.5">
+            className="flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-semibold transition-all hover:opacity-90 disabled:opacity-50"
+            style={_SAVE_BTN_STYLE}>
             {saveMutation.isPending
               ? <Loader2 className="h-4 w-4 animate-spin" />
               : <Save className="h-4 w-4" />}
@@ -830,6 +906,17 @@ export function TestFormFormPageBase({ extraFields, onAfterSave }) {
             apiModule={ testFormApi }
             recordId={id}
             tableCode="test_form"
+          />
+        </div>
+      )}
+
+      {/* ── Document Checklist ─────────────────────────────────────────── */}
+      {!isNew && (
+        <div className="mt-4">
+          <DocChecklistPanel
+            tableCode="test_form"
+            recordId={id}
+            currentStage={record?.status}
           />
         </div>
       )}

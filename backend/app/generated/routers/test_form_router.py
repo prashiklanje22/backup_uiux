@@ -37,9 +37,9 @@ class TestFormCreate(BaseModel):
     amount: Optional[float] = None
     department_lookup: Optional[float] = None
     offices_lookup: Optional[float] = None
-    department_ref: Optional[float] = None
     religion: Optional[float] = None
     transaction_date: Optional[date] = None
+    los_emp_department: Optional[str] = None
     office_id: Optional[float] = None
     narration: Optional[str] = None
     purpose: Optional[str] = None

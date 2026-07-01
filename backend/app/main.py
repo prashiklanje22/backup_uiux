@@ -134,6 +134,8 @@ async def seed_initial_data():
             "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS lookup_limit INTEGER DEFAULT NULL",
             # ── Read-only field flag ─────────────────────────────────────────────
             "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS is_readonly BOOLEAN DEFAULT FALSE",
+            # ── Character case constraint (upper/lower/null=any) ─────────────────
+            "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS char_case VARCHAR(10) DEFAULT NULL",
             # ── Integration Manager (new schema) — idempotent column additions ──
             "ALTER TABLE cfg_integrations ADD COLUMN IF NOT EXISTS name VARCHAR(100)",
             "ALTER TABLE cfg_integrations ADD COLUMN IF NOT EXISTS display_name VARCHAR(200)",

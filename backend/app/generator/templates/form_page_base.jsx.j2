@@ -39,6 +39,7 @@ const FIELD_CONFIG = {
     refConfig:        {{ col.ref_config | tojson if col.ref_config else 'null' }},
     required:         {{ 'true' if col.is_required else 'false' }},
     readonly:         {{ 'true' if col.is_readonly else 'false' }},
+    charCase:         {{ ("'" + col.char_case + "'") if col.char_case else "'any'" }},
     helpText:         {{ ('\''+col.help_text+'\'') if col.help_text and col.help_text != 'None' else 'null' }},
     section:          '{{ col.section_name or "Details" }}',
     colSpan:          {{ col.col_span or 1 }},

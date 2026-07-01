@@ -83,7 +83,7 @@ function CheckRow({ label, checked, onChange }) {
 
 function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formType, allColumns, pendingSteps = [], pendingSubSections = {}, isLinesColumn = false }) {
   const DISPLAY_DIRTY = ['column_label','help_text','placeholder','col_span',
-                         'is_required','show_in_form','show_in_list','is_list_filter','is_readonly','section_name','is_encrypted']
+                         'is_required','show_in_form','show_in_list','is_list_filter','is_readonly','char_case','section_name','is_encrypted']
   const dirty = DISPLAY_DIRTY.some(k => form[k] !== (col[k] ?? (k === 'col_span' ? 2 : k === 'section_name' ? 'Details' : false)))
 
   const isWizardLike = formType === 'WIZARD' || formType === 'TABBED'
@@ -229,6 +229,32 @@ function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formTy
         </label>
       </div>
 
+      {/* Character case — only for free-text fields */}
+      {['VARCHAR', 'TEXT'].includes(col.data_type) && !col.ref_type && (
+        <FieldRow label="Character Case">
+          <div className="flex rounded-lg overflow-hidden border border-slate-200 text-xs">
+            {[
+              { v: 'any',   l: 'Any' },
+              { v: 'upper', l: 'UPPERCASE' },
+              { v: 'lower', l: 'lowercase' },
+            ].map(({ v, l }) => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => set('char_case', v)}
+                className={`flex-1 py-1.5 font-medium transition-colors border-r last:border-r-0 border-slate-200
+                  ${(form.char_case || 'any') === v
+                    ? 'bg-indigo-50 text-indigo-700'
+                    : 'bg-white text-slate-500 hover:bg-slate-50'
+                  }`}
+              >
+                {l}
+              </button>
+            ))}
+          </div>
+        </FieldRow>
+      )}
+
       {/* Encrypt toggle */}
       <div
         className="rounded-xl border p-3 transition-all"
@@ -267,6 +293,7 @@ function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formTy
             is_required: form.is_required, show_in_form: form.show_in_form,
             show_in_list: form.show_in_list, is_list_filter: form.is_list_filter,
             is_readonly: form.is_readonly,
+            char_case: form.char_case === 'any' ? null : form.char_case,
             section_name: form.section_name, is_encrypted: form.is_encrypted,
           })
           toast.success('Display settings saved')
@@ -1608,6 +1635,7 @@ export default function FieldConfigPanel({ col, tableCode, allColumns, onSave, i
     show_in_list:   col.show_in_list,
     is_list_filter: col.is_list_filter || false,
     is_readonly:    col.is_readonly   || false,
+    char_case:      col.char_case     || 'any',
     section_name:   col.section_name || 'Details',
     is_encrypted:   col.is_encrypted || false,
   })

@@ -56,6 +56,18 @@ export default function FieldRenderer({
   const { user } = useAuth() || {}
   const { dataType, refType, refTarget, refFilter, refDisplayFields, staticOptions, isMultiSelect, lookupLimit } = config
 
+  // Character-case helper — applies admin-configured case constraint to text input
+  const charCase = config.charCase || 'any'
+  const applyCase = (v) => {
+    if (!v) return v
+    if (charCase === 'upper') return String(v).toUpperCase()
+    if (charCase === 'lower') return String(v).toLowerCase()
+    return v
+  }
+  const caseStyle = charCase === 'upper' ? { textTransform: 'uppercase' }
+                  : charCase === 'lower' ? { textTransform: 'lowercase' }
+                  : {}
+
   // ── MASTER reference → searchable dropdown ────────────────────────────────
   if (refType === 'MASTER' && refTarget) {
     // Compute cascade filter URL if this field is a CASCADE_FILTER target
@@ -404,11 +416,12 @@ export default function FieldRenderer({
       <FieldWrap config={config} error={error} labelPosition={labelPosition}>
         <textarea
           value={value ?? ''}
-          onChange={e => onChange(e.target.value)}
+          onChange={e => onChange(applyCase(e.target.value))}
           disabled={disabled}
           rows={3}
           className="input resize-none"
           placeholder={config.label}
+          style={caseStyle}
         />
       </FieldWrap>
     )
@@ -486,10 +499,11 @@ export default function FieldRenderer({
       <input
         type="text"
         value={value ?? ''}
-        onChange={e => onChange(e.target.value)}
+        onChange={e => onChange(applyCase(e.target.value))}
         disabled={disabled}
         className="input"
         placeholder={config.label}
+        style={caseStyle}
       />
     </FieldWrap>
   )

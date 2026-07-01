@@ -4,7 +4,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { masterCrudApi } from '../../core/api/masterCrudApi'
 import {
   Plus, Edit2, Trash2, X, Loader2, CheckCircle, XCircle,
-  ChevronRight, Search, SlidersHorizontal, RotateCcw,
+  ChevronRight, ChevronUp, ChevronDown, ChevronsUpDown,
+  Search, SlidersHorizontal, RotateCcw,
   Calendar, Building2, Layers, MapPin, Globe, Map, Navigation,
   AlertTriangle, Database, Code2,
 } from 'lucide-react'
@@ -149,6 +150,23 @@ function FilterBar({ filterDefs, filters, onFilterChange, onClear }) {
 
 function DataTable({ columns, data, isLoading, onAdd, onEdit, onDelete, title }) {
   const [deleteConfirm, setDeleteConfirm] = useState(null)
+  const [sortCol, setSortCol] = useState(null)
+  const [sortDir, setSortDir] = useState('asc')
+
+  const toggleSort = col => { if (sortCol === col) setSortDir(d => d === 'asc' ? 'desc' : 'asc'); else { setSortCol(col); setSortDir('asc') } }
+  const SortIcon = ({ col }) => sortCol === col
+    ? (sortDir === 'asc' ? <ChevronUp className="h-3 w-3 flex-shrink-0" /> : <ChevronDown className="h-3 w-3 flex-shrink-0" />)
+    : <ChevronsUpDown className="h-3 w-3 flex-shrink-0 opacity-30" />
+
+  const sortedData = sortCol ? [...data].sort((a, b) => {
+    const va = a[sortCol], vb = b[sortCol]
+    if (va == null && vb == null) return 0
+    if (va == null) return 1; if (vb == null) return -1
+    if (typeof va === 'number' && typeof vb === 'number') return sortDir === 'asc' ? va - vb : vb - va
+    return sortDir === 'asc'
+      ? String(va).localeCompare(String(vb), 'en', { numeric: true })
+      : String(vb).localeCompare(String(va), 'en', { numeric: true })
+  }) : data
 
   const activeCount = data.filter(r => r.is_active !== false).length
 
@@ -184,9 +202,10 @@ function DataTable({ columns, data, isLoading, onAdd, onEdit, onDelete, title })
               {columns.map(c => (
                 <th
                   key={c.key}
-                  className="px-5 py-3.5 text-left text-[11px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap"
+                  onClick={() => toggleSort(c.key)}
+                  className="px-5 py-3.5 text-left text-[11px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap cursor-pointer select-none hover:bg-slate-50 transition-colors"
                 >
-                  {c.label}
+                  <div className="flex items-center gap-1">{c.label} <SortIcon col={c.key} /></div>
                 </th>
               ))}
               <th className="px-5 py-3.5 text-right text-[11px] font-bold text-slate-400 uppercase tracking-widest">
@@ -221,7 +240,7 @@ function DataTable({ columns, data, isLoading, onAdd, onEdit, onDelete, title })
             </tbody>
           ) : (
             <tbody>
-              {data.map((row, idx) => (
+              {sortedData.map((row, idx) => (
                 <tr
                   key={row.id}
                   className={`

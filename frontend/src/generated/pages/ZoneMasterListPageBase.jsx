@@ -3,7 +3,7 @@
 import React, { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { Plus, RefreshCw, Search, Loader2, FileX } from 'lucide-react'
+import { Plus, RefreshCw, Search, Loader2, FileX, ChevronUp, ChevronDown, ChevronsUpDown } from 'lucide-react'
 import { zoneMasterApi } from '../services/zoneMasterApi'
 import LookupLabel from '../../engines/LookupLabel'
 import client from '../../core/api/client'
@@ -27,6 +27,12 @@ export function ZoneMasterListPageBase({ extraFilters, extraActions, extraColumn
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [activeFilters, setActiveFilters] = useState({})
+  const [sortCol, setSortCol] = useState(null)
+  const [sortDir, setSortDir] = useState('asc')
+  const toggleSort = col => { if (sortCol === col) setSortDir(d => d === 'asc' ? 'desc' : 'asc'); else { setSortCol(col); setSortDir('asc') } }
+  const SortIcon = ({ col }) => sortCol === col
+    ? (sortDir === 'asc' ? <ChevronUp className="h-3 w-3 flex-shrink-0" /> : <ChevronDown className="h-3 w-3 flex-shrink-0" />)
+    : <ChevronsUpDown className="h-3 w-3 flex-shrink-0 opacity-30" />
 
   const setFilter = (code, val) => {
     setActiveFilters(prev => ({ ...prev, [code]: val }))
@@ -47,6 +53,15 @@ export function ZoneMasterListPageBase({ extraFilters, extraActions, extraColumn
   const items  = data?.items  ?? []
   const total  = data?.total  ?? 0
   const pages  = Math.ceil(total / 25)
+  const sortedItems = sortCol ? [...items].sort((a, b) => {
+    const va = a[sortCol], vb = b[sortCol]
+    if (va == null && vb == null) return 0
+    if (va == null) return 1; if (vb == null) return -1
+    if (typeof va === 'number' && typeof vb === 'number') return sortDir === 'asc' ? va - vb : vb - va
+    return sortDir === 'asc'
+      ? String(va).localeCompare(String(vb), 'en', { numeric: true })
+      : String(vb).localeCompare(String(va), 'en', { numeric: true })
+  }) : items
 
   return (
     <div className="min-h-full">
@@ -125,13 +140,27 @@ export function ZoneMasterListPageBase({ extraFilters, extraActions, extraColumn
           <table className="min-w-full">
             <thead>
               <tr className="bg-slate-100/80 border-b border-slate-200">
-                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left">Reference</th>
-                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left">Financial Year</th>
-                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left">Department</th>
-                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left">Office</th>
-                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left">Transaction Date</th>
-                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left">Status</th>
-                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left">Date</th>
+                <th onClick={() => toggleSort('id')} className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
+                  <div className="flex items-center gap-1">Reference <SortIcon col="id" /></div>
+                </th>
+                <th onClick={() => toggleSort('financial_year')} className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
+                  <div className="flex items-center gap-1">Financial Year <SortIcon col="financial_year" /></div>
+                </th>
+                <th onClick={() => toggleSort('department')} className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
+                  <div className="flex items-center gap-1">Department <SortIcon col="department" /></div>
+                </th>
+                <th onClick={() => toggleSort('office')} className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
+                  <div className="flex items-center gap-1">Office <SortIcon col="office" /></div>
+                </th>
+                <th onClick={() => toggleSort('transaction_date')} className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
+                  <div className="flex items-center gap-1">Transaction Date <SortIcon col="transaction_date" /></div>
+                </th>
+                <th onClick={() => toggleSort('status')} className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
+                  <div className="flex items-center gap-1">Status <SortIcon col="status" /></div>
+                </th>
+                <th onClick={() => toggleSort('created_at')} className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
+                  <div className="flex items-center gap-1">Date <SortIcon col="created_at" /></div>
+                </th>
                 {extraColumns && <th className="px-4 py-3" />}
               </tr>
             </thead>

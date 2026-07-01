@@ -83,7 +83,7 @@ function CheckRow({ label, checked, onChange }) {
 
 function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formType, allColumns, pendingSteps = [], pendingSubSections = {}, isLinesColumn = false }) {
   const DISPLAY_DIRTY = ['column_label','help_text','placeholder','col_span',
-                         'is_required','show_in_form','show_in_list','is_list_filter','section_name','is_encrypted']
+                         'is_required','show_in_form','show_in_list','is_list_filter','is_readonly','section_name','is_encrypted']
   const dirty = DISPLAY_DIRTY.some(k => form[k] !== (col[k] ?? (k === 'col_span' ? 2 : k === 'section_name' ? 'Details' : false)))
 
   const isWizardLike = formType === 'WIZARD' || formType === 'TABBED'
@@ -216,6 +216,17 @@ function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formTy
         <CheckRow label="Show in form"        checked={!!form.show_in_form}    onChange={v => set('show_in_form', v)} />
         <CheckRow label={isLinesColumn ? 'Show in lines table' : 'Show in list view'} checked={!!form.show_in_list} onChange={v => set('show_in_list', v)} />
         <CheckRow label="Use as list filter"  checked={!!form.is_list_filter}  onChange={v => set('is_list_filter', v)} />
+        <label className="flex items-center gap-2 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={!!form.is_readonly}
+            onChange={e => set('is_readonly', e.target.checked)}
+            className="h-4 w-4 rounded border-slate-300 text-amber-500"
+          />
+          <span className={`text-sm ${form.is_readonly ? 'text-amber-700 font-medium' : 'text-slate-700'}`}>
+            Read Only
+          </span>
+        </label>
       </div>
 
       {/* Encrypt toggle */}
@@ -255,6 +266,7 @@ function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formTy
             placeholder: form.placeholder, col_span: form.col_span,
             is_required: form.is_required, show_in_form: form.show_in_form,
             show_in_list: form.show_in_list, is_list_filter: form.is_list_filter,
+            is_readonly: form.is_readonly,
             section_name: form.section_name, is_encrypted: form.is_encrypted,
           })
           toast.success('Display settings saved')
@@ -1595,6 +1607,7 @@ export default function FieldConfigPanel({ col, tableCode, allColumns, onSave, i
     show_in_form:   col.show_in_form,
     show_in_list:   col.show_in_list,
     is_list_filter: col.is_list_filter || false,
+    is_readonly:    col.is_readonly   || false,
     section_name:   col.section_name || 'Details',
     is_encrypted:   col.is_encrypted || false,
   })
@@ -1609,6 +1622,7 @@ export default function FieldConfigPanel({ col, tableCode, allColumns, onSave, i
       show_in_form:   col.show_in_form,
       show_in_list:   col.show_in_list,
       is_list_filter: col.is_list_filter || false,
+      is_readonly:    col.is_readonly   || false,
       section_name:   col.section_name || 'Details',
       is_encrypted:   col.is_encrypted || false,
     })

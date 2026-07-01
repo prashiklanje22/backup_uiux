@@ -19,7 +19,7 @@ const branchApi = {
 const BRANCH_TYPES = ['BRANCH', 'HO', 'REGIONAL', 'ZONAL']
 
 // ─── Create / Edit modal ──────────────────────────────────────────────────────
-function BranchModal({ branch: existing, entities, onClose }) {
+function BranchModal({ branch: existing, entities, branches, onClose }) {
   const qc    = useQueryClient()
   const isNew = !existing
 
@@ -29,6 +29,7 @@ function BranchModal({ branch: existing, entities, onClose }) {
     branch_short_name: '',
     entity_id:         '',
     branch_type:       'BRANCH',
+    parent_branch_id:  '',
     is_head_office:    false,
     phone_no:          '',
     email_id:          '',
@@ -47,6 +48,7 @@ function BranchModal({ branch: existing, entities, onClose }) {
     branch_short_name: existing.branch_short_name ?? '',
     entity_id:         existing.entity_id         ?? '',
     branch_type:       existing.branch_type       ?? 'BRANCH',
+    parent_branch_id:  existing.parent_branch_id  ?? '',
     is_head_office:    existing.is_head_office     ?? false,
     phone_no:          existing.phone_no          ?? '',
     email_id:          existing.email_id          ?? '',
@@ -76,6 +78,7 @@ function BranchModal({ branch: existing, entities, onClose }) {
     const data = {
       ...form,
       entity_id:         parseInt(form.entity_id),
+      parent_branch_id:  form.parent_branch_id ? parseInt(form.parent_branch_id) : null,
       phone_no:          form.phone_no      || null,
       email_id:          form.email_id      || null,
       addr_line1:        form.addr_line1    || null,
@@ -109,7 +112,7 @@ function BranchModal({ branch: existing, entities, onClose }) {
             <div>
               <label className="label">Entity *</label>
               <select className="input" value={form.entity_id}
-                onChange={e => set('entity_id', e.target.value)} required>
+                onChange={e => { set('entity_id', e.target.value); set('parent_branch_id', '') }} required>
                 <option value="">— Select entity —</option>
                 {entities.map(en => (
                   <option key={en.entity_id} value={en.entity_id}>{en.entity_name}</option>
@@ -123,6 +126,21 @@ function BranchModal({ branch: existing, entities, onClose }) {
                 {BRANCH_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
               </select>
             </div>
+          </div>
+
+          {/* Parent Branch */}
+          <div>
+            <label className="label">Parent Branch</label>
+            <select className="input" value={form.parent_branch_id}
+              onChange={e => set('parent_branch_id', e.target.value)}>
+              <option value="">— None (top-level branch) —</option>
+              {branches
+                .filter(b => (!form.entity_id || b.entity_id === parseInt(form.entity_id))
+                          && b.branch_id !== existing?.branch_id)
+                .map(b => (
+                  <option key={b.branch_id} value={b.branch_id}>{b.branch_name} ({b.branch_code})</option>
+                ))}
+            </select>
           </div>
 
           {/* Code + Short Name */}
@@ -321,6 +339,7 @@ export default function BranchManager() {
                     <th className="px-4 py-3 text-xs font-semibold text-slate-500 text-left">Branch</th>
                     <th className="px-4 py-3 text-xs font-semibold text-slate-500 text-left">Code</th>
                     <th className="px-4 py-3 text-xs font-semibold text-slate-500 text-left">Type</th>
+                    <th className="px-4 py-3 text-xs font-semibold text-slate-500 text-left hidden md:table-cell">Parent Branch</th>
                     <th className="px-4 py-3 text-xs font-semibold text-slate-500 text-left hidden md:table-cell">City</th>
                     <th className="px-4 py-3 text-xs font-semibold text-slate-500 text-left hidden lg:table-cell">Manager</th>
                     <th className="px-4 py-3 text-xs font-semibold text-slate-500 text-center">HO</th>
@@ -346,6 +365,11 @@ export default function BranchManager() {
                         <span className="text-xs bg-violet-50 text-violet-700 px-2 py-0.5 rounded-full font-medium">
                           {br.branch_type}
                         </span>
+                      </td>
+                      <td className="px-4 py-3 hidden md:table-cell">
+                        {br.parent_branch_id
+                          ? <span className="text-xs text-slate-600 font-medium">{branches.find(b => b.branch_id === br.parent_branch_id)?.branch_name || '—'}</span>
+                          : <span className="text-xs text-slate-300">—</span>}
                       </td>
                       <td className="px-4 py-3 hidden md:table-cell">
                         <span className="text-xs text-slate-500">{br.city_name || '—'}</span>
@@ -386,7 +410,7 @@ export default function BranchManager() {
 
       {/* Modals */}
       {editBranch !== null && (
-        <BranchModal branch={editBranch || null} entities={entities} onClose={() => setEditBranch(null)} />
+        <BranchModal branch={editBranch || null} entities={entities} branches={branches} onClose={() => setEditBranch(null)} />
       )}
       {deleteBranch && (
         <DeleteConfirm branch={deleteBranch} onClose={() => setDeleteBranch(null)} />

@@ -22,6 +22,7 @@ class BranchCreate(BaseModel):
     branch_name:       str
     branch_short_name: Optional[str] = None
     branch_type:       str = "BRANCH"
+    parent_branch_id:  Optional[int] = None
     is_head_office:    bool = False
     phone_no:          Optional[str] = None
     email_id:          Optional[str] = None
@@ -124,6 +125,7 @@ async def create_branch(
         branch_name       = payload.branch_name,
         branch_short_name = payload.branch_short_name,
         branch_type       = payload.branch_type,
+        parent_branch_id  = payload.parent_branch_id,
         is_head_office    = payload.is_head_office,
         phone_no          = payload.phone_no,
         email_id          = payload.email_id,
@@ -153,6 +155,7 @@ async def update_branch(
     b.branch_name       = payload.branch_name
     b.branch_short_name = payload.branch_short_name
     b.branch_type       = payload.branch_type
+    b.parent_branch_id  = payload.parent_branch_id
     b.is_head_office    = payload.is_head_office
     b.phone_no          = payload.phone_no
     b.email_id          = payload.email_id

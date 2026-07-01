@@ -11,7 +11,7 @@ import React, { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
-  Settings2, Save, Loader2, Plus, Trash2, X,
+  Settings2, Save, Loader2, Plus, Trash2, X, Wand2,
   AlignLeft, Columns, Database, Link2, List, Globe,
   ShieldCheck, GitBranch, Code2, Calendar, Edit2, Check, Lock,
 } from 'lucide-react'
@@ -313,8 +313,9 @@ function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }) {
   const [newOptLabel, setNewOptLabel] = useState('')
 
   // LOOKUP state
-  const [lookupCode, setLookupCode]     = useState(col.ref_config?.lookup_code || '')
+  const [lookupCode, setLookupCode]       = useState(col.ref_config?.lookup_code || '')
   const [paramMappings, setParamMappings] = useState(col.ref_config?.param_mappings || [])
+  const [lovPanelOpen, setLovPanelOpen]   = useState(false)
 
   // LOV mapping state — [{src: masterCol, tgt: formFieldCode}]
   const [lovRows, setLovRows] = useState(
@@ -642,104 +643,207 @@ function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }) {
             </div>
           )}
 
-          {/* LOV Auto-Fill Mapping */}
-          <div className="bg-slate-50 rounded-lg p-3 space-y-2 border border-slate-200">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold text-slate-600">LOV Auto-Fill Mapping</p>
-              <button type="button" onClick={addLovRow}
-                className="flex items-center gap-1 text-xs text-indigo-600 hover:text-indigo-800 font-medium">
-                <Plus className="h-3.5 w-3.5" /> Add Row
+          {/* LOV Configuration button */}
+          {lookupCode && (
+            <button
+              type="button"
+              onClick={() => setLovPanelOpen(true)}
+              className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 transition-colors"
+            >
+              <span className="flex items-center gap-2 text-sm font-medium text-indigo-700">
+                <Wand2 className="h-4 w-4" />
+                LOV Configuration
+              </span>
+              <span className="text-xs text-indigo-400">
+                {[
+                  lovRows.filter(r => r.src && r.tgt).length > 0
+                    && `${lovRows.filter(r => r.src && r.tgt).length} auto-fill`,
+                  lovDisplayFields.length > 0
+                    && `${lovDisplayFields.length} col${lovDisplayFields.length !== 1 ? 's' : ''}`,
+                ].filter(Boolean).join(' · ') || 'Not configured'}
+              </span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* ── LOV Config slide-over panel ──────────────────────────────────── */}
+      {lovPanelOpen && (
+        <div className="fixed inset-0 z-[10000] flex">
+          {/* Backdrop */}
+          <div className="absolute inset-0 bg-black/40" onClick={() => setLovPanelOpen(false)} />
+
+          {/* Panel */}
+          <div className="relative ml-auto h-full w-[500px] bg-white shadow-2xl flex flex-col">
+            {/* Header */}
+            <div className="flex items-center justify-between px-5 py-4 border-b bg-slate-50 flex-shrink-0">
+              <div>
+                <h3 className="font-semibold text-slate-800 flex items-center gap-2">
+                  <Wand2 className="h-4 w-4 text-indigo-600" />
+                  LOV Configuration
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Lookup: <span className="font-mono text-indigo-700">{lookupCode}</span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLovPanelOpen(false)}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded"
+              >
+                <X className="h-5 w-5" />
               </button>
             </div>
-            <p className="text-[11px] text-slate-400">
-              When a value is selected, copy lookup result columns into this form's fields.
-            </p>
-            {lovRows.length > 0 && (
-              <div className="space-y-1.5">
-                <div className="grid grid-cols-[1fr_1fr_auto] gap-1.5 text-[10px] font-semibold text-slate-500 uppercase tracking-wide px-1">
-                  <span>Lookup Column</span><span>Fill Into Field</span><span />
-                </div>
-                {lovRows.map((row, i) => (
-                  <div key={i} className="grid grid-cols-[1fr_1fr_auto] gap-1.5 items-center">
-                    {lookupColumns.length > 0 ? (
-                      <select
-                        className="input text-xs font-mono py-1"
-                        value={row.src}
-                        onChange={e => setLovRow(i, 'src', e.target.value)}
-                      >
-                        <option value="">— Column —</option>
-                        {lookupColumns.map(c => <option key={c} value={c}>{c}</option>)}
-                      </select>
-                    ) : (
-                      <input
-                        className="input text-xs font-mono py-1"
-                        value={row.src}
-                        onChange={e => setLovRow(i, 'src', e.target.value)}
-                        placeholder="e.g. district_name"
-                      />
-                    )}
-                    <select
-                      className="input text-xs py-1"
-                      value={row.tgt}
-                      onChange={e => setLovRow(i, 'tgt', e.target.value)}
-                    >
-                      <option value="">— Field —</option>
-                      {allColumns.filter(c => c.column_code !== col.column_code).map(c => (
-                        <option key={c.column_code} value={c.column_code}>{c.column_label}</option>
-                      ))}
-                    </select>
-                    <button type="button" onClick={() => removeLovRow(i)}
-                      className="text-slate-400 hover:text-red-500 p-1 rounded">
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
 
-          {/* Dropdown Display Columns */}
-          {lookupColumns.filter(c => c !== 'id').length > 0 && (
-            <div className="bg-slate-50 rounded-lg p-3 space-y-2 border border-slate-200">
-              <p className="text-xs font-semibold text-slate-600">Dropdown Display Columns</p>
-              <p className="text-[11px] text-slate-400">
-                Tick columns to show as grid columns. Set a custom header label for each.
-                The trigger always shows the <code className="bg-slate-100 px-1 rounded font-mono">display</code> alias after selection.
-              </p>
-              <div className="space-y-1.5">
-                {lookupColumns.filter(c => c !== 'id').map(c => {
-                  const entry = lovDisplayFields.find(f => f.col === c)
-                  return (
-                    <div key={c} className="flex items-center gap-2">
-                      <label className="flex items-center gap-1.5 cursor-pointer select-none flex-shrink-0">
-                        <input
-                          type="checkbox"
-                          checked={!!entry}
-                          onChange={() => toggleLovDisplay(c)}
-                          className="h-3.5 w-3.5 text-indigo-600 rounded border-slate-300"
-                        />
-                        <span className="text-xs font-mono text-slate-600 w-36 truncate">{c}</span>
-                      </label>
-                      {entry && (
-                        <input
-                          type="text"
-                          value={entry.label}
-                          onChange={e => updateLovDisplayLabel(c, e.target.value)}
-                          placeholder="Column header…"
-                          className="input text-xs flex-1 py-0.5"
-                        />
-                      )}
+            {/* Scrollable content */}
+            <div className="flex-1 overflow-y-auto p-5 space-y-6">
+
+              {/* ── Grid Display Columns ─────────────────────────── */}
+              <div className="space-y-3">
+                <div>
+                  <h4 className="text-sm font-semibold text-slate-700">Grid Display Columns</h4>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Tick columns to show in the LOV grid panel. Add a header label for each.
+                    The field trigger always shows the <code className="bg-slate-100 px-1 rounded font-mono">display</code> alias after selection.
+                  </p>
+                </div>
+                {lookupColumns.filter(c => c !== 'id').length === 0 ? (
+                  <p className="text-xs text-slate-400 text-center py-5 bg-slate-50 rounded-lg border border-dashed border-slate-200">
+                    Select a lookup query first to see available columns
+                  </p>
+                ) : (
+                  <div className="bg-slate-50 rounded-lg border border-slate-200 overflow-hidden">
+                    <div className="grid grid-cols-[24px_1fr_1fr] gap-3 px-3 py-2 text-[10px] font-semibold text-slate-400 uppercase tracking-wide border-b border-slate-200 bg-white">
+                      <span />
+                      <span>Column</span>
+                      <span>Header Label</span>
                     </div>
-                  )
-                })}
+                    <div className="divide-y divide-slate-100">
+                      {lookupColumns.filter(c => c !== 'id').map(c => {
+                        const entry = lovDisplayFields.find(f => f.col === c)
+                        return (
+                          <div key={c} className="grid grid-cols-[24px_1fr_1fr] gap-3 items-center px-3 py-2">
+                            <input
+                              type="checkbox"
+                              checked={!!entry}
+                              onChange={() => toggleLovDisplay(c)}
+                              className="h-3.5 w-3.5 text-indigo-600 rounded border-slate-300"
+                            />
+                            <span className="text-xs font-mono text-slate-600 truncate">{c}</span>
+                            {entry ? (
+                              <input
+                                type="text"
+                                value={entry.label}
+                                onChange={e => updateLovDisplayLabel(c, e.target.value)}
+                                placeholder="Header…"
+                                className="input text-xs py-1"
+                              />
+                            ) : (
+                              <span className="text-xs text-slate-300 italic">—</span>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+                    {lovDisplayFields.length > 0 && (
+                      <div className="px-3 py-2 border-t border-slate-200 bg-white">
+                        <p className="text-[11px] text-indigo-600">
+                          Grid: {lovDisplayFields.map(f => f.label || f.col).join(' | ')}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
-              {lovDisplayFields.length > 0 && (
-                <p className="text-[11px] text-indigo-600">
-                  Grid columns: {lovDisplayFields.map(f => f.label || f.col).join(' | ')}
-                </p>
-              )}
+
+              {/* ── Auto-Fill Mapping ────────────────────────────── */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h4 className="text-sm font-semibold text-slate-700">Auto-Fill Mapping</h4>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      On selection, copy lookup columns into other form fields automatically.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={addLovRow}
+                    className="flex items-center gap-1 text-xs text-indigo-600 hover:text-indigo-800 font-medium"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add
+                  </button>
+                </div>
+
+                {lovRows.length === 0 ? (
+                  <p className="text-xs text-slate-400 text-center py-5 bg-slate-50 rounded-lg border border-dashed border-slate-200">
+                    No rules yet — click Add to create one
+                  </p>
+                ) : (
+                  <div className="bg-slate-50 rounded-lg border border-slate-200 overflow-hidden">
+                    <div className="grid grid-cols-[1fr_1fr_28px] gap-2 px-3 py-2 text-[10px] font-semibold text-slate-400 uppercase tracking-wide border-b border-slate-200 bg-white">
+                      <span>Lookup Column</span>
+                      <span>Fill Into Field</span>
+                      <span />
+                    </div>
+                    <div className="divide-y divide-slate-100">
+                      {lovRows.map((row, i) => (
+                        <div key={i} className="grid grid-cols-[1fr_1fr_28px] gap-2 items-center px-3 py-2">
+                          {lookupColumns.length > 0 ? (
+                            <select
+                              className="input text-xs font-mono py-1"
+                              value={row.src}
+                              onChange={e => setLovRow(i, 'src', e.target.value)}
+                            >
+                              <option value="">— Column —</option>
+                              {lookupColumns.map(c => <option key={c} value={c}>{c}</option>)}
+                            </select>
+                          ) : (
+                            <input
+                              className="input text-xs font-mono py-1"
+                              value={row.src}
+                              onChange={e => setLovRow(i, 'src', e.target.value)}
+                              placeholder="column name"
+                            />
+                          )}
+                          <select
+                            className="input text-xs py-1"
+                            value={row.tgt}
+                            onChange={e => setLovRow(i, 'tgt', e.target.value)}
+                          >
+                            <option value="">— Field —</option>
+                            {allColumns.filter(c => c.column_code !== col.column_code).map(c => (
+                              <option key={c.column_code} value={c.column_code}>{c.column_label}</option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => removeLovRow(i)}
+                            className="flex items-center justify-center text-slate-400 hover:text-red-500 rounded"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
-          )}
+
+            {/* Footer */}
+            <div className="px-5 py-4 border-t bg-slate-50 flex-shrink-0">
+              <button
+                type="button"
+                onClick={() => setLovPanelOpen(false)}
+                className="w-full btn-primary text-sm py-2"
+              >
+                Done
+              </button>
+              <p className="text-[11px] text-slate-400 text-center mt-2">
+                Changes are saved when you click Save Source Config
+              </p>
+            </div>
+          </div>
         </div>
       )}
 

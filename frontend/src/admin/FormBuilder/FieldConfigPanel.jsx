@@ -324,10 +324,23 @@ function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }) {
   const removeLovRow = (i) => setLovRows(r => r.filter((_, idx) => idx !== i))
   const setLovRow    = (i, key, val) => setLovRows(r => r.map((row, idx) => idx === i ? { ...row, [key]: val } : row))
 
-  // LOV display columns — which lookup columns to show in the dropdown rows
-  const [lovDisplayFields, setLovDisplayFields] = useState(col.ref_config?.lov_display_fields || [])
-  const toggleLovDisplay = (col) =>
-    setLovDisplayFields(prev => prev.includes(col) ? prev.filter(c => c !== col) : [...prev, col])
+  // LOV display columns — [{col, label}]; backward-compatible with legacy string[]
+  const normLovDisplay = (fields) =>
+    (fields || []).map(f => typeof f === 'string'
+      ? { col: f, label: f.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) }
+      : f)
+  const [lovDisplayFields, setLovDisplayFields] = useState(
+    normLovDisplay(col.ref_config?.lov_display_fields)
+  )
+  const toggleLovDisplay = (colName) =>
+    setLovDisplayFields(prev => {
+      const exists = prev.find(f => f.col === colName)
+      if (exists) return prev.filter(f => f.col !== colName)
+      const label = colName.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
+      return [...prev, { col: colName, label }]
+    })
+  const updateLovDisplayLabel = (colName, label) =>
+    setLovDisplayFields(prev => prev.map(f => f.col === colName ? { ...f, label } : f))
 
   // CODE_MASTER state — ref_target stores the children_group_id as a string
   const [codeGroupId, setCodeGroupId] = useState(
@@ -686,28 +699,43 @@ function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }) {
           </div>
 
           {/* Dropdown Display Columns */}
-          {lookupColumns.filter(c => c !== 'id' && c !== 'display').length > 0 && (
+          {lookupColumns.filter(c => c !== 'id').length > 0 && (
             <div className="bg-slate-50 rounded-lg p-3 space-y-2 border border-slate-200">
               <p className="text-xs font-semibold text-slate-600">Dropdown Display Columns</p>
               <p className="text-[11px] text-slate-400">
-                Tick the columns to show in each dropdown row. Leave all unchecked to use the default <code className="bg-slate-100 px-1 rounded font-mono">display</code> alias.
+                Tick columns to show as grid columns. Set a custom header label for each.
+                The trigger always shows the <code className="bg-slate-100 px-1 rounded font-mono">display</code> alias after selection.
               </p>
-              <div className="flex flex-wrap gap-2">
-                {lookupColumns.filter(c => c !== 'id' && c !== 'display').map(c => (
-                  <label key={c} className="flex items-center gap-1.5 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={lovDisplayFields.includes(c)}
-                      onChange={() => toggleLovDisplay(c)}
-                      className="h-3.5 w-3.5 text-indigo-600 rounded border-slate-300"
-                    />
-                    <span className="text-xs font-mono text-slate-700">{c}</span>
-                  </label>
-                ))}
+              <div className="space-y-1.5">
+                {lookupColumns.filter(c => c !== 'id').map(c => {
+                  const entry = lovDisplayFields.find(f => f.col === c)
+                  return (
+                    <div key={c} className="flex items-center gap-2">
+                      <label className="flex items-center gap-1.5 cursor-pointer select-none flex-shrink-0">
+                        <input
+                          type="checkbox"
+                          checked={!!entry}
+                          onChange={() => toggleLovDisplay(c)}
+                          className="h-3.5 w-3.5 text-indigo-600 rounded border-slate-300"
+                        />
+                        <span className="text-xs font-mono text-slate-600 w-36 truncate">{c}</span>
+                      </label>
+                      {entry && (
+                        <input
+                          type="text"
+                          value={entry.label}
+                          onChange={e => updateLovDisplayLabel(c, e.target.value)}
+                          placeholder="Column header…"
+                          className="input text-xs flex-1 py-0.5"
+                        />
+                      )}
+                    </div>
+                  )
+                })}
               </div>
               {lovDisplayFields.length > 0 && (
-                <p className="text-[11px] text-indigo-600 font-mono">
-                  Preview: {lovDisplayFields.join(' — ')}
+                <p className="text-[11px] text-indigo-600">
+                  Grid columns: {lovDisplayFields.map(f => f.label || f.col).join(' | ')}
                 </p>
               )}
             </div>

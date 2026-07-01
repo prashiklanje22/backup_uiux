@@ -67,8 +67,7 @@ async def seed_initial_data():
             # Form Variant support — base_table_code + fixed_filters
             "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS base_table_code VARCHAR(100)",
             "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS fixed_filters JSONB",
-            # One-time: set any NULL/empty workflow_code to GLOBAL (safe — won't overwrite SANCTION etc.)
-            "UPDATE cfg_gen_tables SET workflow_code = 'GLOBAL' WHERE workflow_code IS NULL OR workflow_code = ''",
+            # (migration removed — new forms default to no workflow / save-only)
             # Report Builder — admin-created DB views (vw_* prefix)
             "CREATE TABLE IF NOT EXISTS cfg_db_views (id SERIAL PRIMARY KEY, view_code VARCHAR(50) UNIQUE NOT NULL, view_name VARCHAR(150) NOT NULL, db_view_name VARCHAR(60) NOT NULL, description TEXT, view_sql TEXT NOT NULL, is_active BOOLEAN DEFAULT TRUE, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(), updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW())",
             # Custom master definitions registry

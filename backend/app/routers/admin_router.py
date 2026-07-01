@@ -259,6 +259,9 @@ async def create_table(
     data = payload.model_dump()
     if data.get('form_type') == 'HEAD_LINES':
         data['lines_table_code'] = f"{data['table_code']}_lines"
+    # Empty string → None so the form starts as "save only" (no workflow)
+    if not data.get('workflow_code'):
+        data['workflow_code'] = None
 
     table = CfgGenTable(**data)
     db.add(table)

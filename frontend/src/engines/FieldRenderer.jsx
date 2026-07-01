@@ -44,6 +44,7 @@ export default function FieldRenderer({
   error,
   disabled = false,
   onFormRefSelected,
+  onLovSelect,
   dateMin,
   dateMax,
   formValues,
@@ -273,6 +274,7 @@ export default function FieldRenderer({
     })
     const paramStr = qParams.toString()
     const fetchUrl = `/lookups/${lookup_code}${paramStr ? '?' + paramStr : ''}`
+    const hasLov = Object.keys(config.lovMapping || {}).length > 0
     if (isMultiSelect) {
       return (
         <FieldWrap config={config} error={error} labelPosition={labelPosition}>
@@ -295,6 +297,7 @@ export default function FieldRenderer({
           fetchUrl={fetchUrl}
           placeholder={`Select ${config.label}…`}
           disabled={disabled}
+          onSelectFull={hasLov ? (item) => onLovSelect?.(config.code, item) : undefined}
         />
       </FieldWrap>
     )

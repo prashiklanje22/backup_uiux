@@ -120,6 +120,8 @@ async def seed_initial_data():
             "ALTER TABLE doc_uploads ADD COLUMN IF NOT EXISTS compression_applied BOOLEAN DEFAULT FALSE",
             # ── Lookup Designer — named SQL lookup queries ────────────────────────
             "CREATE TABLE IF NOT EXISTS cfg_gen_lookups (id SERIAL PRIMARY KEY, lookup_code VARCHAR(50) UNIQUE NOT NULL, display_name VARCHAR(150) NOT NULL, description TEXT, sql_template TEXT NOT NULL, is_active BOOLEAN DEFAULT TRUE, created_by INTEGER, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(), updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW())",
+            # ── LOV mapping — master column → form field auto-fill on selection ────
+            "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS lov_mapping JSONB",
             # ── Backend-only tables (no form UI generated) ───────────────────────
             "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS is_backend_only BOOLEAN DEFAULT FALSE",
             # ── Procedure Manager ────────────────────────────────────────────────

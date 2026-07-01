@@ -9,6 +9,7 @@
  */
 import React, { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import {
   Settings2, Save, Loader2, Plus, Trash2, X,
   AlignLeft, Columns, Database, Link2, List, Globe,
@@ -248,13 +249,16 @@ function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formTy
       </div>
 
       {dirty && (
-        <button onClick={() => onSave({
-          column_label: form.column_label, help_text: form.help_text,
-          placeholder: form.placeholder, col_span: form.col_span,
-          is_required: form.is_required, show_in_form: form.show_in_form,
-          show_in_list: form.show_in_list, is_list_filter: form.is_list_filter,
-          section_name: form.section_name, is_encrypted: form.is_encrypted,
-        })} disabled={isSaving}
+        <button onClick={async () => {
+          await onSave({
+            column_label: form.column_label, help_text: form.help_text,
+            placeholder: form.placeholder, col_span: form.col_span,
+            is_required: form.is_required, show_in_form: form.show_in_form,
+            show_in_list: form.show_in_list, is_list_filter: form.is_list_filter,
+            section_name: form.section_name, is_encrypted: form.is_encrypted,
+          })
+          toast.success('Display settings saved')
+        }} disabled={isSaving}
           className="btn-primary w-full flex items-center justify-center gap-2 text-sm">
           {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
           Save Display
@@ -262,6 +266,29 @@ function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formTy
       )}
     </div>
   )
+}
+
+// Parse SELECT column aliases from a SQL string (handles nested parens)
+function parseLookupColumns(sql) {
+  if (!sql) return []
+  const m = sql.match(/^\s*SELECT\s+([\s\S]+?)\s+FROM\s+/i)
+  if (!m) return []
+  const clause = m[1]
+  const parts = []
+  let depth = 0, current = ''
+  for (const ch of clause) {
+    if (ch === '(') { depth++; current += ch }
+    else if (ch === ')') { depth--; current += ch }
+    else if (ch === ',' && depth === 0) { parts.push(current.trim()); current = '' }
+    else current += ch
+  }
+  if (current.trim()) parts.push(current.trim())
+  return parts.map(expr => {
+    const asMatch = expr.match(/\bAS\s+["']?(\w+)["']?\s*$/i)
+    if (asMatch) return asMatch[1]
+    const wordMatch = expr.match(/(\w+)\s*$/)
+    return wordMatch ? wordMatch[1] : null
+  }).filter(Boolean)
 }
 
 // ─── Tab 2: Source / Options ─────────────────────────────────────────────────
@@ -289,6 +316,14 @@ function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }) {
   const [lookupCode, setLookupCode]     = useState(col.ref_config?.lookup_code || '')
   const [paramMappings, setParamMappings] = useState(col.ref_config?.param_mappings || [])
 
+  // LOV mapping state — [{src: masterCol, tgt: formFieldCode}]
+  const [lovRows, setLovRows] = useState(
+    Object.entries(col.lov_mapping || {}).map(([src, tgt]) => ({ src, tgt }))
+  )
+  const addLovRow    = () => setLovRows(r => [...r, { src: '', tgt: '' }])
+  const removeLovRow = (i) => setLovRows(r => r.filter((_, idx) => idx !== i))
+  const setLovRow    = (i, key, val) => setLovRows(r => r.map((row, idx) => idx === i ? { ...row, [key]: val } : row))
+
   // CODE_MASTER state — ref_target stores the children_group_id as a string
   const [codeGroupId, setCodeGroupId] = useState(
     col.ref_type === 'CODE_MASTER' ? (col.ref_target || '') : ''
@@ -309,6 +344,7 @@ function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }) {
 
   const selectedLookup = allLookups.find(l => l.lookup_code === lookupCode)
   const detectedParams = (selectedLookup?.detected_params || []).filter(p => p !== 'q')
+  const lookupColumns  = parseLookupColumns(selectedLookup?.sql_template)
 
   const updateMapping = (param, key, value) =>
     setParamMappings(prev => {
@@ -321,7 +357,10 @@ function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }) {
       return [...prev, { param, source: 'form_field', source_value: '', [key]: value }]
     })
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    const lovMapping = refType === 'LOOKUP'
+      ? Object.fromEntries(lovRows.filter(r => r.src.trim() && r.tgt.trim()).map(r => [r.src.trim(), r.tgt.trim()]))
+      : null
     const payload = {
       ref_type:           refType || null,
       ref_target:         refType === 'CODE_MASTER' ? (codeGroupId || null)
@@ -329,6 +368,7 @@ function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }) {
       ref_filter:         refFilter || null,
       ref_display_fields: refDisplay || null,
       static_options:     refType === 'STATIC' ? staticOpts : null,
+      lov_mapping:        lovMapping && Object.keys(lovMapping).length > 0 ? lovMapping : null,
       ref_config:
         refType === 'API' ? {
           url:          apiUrl,
@@ -347,7 +387,8 @@ function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }) {
         }
         : null,
     }
-    onSave(payload)
+    await onSave(payload)
+    toast.success('Source config saved')
   }
 
   const addOption = () => {
@@ -581,6 +622,62 @@ function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }) {
               })}
             </div>
           )}
+
+          {/* LOV Auto-Fill Mapping */}
+          <div className="bg-slate-50 rounded-lg p-3 space-y-2 border border-slate-200">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-semibold text-slate-600">LOV Auto-Fill Mapping</p>
+              <button type="button" onClick={addLovRow}
+                className="flex items-center gap-1 text-xs text-indigo-600 hover:text-indigo-800 font-medium">
+                <Plus className="h-3.5 w-3.5" /> Add Row
+              </button>
+            </div>
+            <p className="text-[11px] text-slate-400">
+              When a value is selected, copy lookup result columns into this form's fields.
+            </p>
+            {lovRows.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="grid grid-cols-[1fr_1fr_auto] gap-1.5 text-[10px] font-semibold text-slate-500 uppercase tracking-wide px-1">
+                  <span>Lookup Column</span><span>Fill Into Field</span><span />
+                </div>
+                {lovRows.map((row, i) => (
+                  <div key={i} className="grid grid-cols-[1fr_1fr_auto] gap-1.5 items-center">
+                    {lookupColumns.length > 0 ? (
+                      <select
+                        className="input text-xs font-mono py-1"
+                        value={row.src}
+                        onChange={e => setLovRow(i, 'src', e.target.value)}
+                      >
+                        <option value="">— Column —</option>
+                        {lookupColumns.map(c => <option key={c} value={c}>{c}</option>)}
+                      </select>
+                    ) : (
+                      <input
+                        className="input text-xs font-mono py-1"
+                        value={row.src}
+                        onChange={e => setLovRow(i, 'src', e.target.value)}
+                        placeholder="e.g. district_name"
+                      />
+                    )}
+                    <select
+                      className="input text-xs py-1"
+                      value={row.tgt}
+                      onChange={e => setLovRow(i, 'tgt', e.target.value)}
+                    >
+                      <option value="">— Field —</option>
+                      {allColumns.filter(c => c.column_code !== col.column_code).map(c => (
+                        <option key={c.column_code} value={c.column_code}>{c.column_label}</option>
+                      ))}
+                    </select>
+                    <button type="button" onClick={() => removeLovRow(i)}
+                      className="text-slate-400 hover:text-red-500 p-1 rounded">
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -784,8 +881,9 @@ function ValidationTab({ col, tableCode }) {
     onSuccess: () => {
       qc.invalidateQueries(['validations', tableCode, col.column_code])
       setForm({ rule_type: 'MIN', rule_value: '', error_message: '' })
+      toast.success('Validation rule added')
     },
-    onError: (e) => alert(e.response?.data?.detail || 'Failed'),
+    onError: (e) => toast.error(e.response?.data?.detail || 'Failed to add rule'),
   })
 
   const delMutation = useMutation({
@@ -1009,14 +1107,15 @@ function DependenciesTab({ col, tableCode, allColumns }) {
     onSuccess: () => {
       qc.invalidateQueries(['dependencies', tableCode])
       setForm({ source_column: col.column_code, target_column: '', action: 'AUTOFILL', source_field: '' })
+      toast.success('Dependency added')
     },
-    onError: (e) => alert(e.response?.data?.detail || 'Failed'),
+    onError: (e) => toast.error(e.response?.data?.detail || 'Failed to add dependency'),
   })
 
   const updateMutation = useMutation({
     mutationFn: ({ id, data }) => client.put(`/field-config/tables/${tableCode}/dependencies/${id}`, data).then(r => r.data),
-    onSuccess: () => { qc.invalidateQueries(['dependencies', tableCode]); cancelEdit() },
-    onError: (e) => alert(e.response?.data?.detail || 'Failed'),
+    onSuccess: () => { qc.invalidateQueries(['dependencies', tableCode]); cancelEdit(); toast.success('Dependency updated') },
+    onError: (e) => toast.error(e.response?.data?.detail || 'Failed to update dependency'),
   })
 
   const delMutation = useMutation({
@@ -1252,7 +1351,7 @@ function CodeTab({ col, onSave, isSaving }) {
           </button>
         )}
         <button
-          onClick={() => onSave({ code_snippet: snippet || null })}
+          onClick={async () => { await onSave({ code_snippet: snippet || null }); toast.success('Code snippet saved') }}
           disabled={!dirty || isSaving}
           className="flex-1 btn-primary flex items-center justify-center gap-2 text-sm disabled:opacity-40"
         >

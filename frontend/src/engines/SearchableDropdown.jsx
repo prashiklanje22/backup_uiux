@@ -22,6 +22,7 @@ export default function SearchableDropdown({
   placeholder = 'Search…',
   disabled = false,
   normaliseItems,   // optional: (rawItems) => [{id, display}]
+  onSelectFull,     // optional: called with the full item object on selection (for LOV auto-fill)
   limit = 100,
 }) {
   const [open, setOpen]           = useState(false)
@@ -87,6 +88,7 @@ export default function SearchableDropdown({
   const handleSelect = (item) => {
     onChange(item.id)
     setDisplay(item.display)
+    onSelectFull?.(item)
     setOpen(false)
     setQuery('')
   }

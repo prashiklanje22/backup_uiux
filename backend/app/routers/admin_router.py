@@ -91,6 +91,7 @@ class ColumnCreate(BaseModel):
     lookup_limit:        Optional[int]   = None
     is_encrypted:        bool            = False
     is_readonly:         bool            = False
+    lov_mapping:         Optional[dict]  = None
 
 
 # ─── Lookup endpoints ──────────────────────────────────────────────────────────
@@ -730,6 +731,7 @@ def _col_to_dict(c: CfgGenColumn) -> dict:
         "lookup_limit":      c.lookup_limit,
         "is_encrypted":      c.is_encrypted if c.is_encrypted is not None else False,
         "is_readonly":       c.is_readonly if c.is_readonly is not None else False,
+        "lov_mapping":       c.lov_mapping or {},
         "created_at":        c.created_at.isoformat() if c.created_at else None,
     }
 

@@ -90,6 +90,7 @@ class CfgGenColumn(Base):
     lookup_limit: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     is_encrypted: Mapped[bool] = mapped_column(Boolean, default=False)
     is_readonly:  Mapped[bool] = mapped_column(Boolean, default=False)
+    lov_mapping:  Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[DateTime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

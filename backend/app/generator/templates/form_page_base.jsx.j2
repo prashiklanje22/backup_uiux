@@ -46,6 +46,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    {{ 'true' if col.is_multi_select else 'false' }},
     lookupLimit:      {{ col.lookup_limit if col.lookup_limit else 'null' }},
     codeSnippet:      {{ col.code_snippet | tojson if col.code_snippet else 'null' }},
+    lovMapping:       {{ col.lov_mapping | tojson if col.lov_mapping else '{}' }},
   },
 {% endfor %}
 }
@@ -276,6 +277,20 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
     setErrors(e => ({ ...e, [field]: null }))
   }
 
+  // ── LOV auto-fill: when a master dropdown is selected, fill mapped fields ───
+  const handleLovSelect = (fieldCode, selectedItem) => {
+    const mapping = FIELD_CONFIG[fieldCode]?.lovMapping || {}
+    const updates = {}
+    Object.entries(mapping).forEach(([srcCol, tgtField]) => {
+      if (selectedItem[srcCol] !== undefined && FIELD_CONFIG[tgtField]) {
+        updates[tgtField] = selectedItem[srcCol]
+      }
+    })
+    if (Object.keys(updates).length > 0) {
+      setForm(f => ({ ...f, ...updates }))
+    }
+  }
+
   // ── Error parser — handles Pydantic v2 array detail ──────────────────
   const apiErr = (e, fallback = 'Failed to save. Please try again.') => {
     const d = e?.response?.data?.detail
@@ -472,6 +487,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
                         error={errors[cfg.code]}
                         disabled={isReadonly || lockedFields.has(cfg.code) || cfg.readonly}
                         onFormRefSelected={handleFormRefSelected}
+                        onLovSelect={handleLovSelect}
                         formValues={form}
                         cascadeRules={cascadeRules}
                         fieldConfigs={FIELD_CONFIG}

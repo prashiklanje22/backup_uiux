@@ -11,6 +11,7 @@ import {
   GitBranch, Plus, Trash2, X, Loader2, Check, Search,
   AlertTriangle, ChevronRight, Layers, FileText, Clock,
   Settings2, AlertCircle, ToggleLeft, ToggleRight, Edit2,
+  ChevronUp, ChevronDown, ListOrdered, LayoutGrid,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import client from '../../core/api/client'
@@ -1289,6 +1290,9 @@ function FormAssignmentsColumn({ workflowCode, workflowName, highlightStage }) {
   const [search, setSearch]             = useState('')
   const [moduleFilter, setModuleFilter] = useState('')
   const [confirmModal, setConfirmModal] = useState(null)
+  const [viewMode,     setViewMode]     = useState('matrix')   // 'matrix' | 'order'
+  const [stageOrder,   setStageOrder]   = useState({})         // { stage_code: [table_code, ...] }
+  const [orderSaving,  setOrderSaving]  = useState(null)       // stage_code currently being saved
 
   const { data, isLoading } = useQuery({
     queryKey: ['wfd-assignments', workflowCode],
@@ -1304,6 +1308,7 @@ function FormAssignmentsColumn({ workflowCode, workflowName, highlightStage }) {
     const map = {}
     for (const f of data.forms) map[f.table_code] = new Set(f.active_stages)
     setLocal(map)
+    setStageOrder(data.stage_form_order || {})
     setDirty(false)
   }, [data])
 
@@ -1333,10 +1338,17 @@ function FormAssignmentsColumn({ workflowCode, workflowName, highlightStage }) {
 
   const toggleCell = (tableCode, stageCode) => {
     setLocal(prev => {
-      const next = { ...prev }
-      const s = new Set(next[tableCode] ?? [])
-      s.has(stageCode) ? s.delete(stageCode) : s.add(stageCode)
+      const next  = { ...prev }
+      const s     = new Set(next[tableCode] ?? [])
+      const wasOn = s.has(stageCode)
+      wasOn ? s.delete(stageCode) : s.add(stageCode)
       next[tableCode] = s
+      setStageOrder(prevOrd => {
+        const order = [...(prevOrd[stageCode] || [])]
+        if (wasOn) return { ...prevOrd, [stageCode]: order.filter(c => c !== tableCode) }
+        if (!order.includes(tableCode)) order.push(tableCode)
+        return { ...prevOrd, [stageCode]: order }
+      })
       return next
     })
     setDirty(true)
@@ -1370,9 +1382,47 @@ function FormAssignmentsColumn({ workflowCode, workflowName, highlightStage }) {
         allHave ? s.delete(stageCode) : s.add(stageCode)
         next[f.table_code] = s
       }
+      setStageOrder(prevOrd => {
+        const next2 = { ...prevOrd }
+        if (allHave) {
+          next2[stageCode] = (prevOrd[stageCode] || []).filter(c => !filtered.some(f => f.table_code === c))
+        } else {
+          const existing = new Set(prevOrd[stageCode] || [])
+          const order    = [...(prevOrd[stageCode] || [])]
+          for (const f of filtered) if (!existing.has(f.table_code)) order.push(f.table_code)
+          next2[stageCode] = order
+        }
+        return next2
+      })
       return next
     })
     setDirty(true)
+  }
+
+  const getStageFormList = (stageCode) => {
+    const orderedCodes  = stageOrder[stageCode] || []
+    const assignedCodes = new Set(uniqueForms.filter(f => (local[f.table_code] ?? new Set()).has(stageCode)).map(f => f.table_code))
+    const ordered       = orderedCodes.filter(c => assignedCodes.has(c)).map(c => uniqueForms.find(f => f.table_code === c)).filter(Boolean)
+    const orderedSet    = new Set(ordered.map(f => f.table_code))
+    const newForms      = uniqueForms.filter(f => assignedCodes.has(f.table_code) && !orderedSet.has(f.table_code))
+    return [...ordered, ...newForms]
+  }
+
+  const handleMoveFormInStage = async (stageCode, idx, direction) => {
+    const list    = getStageFormList(stageCode)
+    const newIdx  = idx + direction
+    if (newIdx < 0 || newIdx >= list.length) return
+    const order   = list.map(f => f.table_code)
+    ;[order[idx], order[newIdx]] = [order[newIdx], order[idx]]
+    setStageOrder(prev => ({ ...prev, [stageCode]: order }))
+    setOrderSaving(stageCode)
+    try {
+      await client.put(`/workflow-admin/workflows/${workflowCode}/form-stage-order`, { stage_code: stageCode, forms: order })
+    } catch {
+      toast.error('Failed to save stage order')
+    } finally {
+      setOrderSaving(null)
+    }
   }
 
   return (
@@ -1393,19 +1443,35 @@ function FormAssignmentsColumn({ workflowCode, workflowName, highlightStage }) {
             </p>
           </div>
         </div>
-        <button onClick={handleSaveClick}
-          disabled={!dirty || saveMutation.isPending}
-          className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-bold text-white transition-all disabled:opacity-40"
-          style={dirty && !saveMutation.isPending
-            ? { background: 'linear-gradient(135deg, #6366f1, #4338ca)', boxShadow: '0 4px 12px rgba(99,102,241,0.3)' }
-            : { background: '#e2e8f0', color: '#94a3b8', cursor: 'not-allowed' }}>
-          {saveMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-          Save
-        </button>
+        <div className="flex items-center gap-2">
+          {/* View toggle */}
+          <div className="flex items-center gap-0.5 bg-slate-100 rounded-lg p-0.5">
+            <button onClick={() => setViewMode('matrix')}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${viewMode === 'matrix' ? 'bg-white text-slate-700 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}>
+              <LayoutGrid className="h-3 w-3" /> Matrix
+            </button>
+            <button onClick={() => setViewMode('order')}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${viewMode === 'order' ? 'bg-white text-slate-700 shadow-sm' : 'text-slate-400 hover:text-slate-600'}`}>
+              <ListOrdered className="h-3 w-3" /> Stage Order
+            </button>
+          </div>
+          {/* Save button (matrix only) */}
+          {viewMode === 'matrix' && (
+            <button onClick={handleSaveClick}
+              disabled={!dirty || saveMutation.isPending}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-bold text-white transition-all disabled:opacity-40"
+              style={dirty && !saveMutation.isPending
+                ? { background: 'linear-gradient(135deg, #6366f1, #4338ca)', boxShadow: '0 4px 12px rgba(99,102,241,0.3)' }
+                : { background: '#e2e8f0', color: '#94a3b8', cursor: 'not-allowed' }}>
+              {saveMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              Save
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Search + Module filter */}
-      <div className="px-5 pt-2.5 pb-2 flex-shrink-0 space-y-2"
+      {/* Search + Module filter (matrix only) */}
+      {viewMode === 'matrix' && <div className="px-5 pt-2.5 pb-2 flex-shrink-0 space-y-2"
         style={{ borderBottom: '1px solid #f1f5f9' }}>
         <div className="relative">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
@@ -1444,10 +1510,71 @@ function FormAssignmentsColumn({ workflowCode, workflowName, highlightStage }) {
             )
           })}
         </div>
-      </div>
+      </div>}
+
+      {/* Stage Order view */}
+      {viewMode === 'order' && (
+        <div className="flex-1 overflow-auto p-5">
+          {isLoading ? (
+            <div className="flex items-center justify-center py-16 text-slate-400 gap-2">
+              <Loader2 className="h-5 w-5 animate-spin" style={{ color: '#6366f1' }} />
+              <span className="text-sm">Loading…</span>
+            </div>
+          ) : stages.length === 0 ? (
+            <p className="text-sm text-slate-400 text-center py-16">No stages configured yet.</p>
+          ) : (
+            <div className="space-y-4">
+              {stages.map(stage => {
+                const stageForms = getStageFormList(stage.stage_code)
+                const saving     = orderSaving === stage.stage_code
+                return (
+                  <div key={stage.stage_code} className="border border-slate-200 rounded-xl overflow-hidden">
+                    <div className="flex items-center justify-between px-4 py-2.5 bg-slate-50 border-b border-slate-100">
+                      <span className={`text-xs px-2.5 py-1 rounded-lg border font-bold ${stage.stage_color}`}>
+                        {stage.stage_name}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs text-slate-400">{stageForms.length} form{stageForms.length !== 1 ? 's' : ''}</span>
+                        {saving && <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-400" />}
+                      </div>
+                    </div>
+                    {stageForms.length === 0 ? (
+                      <p className="text-xs text-slate-400 text-center py-4 italic">No forms assigned — use Matrix view to assign forms</p>
+                    ) : (
+                      <div className="divide-y divide-slate-50">
+                        {stageForms.map((f, idx) => (
+                          <div key={f.table_code} className="flex items-center gap-3 px-4 py-2.5">
+                            <div className="flex flex-col gap-0.5 flex-shrink-0">
+                              <button onClick={() => handleMoveFormInStage(stage.stage_code, idx, -1)}
+                                disabled={idx === 0 || saving}
+                                className="leading-none p-0.5 rounded text-slate-300 hover:text-indigo-600 disabled:opacity-20 disabled:cursor-not-allowed">
+                                <ChevronUp className="h-3 w-3" />
+                              </button>
+                              <button onClick={() => handleMoveFormInStage(stage.stage_code, idx, 1)}
+                                disabled={idx === stageForms.length - 1 || saving}
+                                className="leading-none p-0.5 rounded text-slate-300 hover:text-indigo-600 disabled:opacity-20 disabled:cursor-not-allowed">
+                                <ChevronDown className="h-3 w-3" />
+                              </button>
+                            </div>
+                            <span className="text-xs font-bold text-slate-300 w-5 text-center tabular-nums">{idx + 1}</span>
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm font-medium text-slate-800 truncate">{f.display_name || f.table_code}</p>
+                              <code className="text-[10px] text-slate-400">{f.table_code}</code>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Matrix table */}
-      <div className="flex-1 overflow-auto">
+      {viewMode === 'matrix' && <div className="flex-1 overflow-auto">
         {isLoading ? (
           <div className="flex items-center justify-center py-16 text-slate-400 gap-2">
             <Loader2 className="h-5 w-5 animate-spin" style={{ color: '#6366f1' }} />
@@ -1570,7 +1697,7 @@ function FormAssignmentsColumn({ workflowCode, workflowName, highlightStage }) {
             </tbody>
           </table>
         )}
-      </div>
+      </div>}
 
       {/* Reassign confirmation */}
       {confirmModal && (

@@ -115,7 +115,7 @@ async def create_record(
     if "status" not in data:
         from app.models.config_models import CfgGenTable as _CGT
         _tbl = (await db.execute(select(_CGT).where(_CGT.table_code == "budget_freeze"))).scalar_one_or_none()
-        data["status"] = "DRAFT" if (_tbl and _tbl.workflow_code) else "SUBMITTED"
+        data["status"] = "DRAFT" if (_tbl and _tbl.workflow_code) else "APPROVED"
     record = M(**data)
     db.add(record)
     try:

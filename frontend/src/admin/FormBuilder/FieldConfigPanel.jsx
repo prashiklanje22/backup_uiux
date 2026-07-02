@@ -871,13 +871,24 @@ function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }) {
                       On selection, copy lookup columns into other form fields automatically.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={addLovRow}
-                    className="flex items-center gap-1 text-xs text-indigo-600 hover:text-indigo-800 font-medium"
-                  >
-                    <Plus className="h-3.5 w-3.5" /> Add
-                  </button>
+                  <div className="flex items-center gap-2">
+                    {lovRows.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setLovRows([])}
+                        className="text-xs text-red-500 hover:text-red-700 font-medium"
+                      >
+                        Clear all
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={addLovRow}
+                      className="flex items-center gap-1 text-xs text-indigo-600 hover:text-indigo-800 font-medium"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> Add
+                    </button>
+                  </div>
                 </div>
 
                 {lovRows.length === 0 ? (

@@ -407,6 +407,12 @@ function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }) {
   const detectedParams = (selectedLookup?.detected_params || []).filter(p => p !== 'q')
   const lookupColumns  = parseLookupColumns(selectedLookup?.sql_template)
 
+  // Drop stale display-field entries when the lookup SQL changes (columns renamed/removed)
+  useEffect(() => {
+    if (lookupColumns.length === 0) return
+    setLovDisplayFields(prev => prev.filter(f => lookupColumns.includes(f.col)))
+  }, [lookupColumns.join(',')])
+
   const updateMapping = (param, key, value) =>
     setParamMappings(prev => {
       const idx = prev.findIndex(m => m.param === param)

@@ -402,6 +402,12 @@ function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }) {
     enabled:  refType === 'CODE_MASTER',
     staleTime: 30_000,
   })
+  const { data: targetFormColumns = [] } = useQuery({
+    queryKey: ['form-columns', refTarget],
+    queryFn:  () => adminApi.listColumns(refTarget),
+    enabled:  refType === 'FORM' && !!refTarget,
+    staleTime: 30_000,
+  })
 
   const selectedLookup = allLookups.find(l => l.lookup_code === lookupCode)
   const detectedParams = (selectedLookup?.detected_params || []).filter(p => p !== 'q')
@@ -530,13 +536,49 @@ function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }) {
               <p className="text-xs text-slate-400 mt-0.5">Field used as the stored value (default: <code className="bg-slate-100 px-1 rounded">id</code>)</p>
             </FieldRow>
             <FieldRow label="Label Key">
-              <input className="input text-sm font-mono" value={apiLabelKey}
-                onChange={e => setApiLabelKey(e.target.value)}
-                placeholder="record_number" />
-              <p className="text-xs text-slate-400 mt-0.5">
-                Field shown in dropdown. Comma-sep = composite label.<br/>
-                e.g. <code className="bg-slate-100 px-1 rounded">record_number,amount</code> shows "BGT-ALC/001 — 1000000"
-              </p>
+              {targetFormColumns.length > 0 ? (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap gap-1.5">
+                    {targetFormColumns.map(c => {
+                      const selected = apiLabelKey.split(',').map(s => s.trim()).filter(Boolean).includes(c.column_code)
+                      return (
+                        <button
+                          key={c.column_code}
+                          type="button"
+                          onClick={() => {
+                            const parts = apiLabelKey.split(',').map(s => s.trim()).filter(Boolean)
+                            const next = selected
+                              ? parts.filter(p => p !== c.column_code)
+                              : [...parts, c.column_code]
+                            setApiLabelKey(next.join(','))
+                          }}
+                          className={`px-2 py-0.5 rounded text-xs font-mono border transition-colors ${
+                            selected
+                              ? 'bg-indigo-600 text-white border-indigo-600'
+                              : 'bg-white text-slate-600 border-slate-200 hover:border-indigo-400 hover:text-indigo-600'
+                          }`}
+                        >
+                          {c.column_code}
+                        </button>
+                      )
+                    })}
+                  </div>
+                  {apiLabelKey && (
+                    <p className="text-[11px] text-indigo-600 font-mono">→ {apiLabelKey}</p>
+                  )}
+                  <p className="text-xs text-slate-400">Click columns to toggle. Multiple selections = composite label.</p>
+                </div>
+              ) : (
+                <input className="input text-sm font-mono" value={apiLabelKey}
+                  onChange={e => setApiLabelKey(e.target.value)}
+                  placeholder="record_number" />
+              )}
+              {!targetFormColumns.length && (
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Field shown in dropdown. Comma-sep = composite label.<br/>
+                  e.g. <code className="bg-slate-100 px-1 rounded">record_number,amount</code> shows "BGT-ALC/001 — 1000000"
+                </p>
+              )}
             </FieldRow>
           </div>
         </>

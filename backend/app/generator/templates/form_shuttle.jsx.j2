@@ -645,7 +645,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
         )}
 
         {/* ── Workflow History ──────────────────────────────────────────── */}
-        {!isNew && (
+        {!isNew && hasWorkflow && (
           <div>
             <WorkflowTimeline apiModule={ {{ camel_name }}Api } recordId={id} tableCode="{{ table.table_code }}" />
           </div>

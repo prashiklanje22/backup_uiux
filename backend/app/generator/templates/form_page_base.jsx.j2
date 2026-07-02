@@ -530,7 +530,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
       )}
 
       {/* ── Workflow History Timeline ───────────────────────────────────── */}
-      {!isNew && (
+      {!isNew && hasWorkflow && (
         <div className="mt-6">
           <WorkflowTimeline
             apiModule={ {{ camel_name }}Api }

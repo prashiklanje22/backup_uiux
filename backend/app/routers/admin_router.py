@@ -542,6 +542,9 @@ async def update_column(
     await db.commit()
     await db.refresh(col)
 
+    # Capture return value now — rollbacks below expire ORM attributes
+    result = _col_to_dict(col)
+
     tbl = await _get_table_or_404(table_code, db)
     physical_table = f"form_{tbl.base_table_code or table_code}"
 
@@ -579,7 +582,7 @@ async def update_column(
         except Exception:
             await db.rollback()
 
-    return _col_to_dict(col)
+    return result
 
 
 @router.delete("/tables/{table_code}/columns/{column_id}", status_code=204)

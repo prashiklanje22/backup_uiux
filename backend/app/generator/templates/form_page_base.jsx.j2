@@ -541,12 +541,12 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
       )}
 
       {/* ── Document Checklist ─────────────────────────────────────────── */}
-      {!isNew && hasWorkflow && (
+      {!isNew && (
         <div className="mt-4">
           <DocChecklistPanel
             tableCode="{{ table.table_code }}"
             recordId={id}
-            currentStage={record?.status}
+            currentStage={hasWorkflow ? record?.status : null}
           />
         </div>
       )}

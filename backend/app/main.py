@@ -136,6 +136,10 @@ async def seed_initial_data():
             "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS is_readonly BOOLEAN DEFAULT FALSE",
             # ── Character case constraint (upper/lower/null=any) ─────────────────
             "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS char_case VARCHAR(10) DEFAULT NULL",
+            # ── List page system column visibility ───────────────────────────────
+            "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS list_show_ref BOOLEAN DEFAULT TRUE",
+            "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS list_show_status BOOLEAN DEFAULT TRUE",
+            "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS list_show_date BOOLEAN DEFAULT TRUE",
             # ── Integration Manager (new schema) — idempotent column additions ──
             "ALTER TABLE cfg_integrations ADD COLUMN IF NOT EXISTS name VARCHAR(100)",
             "ALTER TABLE cfg_integrations ADD COLUMN IF NOT EXISTS display_name VARCHAR(200)",

@@ -238,20 +238,26 @@ export function {{ class_name }}ListPageBase({ extraFilters, extraActions, extra
           <table className="min-w-full">
             <thead>
               <tr className="bg-slate-100/80 border-b border-slate-200">
+{% if table.list_show_ref %}
                 <th onClick={() => toggleSort('id')} className="px-4 {{ row_py }} text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
                   <div className="flex items-center gap-1">Reference <SortIcon col="id" /></div>
                 </th>
+{% endif %}
 {% for col in list_columns %}
                 <th onClick={() => toggleSort('{{ col.column_code }}')} className="px-4 {{ row_py }} text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
                   <div className="flex items-center gap-1">{{ col.column_label }} <SortIcon col="{{ col.column_code }}" /></div>
                 </th>
 {% endfor %}
+{% if table.list_show_status %}
                 <th onClick={() => toggleSort('status')} className="px-4 {{ row_py }} text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
                   <div className="flex items-center gap-1">Status <SortIcon col="status" /></div>
                 </th>
+{% endif %}
+{% if table.list_show_date %}
                 <th onClick={() => toggleSort('created_at')} className="px-4 {{ row_py }} text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
                   <div className="flex items-center gap-1">Date <SortIcon col="created_at" /></div>
                 </th>
+{% endif %}
                 {extraColumns && <th className="px-4 {{ row_py }}" />}
               </tr>
             </thead>
@@ -265,7 +271,8 @@ export function {{ class_name }}ListPageBase({ extraFilters, extraActions, extra
                   onMouseEnter={e => e.currentTarget.style.background = `${_LIST_PRIMARY}12`}
                   onMouseLeave={e => e.currentTarget.style.background = _LIST_ZEBRA && _idx % 2 === 1 ? '#f8fafc' : ''}
                 >
-                  <td className="px-4 {{ row_py }} text-sm font-semibold text-indigo-600">{row.record_number || `#${row.id}`}</td>
+{% if table.list_show_ref %}                  <td className="px-4 {{ row_py }} text-sm font-semibold text-indigo-600">{row.record_number || `#${row.id}`}</td>
+{% endif %}
 {% for col in list_columns %}
                   <td className="px-4 {{ row_py }} text-sm text-slate-700">
 {% if col.ref_type == 'MASTER' and col.ref_target %}
@@ -283,14 +290,18 @@ export function {{ class_name }}ListPageBase({ extraFilters, extraActions, extra
 {% endif %}
                   </td>
 {% endfor %}
+{% if table.list_show_status %}
                   <td className="px-4 {{ row_py }}">
                     <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${STATUS_COLORS[row.status] || 'bg-slate-100 text-slate-600'}`}>
                       {row.status}
                     </span>
                   </td>
+{% endif %}
+{% if table.list_show_date %}
                   <td className="px-4 {{ row_py }} text-xs text-slate-400">
                     {row.created_at ? new Date(row.created_at).toLocaleDateString('en-IN') : '—'}
                   </td>
+{% endif %}
                 </tr>
               ))}
             </tbody>

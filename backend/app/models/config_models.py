@@ -51,6 +51,9 @@ class CfgGenTable(Base):
     header_color_2:     Mapped[Optional[str]]  = mapped_column(String(20), nullable=True)   # second gradient color
     border_radius:      Mapped[Optional[str]]  = mapped_column(String(20), nullable=True)   # sharp|rounded|pill
     list_zebra:         Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)      # alternating row stripes
+    list_show_ref:      Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)      # show Reference column in list
+    list_show_status:   Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)      # show Status column in list
+    list_show_date:     Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)      # show Date column in list
     t_code_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     doc_series_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     order_index: Mapped[int] = mapped_column(Integer, default=0)

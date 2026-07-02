@@ -1199,6 +1199,9 @@ export default function FormBuilder() {
     header_color_2:     tableData?.header_color_2    ?? '',
     border_radius:      tableData?.border_radius     ?? 'rounded',
     list_zebra:         tableData?.list_zebra        ?? false,
+    list_show_ref:      tableData?.list_show_ref     ?? true,
+    list_show_status:   tableData?.list_show_status  ?? true,
+    list_show_date:     tableData?.list_show_date    ?? true,
   })
   const [sectionEditKey, setSectionEditKey] = useState(null)
 
@@ -1221,6 +1224,9 @@ export default function FormBuilder() {
       header_color_2:     tableData.header_color_2    ?? '',
       border_radius:      tableData.border_radius     ?? 'rounded',
       list_zebra:         tableData.list_zebra        ?? false,
+      list_show_ref:      tableData.list_show_ref     ?? true,
+      list_show_status:   tableData.list_show_status  ?? true,
+      list_show_date:     tableData.list_show_date    ?? true,
     })
   }, [tableData])
 
@@ -1691,6 +1697,24 @@ export default function FormBuilder() {
                         className={`w-full py-1.5 text-xs rounded-lg font-medium border transition-colors flex items-center justify-center gap-1.5 ${themeForm.list_zebra ? 'bg-violet-600 text-white border-violet-600' : 'bg-white text-slate-600 border-slate-200 hover:border-violet-300'}`}>
                         <span>{themeForm.list_zebra ? '✓' : ''}</span> Alternating Zebra Rows
                       </button>
+                    </div>
+
+                    {/* System column visibility */}
+                    <div className="mb-3">
+                      <label className="text-xs text-slate-600 font-medium block mb-1.5">System Columns</label>
+                      <div className="flex flex-col gap-1.5">
+                        {[
+                          { key: 'list_show_ref',    label: 'Reference' },
+                          { key: 'list_show_status', label: 'Status' },
+                          { key: 'list_show_date',   label: 'Date' },
+                        ].map(({ key, label }) => (
+                          <button key={key} type="button"
+                            onClick={() => setThemeForm(f => ({ ...f, [key]: !f[key] }))}
+                            className={`w-full py-1.5 text-xs rounded-lg font-medium border transition-colors flex items-center justify-center gap-1.5 ${themeForm[key] ? 'bg-violet-600 text-white border-violet-600' : 'bg-white text-slate-600 border-slate-200 hover:border-violet-300'}`}>
+                            <span>{themeForm[key] ? '✓' : ''}</span> Show {label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
 
                     {/* New Record label */}

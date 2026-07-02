@@ -442,6 +442,9 @@ async def update_table_theme(
     if "header_color_2"     in payload: t.header_color_2     = payload["header_color_2"] or None
     if "border_radius"      in payload: t.border_radius      = payload["border_radius"] or 'rounded'
     if "list_zebra"         in payload: t.list_zebra         = bool(payload["list_zebra"])
+    if "list_show_ref"      in payload: t.list_show_ref      = bool(payload["list_show_ref"])
+    if "list_show_status"   in payload: t.list_show_status   = bool(payload["list_show_status"])
+    if "list_show_date"     in payload: t.list_show_date     = bool(payload["list_show_date"])
     await db.commit()
     await db.refresh(t)
     return _table_to_dict(t)
@@ -692,6 +695,9 @@ def _table_to_dict(t: CfgGenTable) -> dict:
         "header_color_2":     getattr(t, 'header_color_2',   None),
         "border_radius":      getattr(t, 'border_radius',    'rounded'),
         "list_zebra":         getattr(t, 'list_zebra',       False) or False,
+        "list_show_ref":      getattr(t, 'list_show_ref',    True)  if getattr(t, 'list_show_ref',    None) is not None else True,
+        "list_show_status":   getattr(t, 'list_show_status', True)  if getattr(t, 'list_show_status', None) is not None else True,
+        "list_show_date":     getattr(t, 'list_show_date',   True)  if getattr(t, 'list_show_date',   None) is not None else True,
         "order_index":      t.order_index,
         "form_type":        t.form_type if t.form_type else 'SINGLE',
         "lines_table_code": t.lines_table_code,

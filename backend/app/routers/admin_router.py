@@ -534,18 +534,20 @@ async def update_column(
 ):
     from sqlalchemy import text as _text
     col = await _get_col_or_404(column_id, table_code, db)
-    old_required = col.is_required
+    old_required  = col.is_required
+    old_data_type = col.data_type
 
     for k, v in payload.model_dump().items():
         setattr(col, k, v)
     await db.commit()
     await db.refresh(col)
 
+    tbl = await _get_table_or_404(table_code, db)
+    physical_table = f"form_{tbl.base_table_code or table_code}"
+
     # Sync NOT NULL constraint on the physical table if is_required changed
     new_required = col.is_required
     if old_required != new_required:
-        tbl = await _get_table_or_404(table_code, db)
-        physical_table = f"form_{tbl.base_table_code or table_code}"
         constraint = "SET NOT NULL" if new_required else "DROP NOT NULL"
         try:
             await db.execute(_text(
@@ -553,7 +555,28 @@ async def update_column(
             ))
             await db.commit()
         except Exception:
-            # Table may not exist yet (not generated) — ignore
+            await db.rollback()
+
+    # Sync column type on the physical table if data_type changed
+    PG_TYPE_MAP = {
+        "VARCHAR":   "VARCHAR(255)",
+        "TEXT":      "TEXT",
+        "INTEGER":   "INTEGER",
+        "NUMERIC":   "NUMERIC(18,2)",
+        "DATE":      "DATE",
+        "BOOLEAN":   "BOOLEAN",
+        "TIMESTAMP": "TIMESTAMP WITH TIME ZONE",
+    }
+    if old_data_type != col.data_type and col.data_type in PG_TYPE_MAP:
+        new_pg_type = PG_TYPE_MAP[col.data_type]
+        try:
+            await db.execute(_text(
+                f"ALTER TABLE {physical_table} "
+                f"ALTER COLUMN {col.column_code} TYPE {new_pg_type} "
+                f"USING {col.column_code}::TEXT::{new_pg_type}"
+            ))
+            await db.commit()
+        except Exception:
             await db.rollback()
 
     return _col_to_dict(col)

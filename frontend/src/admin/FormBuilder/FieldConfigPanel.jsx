@@ -79,6 +79,46 @@ function CheckRow({ label, checked, onChange }) {
   )
 }
 
+function SearchableSelect({ value, onChange, options, placeholder = '— Select —', mono = false }) {
+  const [query, setQuery] = useState('')
+  const [open, setOpen]   = useState(false)
+  const selected = options.find(o => o.value === value)
+  const filtered = query.trim()
+    ? options.filter(o => (o.label + ' ' + o.value).toLowerCase().includes(query.toLowerCase()))
+    : options
+  return (
+    <div className="relative">
+      <input
+        className={`input text-sm w-full ${mono ? 'font-mono' : ''}`}
+        value={open ? query : (selected?.label || '')}
+        placeholder={open ? 'Search…' : placeholder}
+        onFocus={() => { setOpen(true); setQuery('') }}
+        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onChange={e => setQuery(e.target.value)}
+        autoComplete="off"
+      />
+      {open && (
+        <div className="absolute z-50 left-0 right-0 top-full mt-0.5 bg-white border border-slate-200 rounded-md shadow-lg max-h-52 overflow-y-auto">
+          {filtered.length === 0
+            ? <p className="px-3 py-2 text-xs text-slate-400 italic">No matches</p>
+            : filtered.map(o => (
+                <div
+                  key={o.value}
+                  onMouseDown={() => { onChange(o.value); setOpen(false) }}
+                  className={`px-3 py-1.5 text-sm cursor-pointer hover:bg-indigo-50 ${
+                    o.value === value ? 'bg-indigo-50 text-indigo-700 font-semibold' : 'text-slate-700'
+                  } ${mono ? 'font-mono' : ''}`}
+                >
+                  {o.label}
+                </div>
+              ))
+          }
+        </div>
+      )}
+    </div>
+  )
+}
+
 // ─── Tab 1: Display ───────────────────────────────────────────────────────────
 
 function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formType, allColumns, pendingSteps = [], pendingSubSections = {}, isLinesColumn = false }) {
@@ -486,18 +526,14 @@ function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }) {
       {refType === 'MASTER' && (
         <>
           <FieldRow label="Master Table">
-            <select className="input text-sm" value={refTarget} onChange={e => setRefTarget(e.target.value)}>
-              <option value="">— Select —</option>
-              {['Core', 'Geographic', 'Custom'].map(group => {
-                const items = masterTables.filter(m => m.group === group)
-                if (!items.length) return null
-                return (
-                  <optgroup key={group} label={`${group} Masters`}>
-                    {items.map(m => <option key={m.code} value={m.code}>{m.name}</option>)}
-                  </optgroup>
-                )
-              })}
-            </select>
+            <SearchableSelect
+              value={refTarget}
+              onChange={setRefTarget}
+              placeholder="— Select master —"
+              options={['Core','Geographic','Custom'].flatMap(g =>
+                masterTables.filter(m => m.group === g).map(m => ({ value: m.code, label: m.name }))
+              )}
+            />
           </FieldRow>
           <FieldRow label="Display Fields (comma-sep)">
             <input className="input text-sm" value={refDisplay}
@@ -512,12 +548,12 @@ function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }) {
       {refType === 'FORM' && (
         <>
           <FieldRow label="Target Form">
-            <select className="input text-sm" value={refTarget} onChange={e => setRefTarget(e.target.value)}>
-              <option value="">— Select form —</option>
-              {genTables.filter(t => t.table_code !== tableCode).map(t => (
-                <option key={t.table_code} value={t.table_code}>{t.display_name}</option>
-              ))}
-            </select>
+            <SearchableSelect
+              value={refTarget}
+              onChange={setRefTarget}
+              placeholder="— Select form —"
+              options={genTables.filter(t => t.table_code !== tableCode).map(t => ({ value: t.table_code, label: t.display_name }))}
+            />
           </FieldRow>
           <FieldRow label="Status Filter">
             <input className="input text-sm" value={refFilter}
@@ -537,48 +573,19 @@ function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }) {
             </FieldRow>
             <FieldRow label="Label Key">
               {targetFormColumns.length > 0 ? (
-                <div className="space-y-2">
-                  <div className="flex flex-wrap gap-1.5">
-                    {targetFormColumns.map(c => {
-                      const selected = apiLabelKey.split(',').map(s => s.trim()).filter(Boolean).includes(c.column_code)
-                      return (
-                        <button
-                          key={c.column_code}
-                          type="button"
-                          onClick={() => {
-                            const parts = apiLabelKey.split(',').map(s => s.trim()).filter(Boolean)
-                            const next = selected
-                              ? parts.filter(p => p !== c.column_code)
-                              : [...parts, c.column_code]
-                            setApiLabelKey(next.join(','))
-                          }}
-                          className={`px-2 py-0.5 rounded text-xs font-mono border transition-colors ${
-                            selected
-                              ? 'bg-indigo-600 text-white border-indigo-600'
-                              : 'bg-white text-slate-600 border-slate-200 hover:border-indigo-400 hover:text-indigo-600'
-                          }`}
-                        >
-                          {c.column_code}
-                        </button>
-                      )
-                    })}
-                  </div>
-                  {apiLabelKey && (
-                    <p className="text-[11px] text-indigo-600 font-mono">→ {apiLabelKey}</p>
-                  )}
-                  <p className="text-xs text-slate-400">Click columns to toggle. Multiple selections = composite label.</p>
-                </div>
+                <SearchableSelect
+                  value={apiLabelKey}
+                  onChange={setApiLabelKey}
+                  placeholder="— select column —"
+                  mono
+                  options={targetFormColumns.map(c => ({ value: c.column_code, label: c.column_code }))}
+                />
               ) : (
                 <input className="input text-sm font-mono" value={apiLabelKey}
                   onChange={e => setApiLabelKey(e.target.value)}
                   placeholder="record_number" />
               )}
-              {!targetFormColumns.length && (
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Field shown in dropdown. Comma-sep = composite label.<br/>
-                  e.g. <code className="bg-slate-100 px-1 rounded">record_number,amount</code> shows "BGT-ALC/001 — 1000000"
-                </p>
-              )}
+              <p className="text-xs text-slate-400 mt-0.5">Field shown in the dropdown label.</p>
             </FieldRow>
           </div>
         </>
@@ -662,13 +669,12 @@ function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }) {
       {refType === 'LOOKUP' && (
         <div className="space-y-3">
           <FieldRow label="Lookup Query">
-            <select className="input text-sm" value={lookupCode}
-              onChange={e => setLookupCode(e.target.value)}>
-              <option value="">— Select lookup —</option>
-              {allLookups.filter(l => l.is_active).map(l => (
-                <option key={l.lookup_code} value={l.lookup_code}>{l.display_name}</option>
-              ))}
-            </select>
+            <SearchableSelect
+              value={lookupCode}
+              onChange={setLookupCode}
+              placeholder="— Select lookup —"
+              options={allLookups.filter(l => l.is_active).map(l => ({ value: l.lookup_code, label: l.display_name }))}
+            />
             <p className="text-xs text-slate-400 mt-0.5">Managed in Admin → Lookup Designer</p>
           </FieldRow>
 
@@ -1464,10 +1470,12 @@ function DependenciesTab({ col, tableCode, allColumns }) {
                   <p className="text-xs font-semibold text-indigo-700 mb-1">Edit Rule</p>
 
                   <FieldRow label="Trigger">
-                    <select className="input text-sm font-mono" value={editForm.source_column}
-                      onChange={e => setE('source_column', e.target.value)}>
-                      {allColumns.map(c => <option key={c.column_code} value={c.column_code}>{c.column_code}</option>)}
-                    </select>
+                    <SearchableSelect
+                      value={editForm.source_column}
+                      onChange={v => setE('source_column', v)}
+                      mono
+                      options={allColumns.map(c => ({ value: c.column_code, label: c.column_code }))}
+                    />
                   </FieldRow>
 
                   <FieldRow label="Action">
@@ -1477,11 +1485,13 @@ function DependenciesTab({ col, tableCode, allColumns }) {
                   </FieldRow>
 
                   <FieldRow label="Target Field">
-                    <select className="input text-sm font-mono" value={editForm.target_column}
-                      onChange={e => setE('target_column', e.target.value)}>
-                      <option value="">— Select field —</option>
-                      {otherColumns.map(c => <option key={c.column_code} value={c.column_code}>{c.column_code}</option>)}
-                    </select>
+                    <SearchableSelect
+                      value={editForm.target_column}
+                      onChange={v => setE('target_column', v)}
+                      placeholder="— Select field —"
+                      mono
+                      options={otherColumns.map(c => ({ value: c.column_code, label: c.column_code }))}
+                    />
                   </FieldRow>
 
                   {editForm.action === 'AUTOFILL' && (
@@ -1546,10 +1556,12 @@ function DependenciesTab({ col, tableCode, allColumns }) {
         <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Add Dependency Rule</p>
 
         <FieldRow label="When this field changes (trigger)">
-          <select className="input text-sm font-mono" value={form.source_column}
-            onChange={e => set('source_column', e.target.value)}>
-            {allColumns.map(c => <option key={c.column_code} value={c.column_code}>{c.column_code}</option>)}
-          </select>
+          <SearchableSelect
+            value={form.source_column}
+            onChange={v => set('source_column', v)}
+            mono
+            options={allColumns.map(c => ({ value: c.column_code, label: c.column_code }))}
+          />
         </FieldRow>
 
         <FieldRow label="Action">
@@ -1559,11 +1571,13 @@ function DependenciesTab({ col, tableCode, allColumns }) {
         </FieldRow>
 
         <FieldRow label="Target Field (affected)">
-          <select className="input text-sm font-mono" value={form.target_column}
-            onChange={e => set('target_column', e.target.value)}>
-            <option value="">— Select field —</option>
-            {otherColumns.map(c => <option key={c.column_code} value={c.column_code}>{c.column_code}</option>)}
-          </select>
+          <SearchableSelect
+            value={form.target_column}
+            onChange={v => set('target_column', v)}
+            placeholder="— Select field —"
+            mono
+            options={otherColumns.map(c => ({ value: c.column_code, label: c.column_code }))}
+          />
         </FieldRow>
 
         {form.action === 'AUTOFILL' && (

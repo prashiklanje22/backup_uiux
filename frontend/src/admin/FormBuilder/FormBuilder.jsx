@@ -15,7 +15,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowLeft, Zap, Eye, EyeOff, GripVertical,
   Plus, Trash2, Edit2, Loader2, X,
-  ChevronUp, ChevronDown, ChevronRight, Settings2, Layout, Layers, Check, Palette, FileCheck,
+  ChevronUp, ChevronDown, ChevronRight, Settings2, Layout, Layers, Check, Palette, FileCheck, ListOrdered,
 } from 'lucide-react'
 import { adminApi } from '../../core/api/adminApi'
 import client from '../../core/api/client'
@@ -170,11 +170,12 @@ function FieldCard({
 function SectionBlock({
   sectionName, displayName, fields, selectedField, onSelect,
   onMoveField, onMoveToSection, sections, draggingId, onDragStart, onDragOver, onDrop,
-  onRenameSection, onDeleteSection, canDelete, onDeleteField,
+  onRenameSection, onDeleteSection, canDelete, onDeleteField, onSortFields,
 }) {
   const shownName = displayName || sectionName
   const [renaming, setRenaming] = useState(false)
   const [name, setName] = useState(shownName)
+  const [showSort, setShowSort] = useState(false)
 
   useEffect(() => { setName(displayName || sectionName) }, [sectionName, displayName])
 
@@ -207,6 +208,16 @@ function SectionBlock({
           </div>
         )}
         <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+          {fields.length > 1 && (
+            <button
+              type="button"
+              onClick={() => setShowSort(true)}
+              className="p-1 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded"
+              title="Sort fields"
+            >
+              <ListOrdered className="h-3 w-3" />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setRenaming(true)}
@@ -227,6 +238,14 @@ function SectionBlock({
           )}
         </div>
       </div>
+      {showSort && (
+        <SortFieldsModal
+          sectionName={shownName}
+          fields={fields}
+          onApply={orderedIds => { onSortFields(sectionName, orderedIds); setShowSort(false) }}
+          onCancel={() => setShowSort(false)}
+        />
+      )}
 
       {/* Fields grid (4-col like the actual form) */}
       <div
@@ -1019,6 +1038,28 @@ export default function FormBuilder() {
     })
     setNeedsRegen(true)
   }, [grouped, effectiveLocalColumns, effectiveTc, activeTab])
+
+  // ── Bulk sort fields in a section by admin-assigned numbers ──────────────
+  const handleBulkSort = useCallback((sectionName, orderedIds) => {
+    const sec = sectionName
+    const secFields = orderedIds.map(id => effectiveLocalColumns.find(c => c.id === id)).filter(Boolean)
+    const setter = activeTab === 'LINES' ? setLinesLocalColumns : setLocalColumns
+    setter(prev => {
+      const updatedMap = Object.fromEntries(
+        secFields.map((f, i) => [f.id, { ...f, order_index: i * 10 }])
+      )
+      return prev
+        .map(c => updatedMap[c.id] !== undefined ? updatedMap[c.id] : c)
+        .sort((a, b) => {
+          if ((a.section_name || 'Details') !== (b.section_name || 'Details')) return 0
+          return a.order_index - b.order_index
+        })
+    })
+    Promise.all(
+      secFields.map((f, i) => adminApi.updateColumn(effectiveTc, f.id, { ...f, order_index: i * 10 }))
+    ).catch(e => alert('Failed to save field order: ' + (e?.response?.data?.detail || e?.message || 'Unknown error')))
+    setNeedsRegen(true)
+  }, [effectiveLocalColumns, effectiveTc, activeTab])
 
   // ── Move field to another section ─────────────────────────────────────────
   const handleMoveToSection = async (colId, newSection) => {
@@ -1949,6 +1990,7 @@ export default function FormBuilder() {
                         onDeleteSection={handleDeleteSection}
                         canDelete={sections.length > 1}
                         onDeleteField={handleDeleteField}
+                        onSortFields={handleBulkSort}
                       />
                     ))}
                   </div>
@@ -1972,6 +2014,7 @@ export default function FormBuilder() {
                     onDeleteSection={handleDeleteSection}
                     canDelete={sections.length > 1}
                     onDeleteField={handleDeleteField}
+                    onSortFields={handleBulkSort}
                   />
                 ))
               )}
@@ -2244,6 +2287,59 @@ export default function FormBuilder() {
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+// ─── Sort Fields Modal ────────────────────────────────────────────────────────
+
+function SortFieldsModal({ sectionName, fields, onApply, onCancel }) {
+  const [nums, setNums] = useState(() =>
+    Object.fromEntries(fields.map((f, i) => [f.id, i + 1]))
+  )
+
+  const preview = [...fields].sort((a, b) => (nums[a.id] || 0) - (nums[b.id] || 0))
+
+  return (
+    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-xl shadow-2xl w-full max-w-sm flex flex-col max-h-[85vh]">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200">
+          <div>
+            <p className="font-semibold text-slate-800">Sort Fields</p>
+            <p className="text-xs text-slate-400 mt-0.5">{sectionName} — assign numbers to reorder</p>
+          </div>
+          <button onClick={onCancel} className="p-1 text-slate-400 hover:text-slate-600 rounded">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="overflow-y-auto flex-1 divide-y divide-slate-100 px-4 py-1">
+          {preview.map((f, i) => (
+            <div key={f.id} className="flex items-center gap-3 py-2.5">
+              <input
+                type="number"
+                min={1}
+                value={nums[f.id] ?? ''}
+                onChange={e => setNums(prev => ({ ...prev, [f.id]: Number(e.target.value) || 0 }))}
+                className="w-14 border border-slate-200 rounded-md text-sm text-center font-mono py-1 px-1 focus:outline-none focus:border-indigo-400"
+              />
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium text-slate-700 truncate">{f.column_label || f.column_code}</p>
+                <p className="text-[11px] text-slate-400 font-mono">{f.column_code}</p>
+              </div>
+              <span className="text-xs text-slate-300 font-mono">#{i + 1}</span>
+            </div>
+          ))}
+        </div>
+        <div className="px-5 py-4 border-t border-slate-200 flex gap-2 justify-end">
+          <button onClick={onCancel} className="px-3 py-1.5 text-sm text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50">Cancel</button>
+          <button
+            onClick={() => onApply(preview.map(f => f.id))}
+            className="px-3 py-1.5 text-sm bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 flex items-center gap-1.5"
+          >
+            <Check className="h-3.5 w-3.5" /> Apply Order
+          </button>
+        </div>
+      </div>
     </div>
   )
 }

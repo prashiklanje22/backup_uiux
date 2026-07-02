@@ -38,14 +38,14 @@ class TestFormCreate(BaseModel):
     department_lookup: Optional[float] = None
     offices_lookup: Optional[float] = None
     religion: Optional[float] = None
-    transaction_date: Optional[date] = None
     los_emp_department: Optional[str] = None
+    transaction_date: Optional[date] = None
     office_id: Optional[float] = None
     narration: Optional[str] = None
     purpose: Optional[str] = None
-    valid_from: Optional[date] = None
     valid_to: Optional[date] = None
     budget_control_level: Optional[str] = None
+    valid_from: Optional[date] = None
     rule_code: Optional[str] = None
     control_type: Optional[str] = None
 

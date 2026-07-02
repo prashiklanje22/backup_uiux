@@ -796,12 +796,22 @@ function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }) {
 
               {/* ── Grid Display Columns ─────────────────────────── */}
               <div className="space-y-3">
-                <div>
-                  <h4 className="text-sm font-semibold text-slate-700">Grid Display Columns</h4>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Tick columns to show in the LOV grid panel. Add a header label for each.
-                    The field trigger always shows the <code className="bg-slate-100 px-1 rounded font-mono">display</code> alias after selection.
-                  </p>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h4 className="text-sm font-semibold text-slate-700">Grid Display Columns</h4>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Tick columns to show in the LOV grid panel. Leave all unchecked to use a simple dropdown instead.
+                    </p>
+                  </div>
+                  {lovDisplayFields.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setLovDisplayFields([])}
+                      className="flex-shrink-0 text-xs text-red-500 hover:text-red-700 border border-red-200 hover:border-red-400 px-2 py-1 rounded-lg transition-colors"
+                    >
+                      Use as Dropdown
+                    </button>
+                  )}
                 </div>
                 {lookupColumns.filter(c => c !== 'id').length === 0 ? (
                   <p className="text-xs text-slate-400 text-center py-5 bg-slate-50 rounded-lg border border-dashed border-slate-200">

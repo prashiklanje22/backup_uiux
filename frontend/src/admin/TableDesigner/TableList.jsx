@@ -7,7 +7,7 @@ import TourButton from '../TourButton'
 import {
   Plus, Edit2, Zap, Trash2, CheckCircle, Clock, Eye,
   Layout, ChevronDown, ChevronRight, Layers, Copy, EyeOff,
-  ListOrdered, AlignStartVertical, PanelTopOpen, Check, X,
+  ListOrdered, AlignStartVertical, PanelTopOpen, Check, X, Search,
 } from 'lucide-react'
 
 // ─── Module colour palette ─────────────────────────────────────────────────────
@@ -396,6 +396,7 @@ export default function TableList() {
   const [collapsed,  setCollapsed]        = useState({})
   const [showNewModal, setShowNewModal]   = useState(false)
   const [newModalPreset, setNewModalPreset] = useState('')
+  const [search, setSearch]               = useState('')
 
   // ── Data ──────────────────────────────────────────────────────────────────
   const { data: tables = [], isLoading } = useQuery({
@@ -475,9 +476,18 @@ export default function TableList() {
     moduleMeta[code] = { code, name: m.module_name || m.name || code }
   })
 
+  // Filter by search term
+  const searchLower = search.trim().toLowerCase()
+  const filteredTables = searchLower
+    ? tables.filter(t =>
+        t.display_name?.toLowerCase().includes(searchLower) ||
+        t.table_code?.toLowerCase().includes(searchLower)
+      )
+    : tables
+
   // Group tables by module_code
   const grouped = {}
-  tables.forEach(t => {
+  filteredTables.forEach(t => {
     const mc = t.module_code || 'OTHER'
     if (!grouped[mc]) grouped[mc] = []
     grouped[mc].push(t)
@@ -491,7 +501,7 @@ export default function TableList() {
     ? moduleOrder
     : moduleOrder.filter(mc => mc === activeModule)
 
-  // Summary stats
+  // Summary stats (always from full list, not filtered)
   const totalGenerated = tables.filter(t => t.is_generated).length
   const totalPending   = tables.length - totalGenerated
 
@@ -513,6 +523,22 @@ export default function TableList() {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            {/* Search bar */}
+            <div className="relative">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-white/60 pointer-events-none" />
+              <input
+                type="text"
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                placeholder="Search forms…"
+                className="pl-8 pr-3 py-1.5 text-sm bg-white/15 text-white placeholder-white/50 border border-white/25 rounded-lg focus:outline-none focus:bg-white/25 w-44 transition-all"
+              />
+              {search && (
+                <button onClick={() => setSearch('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-white/60 hover:text-white">
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
             <TourButton pageKey="table-designer" />
             <button
               onClick={() => { setNewModalPreset(''); setShowNewModal(true) }}
@@ -600,12 +626,19 @@ export default function TableList() {
         </div>
       ) : (
         <div className="space-y-4">
+          {visibleModules.length === 0 && searchLower && (
+            <div className="card p-12 text-center">
+              <Search className="h-10 w-10 text-slate-200 mx-auto mb-3" />
+              <p className="text-slate-500 font-medium">No forms match "{search}"</p>
+              <button onClick={() => setSearch('')} className="mt-3 text-sm text-indigo-500 hover:text-indigo-700 underline">Clear search</button>
+            </div>
+          )}
           {visibleModules.map(mc => (
             <ModuleSection
               key={mc}
               module={moduleMeta[mc] || { code: mc, name: mc }}
               tables={grouped[mc]}
-              collapsed={!!collapsed[mc]}
+              collapsed={searchLower ? false : !!collapsed[mc]}
               onToggle={() => toggleCollapse(mc)}
               onNavigate={handleNavigate}
               onOpenNew={(mc) => { setNewModalPreset(mc); setShowNewModal(true) }}

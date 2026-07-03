@@ -2156,47 +2156,49 @@ export default function FormBuilder() {
                             const isOn = !!rule
                             return (
                               <div key={dt.doc_type_code}
-                                className={`rounded-lg border transition-all ${isOn ? 'border-emerald-200 bg-emerald-50/40' : 'border-slate-200 bg-white'}`}
+                                className={`rounded-xl border transition-all duration-200 ${isOn ? 'border-emerald-200 bg-emerald-50/30 shadow-sm' : 'border-slate-200 bg-white'}`}
                               >
                                 {/* Toggle + name row */}
-                                <div className="flex items-center gap-3 px-3 py-2.5">
+                                <div className="flex items-center gap-3 px-3 py-3">
+                                  {/* Main toggle */}
                                   <button type="button"
                                     disabled={toggleDocRuleMut.isPending}
                                     onClick={() => toggleDocRuleMut.mutate({ docType: dt, existingRuleId: rule?.id })}
-                                    className={`relative w-9 h-5 rounded-full transition-colors flex-shrink-0 ${isOn ? 'bg-emerald-500' : 'bg-slate-300'}`}
+                                    className={`relative w-11 h-6 rounded-full transition-colors duration-200 flex-shrink-0 focus:outline-none focus:ring-2 focus:ring-offset-1 ${isOn ? 'bg-emerald-500 focus:ring-emerald-400' : 'bg-slate-200 hover:bg-slate-300 focus:ring-slate-300'}`}
                                   >
-                                    <span className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${isOn ? 'translate-x-4' : 'translate-x-0.5'}`} />
+                                    <span className={`absolute top-0.5 w-5 h-5 bg-white rounded-full shadow-sm transition-transform duration-200 ${isOn ? 'translate-x-5' : 'translate-x-0.5'}`} />
                                   </button>
                                   <div className="flex-1 min-w-0">
                                     <span className={`font-medium text-sm ${isOn ? 'text-slate-800' : 'text-slate-500'}`}>{dt.doc_type_name}</span>
-                                    {dt.description && <p className="text-xs text-slate-400 truncate">{dt.description}</p>}
+                                    {dt.description && <p className="text-xs text-slate-400 truncate mt-0.5">{dt.description}</p>}
                                   </div>
                                   {dt.allowed_formats?.length > 0 && (
-                                    <span className="text-xs text-slate-400 flex-shrink-0 hidden sm:block">{dt.allowed_formats.join(', ')}</span>
+                                    <span className="text-[11px] text-slate-400 flex-shrink-0 font-mono">{dt.allowed_formats.join(', ')}</span>
                                   )}
                                 </div>
 
                                 {/* Settings — only when enabled */}
                                 {isOn && (
-                                  <div className="px-3 pb-2.5 pt-2 border-t border-emerald-100 space-y-2">
-                                    <div className="flex items-center gap-3 flex-wrap">
+                                  <div className="px-3 pb-3 pt-2 border-t border-emerald-100 space-y-2.5">
+                                    {/* Row 1: Mandatory toggle + When select */}
+                                    <div className="flex items-center gap-3">
                                       {/* Mandatory toggle */}
-                                      <div className="flex items-center gap-1.5">
+                                      <div className="flex items-center gap-2 flex-shrink-0">
                                         <button type="button"
                                           onClick={() => updateDocRuleMut.mutate({ ruleId: rule.id, is_mandatory: !rule.is_mandatory })}
-                                          className={`relative w-8 h-4 rounded-full transition-colors flex-shrink-0 ${rule.is_mandatory ? 'bg-red-500' : 'bg-slate-300'}`}
+                                          className={`relative w-9 h-5 rounded-full transition-colors duration-200 flex-shrink-0 focus:outline-none ${rule.is_mandatory ? 'bg-red-500' : 'bg-slate-200 hover:bg-slate-300'}`}
                                         >
-                                          <span className={`absolute top-0.5 w-3 h-3 bg-white rounded-full shadow transition-transform ${rule.is_mandatory ? 'translate-x-4' : 'translate-x-0.5'}`} />
+                                          <span className={`absolute top-0.5 w-4 h-4 bg-white rounded-full shadow-sm transition-transform duration-200 ${rule.is_mandatory ? 'translate-x-4' : 'translate-x-0.5'}`} />
                                         </button>
-                                        <span className={`text-xs font-medium ${rule.is_mandatory ? 'text-red-600' : 'text-slate-500'}`}>
+                                        <span className={`text-xs font-semibold ${rule.is_mandatory ? 'text-red-600' : 'text-slate-400'}`}>
                                           {rule.is_mandatory ? 'Mandatory' : 'Optional'}
                                         </span>
                                       </div>
                                       {/* Stage select */}
                                       <div className="flex items-center gap-1.5 flex-1 min-w-0">
-                                        <span className="text-xs text-slate-400 flex-shrink-0">When:</span>
+                                        <span className="text-[11px] text-slate-400 flex-shrink-0 font-medium">When:</span>
                                         <select
-                                          className="flex-1 text-xs border border-slate-200 rounded px-2 py-1 bg-white focus:outline-none focus:border-emerald-400"
+                                          className="flex-1 text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-white focus:outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-300 min-w-0"
                                           value={rule.applicable_stage || ''}
                                           onChange={e => updateDocRuleMut.mutate({ ruleId: rule.id, applicable_stage: e.target.value || null })}
                                         >
@@ -2205,11 +2207,11 @@ export default function FormBuilder() {
                                         </select>
                                       </div>
                                     </div>
-                                    {/* Group assignment */}
+                                    {/* Row 2: Group select */}
                                     <div className="flex items-center gap-1.5">
-                                      <span className="text-xs text-slate-400 flex-shrink-0">Group:</span>
+                                      <span className="text-[11px] text-slate-400 flex-shrink-0 font-medium">Group:</span>
                                       <select
-                                        className="flex-1 text-xs border border-slate-200 rounded px-2 py-1 bg-white focus:outline-none focus:border-violet-400"
+                                        className="flex-1 text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-white focus:outline-none focus:border-violet-400 focus:ring-1 focus:ring-violet-300"
                                         value={rule.group_name || ''}
                                         onChange={e => {
                                           const val = e.target.value

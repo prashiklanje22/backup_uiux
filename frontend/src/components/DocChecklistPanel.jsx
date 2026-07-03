@@ -433,7 +433,7 @@ export function DocChecklistPanel({ tableCode, recordId, currentStage, readOnly 
           </div>
         )}
 
-        {isLoading && <div className="space-y-3"><SkeletonCard /><SkeletonCard /></div>}
+        {isLoading && <div className="grid grid-cols-2 gap-3"><SkeletonCard /><SkeletonCard /></div>}
 
         {!isLoading && rules.length === 0 && (
           <div className="flex flex-col items-center justify-center py-10 text-center gap-3">
@@ -450,7 +450,7 @@ export function DocChecklistPanel({ tableCode, recordId, currentStage, readOnly 
               <SummaryBar mandatoryCount={mandatory.length} uploadedCount={mandatoryUploaded} />
             )}
 
-            <div className="space-y-3 overflow-y-auto max-h-[calc(100vh-320px)] pr-0.5">
+            <div className="space-y-4 overflow-y-auto max-h-[calc(100vh-320px)] pr-0.5">
               {/* Grouped rules */}
               {groupNames.map(gName => {
                 const g = groupMap[gName]
@@ -458,7 +458,7 @@ export function DocChecklistPanel({ tableCode, recordId, currentStage, readOnly 
                 return (
                   <div key={gName}>
                     <GroupHeader groupName={gName} policy={g.policy} satisfied={satisfied} />
-                    <div className="space-y-2 pl-1 border-l-2 border-slate-100 ml-1">
+                    <div className="grid grid-cols-2 gap-3 pl-1 border-l-2 border-slate-100 ml-1 mt-2">
                       {g.rules.map(rule => (
                         <RuleCard key={rule.id} rule={rule} upload={uploadForRule(rule.id)}
                           readOnly={readOnly} tableCode={tableCode} recordId={recordId} docTypeCode={docTypeCode} />
@@ -469,10 +469,14 @@ export function DocChecklistPanel({ tableCode, recordId, currentStage, readOnly 
               })}
 
               {/* Standalone rules */}
-              {standalone.map(rule => (
-                <RuleCard key={rule.id} rule={rule} upload={uploadForRule(rule.id)}
-                  readOnly={readOnly} tableCode={tableCode} recordId={recordId} docTypeCode={docTypeCode} />
-              ))}
+              {standalone.length > 0 && (
+                <div className="grid grid-cols-2 gap-3">
+                  {standalone.map(rule => (
+                    <RuleCard key={rule.id} rule={rule} upload={uploadForRule(rule.id)}
+                      readOnly={readOnly} tableCode={tableCode} recordId={recordId} docTypeCode={docTypeCode} />
+                  ))}
+                </div>
+              )}
             </div>
           </>
         )}

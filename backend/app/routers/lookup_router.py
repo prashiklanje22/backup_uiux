@@ -322,7 +322,15 @@ async def run_lookup(
 
     # Build params dict — only pass params the SQL actually uses
     query_params = dict(request.query_params)
+    pk_val = query_params.pop('_pk', None)  # reserved: resolve a saved ID without colliding with filter params
     params = {p: _coerce_param(query_params.get(p)) for p in _extract_params(sql)}
+
+    if pk_val is not None:
+        # Wrap the original SQL in a subquery so we can filter by primary key
+        # while still passing the original filter params (e.g. id=13 for a parent FK)
+        inner = re.sub(r'\bLIMIT\s+\d+\b', '', sql.rstrip().rstrip(';'), flags=re.IGNORECASE).strip()
+        sql = f"SELECT * FROM ({inner}) _pk_wrap WHERE id = :__pk LIMIT 1"
+        params['__pk'] = _coerce_param(pk_val)
 
     try:
         return await _run_sql(db, sql, params)

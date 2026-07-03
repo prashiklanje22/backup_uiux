@@ -40,9 +40,9 @@ export default function SearchableDropdown({
     // Check if we already have the display in current options
     const found = options.find(o => String(o.id) === String(value))
     if (found) { setDisplay(found.display); return }
-    // Fetch by ID — apply normaliseItems so CODE_MASTER ({code_mst_id/code_desc})
-    // and FORM refs with a custom label_key resolve to the correct display text
-    client.get(`${fetchUrl}${fetchUrl.includes('?') ? '&' : '?'}id=${value}`)
+    // Fetch by ID — use _pk so it doesn't collide with filter params already in fetchUrl
+    // (e.g. fetchUrl may already have ?id=13 as a parent-FK filter)
+    client.get(`${fetchUrl}${fetchUrl.includes('?') ? '&' : '?'}_pk=${value}`)
       .then(r => {
         const raw = Array.isArray(r.data) ? r.data : []
         const items = normaliseItems ? normaliseItems(raw) : raw

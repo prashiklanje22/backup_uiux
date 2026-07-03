@@ -40,11 +40,15 @@ export default function SearchableDropdown({
     // Check if we already have the display in current options
     const found = options.find(o => String(o.id) === String(value))
     if (found) { setDisplay(found.display); return }
-    // Fetch by ID
+    // Fetch by ID — apply normaliseItems so CODE_MASTER ({code_mst_id/code_desc})
+    // and FORM refs with a custom label_key resolve to the correct display text
     client.get(`${fetchUrl}${fetchUrl.includes('?') ? '&' : '?'}id=${value}`)
       .then(r => {
-        const items = Array.isArray(r.data) ? r.data : []
-        if (items[0]) setDisplay(items[0].display)
+        const raw = Array.isArray(r.data) ? r.data : []
+        const items = normaliseItems ? normaliseItems(raw) : raw
+        const matched = items.find(i => String(i.id) === String(value))
+        if (matched) setDisplay(matched.display)
+        else if (items[0]) setDisplay(items[0].display)
       })
       .catch(() => setDisplay(`#${value}`))
   }, [value]) // eslint-disable-line react-hooks/exhaustive-deps

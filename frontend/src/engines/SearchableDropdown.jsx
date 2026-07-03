@@ -40,9 +40,10 @@ export default function SearchableDropdown({
     // Check if we already have the display in current options
     const found = options.find(o => String(o.id) === String(value))
     if (found) { setDisplay(found.display); return }
-    // Fetch by ID — use _pk so it doesn't collide with filter params already in fetchUrl
-    // (e.g. fetchUrl may already have ?id=13 as a parent-FK filter)
-    client.get(`${fetchUrl}${fetchUrl.includes('?') ? '&' : '?'}_pk=${value}`)
+    // Fetch the filtered list and find the saved value locally.
+    // We cannot use ?id=<value> because fetchUrl may already contain ?id=<filter>
+    // (e.g. ?id=13 for a parent-FK filter), which would create a duplicate id param.
+    client.get(`${fetchUrl}${fetchUrl.includes('?') ? '&' : '?'}limit=500`)
       .then(r => {
         const raw = Array.isArray(r.data) ? r.data : []
         const items = normaliseItems ? normaliseItems(raw) : raw

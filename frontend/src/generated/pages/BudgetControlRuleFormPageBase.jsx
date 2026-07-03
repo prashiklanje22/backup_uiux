@@ -195,7 +195,7 @@ const FIELD_CONFIG = {
   warning_threshold: {
     code:             'warning_threshold',
     label:            'Warning Threshold (%)',
-    dataType:         'NUMERIC',
+    dataType:         'VARCHAR',
     refType:          null,
     refTarget:        null,
     refFilter:        null,
@@ -217,7 +217,7 @@ const FIELD_CONFIG = {
   hard_stop_threshold: {
     code:             'hard_stop_threshold',
     label:            'Hard Stop Threshold (%)',
-    dataType:         'NUMERIC',
+    dataType:         'VARCHAR',
     refType:          null,
     refTarget:        null,
     refFilter:        null,

@@ -18,6 +18,22 @@ const STATUS_COLORS = {
   REJECTED:  'bg-red-100 text-red-700',
 }
 
+// ─── List theme — baked in at generation time ─────────────────────────────────
+const _LIST_PRIMARY   = '#6366f1'
+const _LIST_HS        = 'gradient'
+const _LIST_GRAD_FROM = '' || '#1e2044'
+const _LIST_NEW_LABEL = 'New Vendor Registration'
+const _LIST_ZEBRA     = false
+const _LIST_RADIUS    = { sharp: '0px', rounded: '0.5rem', pill: '1rem' }['rounded'] || '0.5rem'
+const _LIST_HEADER_STYLE = _LIST_HS === 'solid'
+  ? { background: _LIST_PRIMARY, boxShadow: `0 2px 8px ${_LIST_PRIMARY}55` }
+  : _LIST_HS === 'minimal'
+  ? { background: '#fff', borderBottom: `2px solid ${_LIST_PRIMARY}` }
+  : _LIST_HS === 'none'
+  ? { background: 'transparent' }
+  : { background: `linear-gradient(135deg, ${_LIST_GRAD_FROM} 0%, ${_LIST_PRIMARY} 100%)`, boxShadow: `0 2px 14px ${_LIST_PRIMARY}55` }
+const _LIST_HEADER_LIGHT = _LIST_HS === 'minimal' || _LIST_HS === 'none'
+
 export function DemoVendorRegListPageBase({ extraFilters, extraActions, extraColumns }) {
   const _ROUTE        = GENERATED_ROUTES.find(r => r.table_code === 'demo_vendor_reg')
   const _DISPLAY_NAME = _ROUTE?.display_name || 'Vendor Registration'
@@ -65,21 +81,23 @@ export function DemoVendorRegListPageBase({ extraFilters, extraActions, extraCol
 
   return (
     <div className="min-h-full">
-      {/* ── Gradient hero header ─────────────────────────────────────────── */}
-      <div className="px-4 sm:px-6 py-3 relative overflow-hidden" style={{ background: 'linear-gradient(135deg, #1e1b4b 0%, #3730a3 45%, #6366f1 80%, #8b5cf6 100%)', boxShadow: '0 2px 14px rgba(67,56,202,0.35)' }}>
+      {/* ── Header ──────────────────────────────────────────────────────── */}
+      <div className="px-4 sm:px-6 py-3 relative overflow-hidden" style={_LIST_HEADER_STYLE}>
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-2xl font-bold text-white tracking-tight">{_DISPLAY_NAME}</h1>
+              <h1 className={`text-2xl font-bold tracking-tight ${_LIST_HEADER_LIGHT ? 'text-slate-800' : 'text-white'}`}>{_DISPLAY_NAME}</h1>
             </div>
-            <p className="text-indigo-200 text-sm mt-1">{total} record{total !== 1 ? 's' : ''}</p>
+            <p className="text-sm mt-1" style={{ color: _LIST_HEADER_LIGHT ? '#64748b' : `${_LIST_PRIMARY}bb` }}>{total} record{total !== 1 ? 's' : ''}</p>
           </div>
           <div className="flex gap-2 flex-shrink-0">
-            <button onClick={() => refetch()} className="bg-white/15 hover:bg-white/25 text-white border border-white/20 px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-1.5">
+            <button onClick={() => refetch()} className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-1.5 ${_LIST_HEADER_LIGHT ? 'bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200' : 'bg-white/15 hover:bg-white/25 text-white border border-white/20'}`}>
               <RefreshCw className="h-4 w-4" /> Refresh
             </button>
-            <button onClick={() => navigate('/forms/demo-vendor-reg/new')} className="bg-white text-indigo-700 hover:bg-indigo-50 px-4 py-2 rounded-lg text-sm font-semibold shadow-sm transition-all flex items-center gap-1.5">
-              <Plus className="h-4 w-4" /> New
+            <button onClick={() => navigate('/forms/demo-vendor-reg/new')}
+              className="px-4 py-2 rounded-lg text-sm font-semibold shadow-sm transition-all flex items-center gap-1.5"
+              style={{ background: _LIST_HEADER_LIGHT ? _LIST_PRIMARY : '#fff', color: _LIST_HEADER_LIGHT ? '#fff' : _LIST_PRIMARY }}>
+              <Plus className="h-4 w-4" /> {_LIST_NEW_LABEL}
             </button>
             {extraActions}
           </div>
@@ -133,7 +151,7 @@ export function DemoVendorRegListPageBase({ extraFilters, extraActions, extraCol
       </div>
 
       {/* Table */}
-      <div className="card overflow-hidden">
+      <div className="card overflow-hidden" style={{ borderRadius: _LIST_RADIUS }}>
         {isLoading ? (
           <div className="p-12 flex items-center justify-center gap-2 text-slate-400 text-sm">
             <Loader2 className="h-5 w-5 animate-spin" /> Loading records…
@@ -151,62 +169,64 @@ export function DemoVendorRegListPageBase({ extraFilters, extraActions, extraCol
           <table className="min-w-full">
             <thead>
               <tr className="bg-slate-100/80 border-b border-slate-200">
-                <th onClick={() => toggleSort('id')} className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
+                <th onClick={() => toggleSort('id')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
                   <div className="flex items-center gap-1">Reference <SortIcon col="id" /></div>
                 </th>
-                <th onClick={() => toggleSort('vendor_name')} className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
+                <th onClick={() => toggleSort('vendor_name')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
                   <div className="flex items-center gap-1">Vendor Name <SortIcon col="vendor_name" /></div>
                 </th>
-                <th onClick={() => toggleSort('vendor_code')} className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
+                <th onClick={() => toggleSort('vendor_code')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
                   <div className="flex items-center gap-1">Vendor Code <SortIcon col="vendor_code" /></div>
                 </th>
-                <th onClick={() => toggleSort('vendor_type')} className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
+                <th onClick={() => toggleSort('vendor_type')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
                   <div className="flex items-center gap-1">Vendor Type <SortIcon col="vendor_type" /></div>
                 </th>
-                <th onClick={() => toggleSort('contact_person')} className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
+                <th onClick={() => toggleSort('contact_person')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
                   <div className="flex items-center gap-1">Contact Person <SortIcon col="contact_person" /></div>
                 </th>
-                <th onClick={() => toggleSort('email')} className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
-                  <div className="flex items-center gap-1">Email <SortIcon col="email" /></div>
+                <th onClick={() => toggleSort('vendor_email')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
+                  <div className="flex items-center gap-1">Email <SortIcon col="vendor_email" /></div>
                 </th>
-                <th onClick={() => toggleSort('status')} className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
+                <th onClick={() => toggleSort('status')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
                   <div className="flex items-center gap-1">Status <SortIcon col="status" /></div>
                 </th>
-                <th onClick={() => toggleSort('created_at')} className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
+                <th onClick={() => toggleSort('created_at')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
                   <div className="flex items-center gap-1">Date <SortIcon col="created_at" /></div>
                 </th>
-                {extraColumns && <th className="px-4 py-3" />}
+                {extraColumns && <th className="px-4 py-2.5" />}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {items.map(row => (
+              {sortedItems.map((row, _idx) => (
                 <tr
                   key={row.id}
                   onClick={() => navigate(`/forms/demo-vendor-reg/${row.id}`)}
-                  className="hover:bg-indigo-50/30 cursor-pointer transition-colors"
+                  className="cursor-pointer transition-colors"
+                  style={{ background: _LIST_ZEBRA && _idx % 2 === 1 ? '#f8fafc' : undefined }}                  onMouseEnter={e => e.currentTarget.style.background = `${_LIST_PRIMARY}12`}
+                  onMouseLeave={e => e.currentTarget.style.background = _LIST_ZEBRA && _idx % 2 === 1 ? '#f8fafc' : ''}
                 >
-                  <td className="px-4 py-3 text-sm font-semibold text-indigo-600">{row.record_number || `#${row.id}`}</td>
-                  <td className="px-4 py-3 text-sm text-slate-700">
+                  <td className="px-4 py-2.5 text-sm font-semibold text-indigo-600">{row.record_number || `#${row.id}`}</td>
+                  <td className="px-4 py-2.5 text-sm text-slate-700">
                     {row.vendor_name ?? '—'}
                   </td>
-                  <td className="px-4 py-3 text-sm text-slate-700">
+                  <td className="px-4 py-2.5 text-sm text-slate-700">
                     {row.vendor_code ?? '—'}
                   </td>
-                  <td className="px-4 py-3 text-sm text-slate-700">
+                  <td className="px-4 py-2.5 text-sm text-slate-700">
                     {row.vendor_type ?? '—'}
                   </td>
-                  <td className="px-4 py-3 text-sm text-slate-700">
+                  <td className="px-4 py-2.5 text-sm text-slate-700">
                     {row.contact_person ?? '—'}
                   </td>
-                  <td className="px-4 py-3 text-sm text-slate-700">
+                  <td className="px-4 py-2.5 text-sm text-slate-700">
                     {row.vendor_email ?? '—'}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="px-4 py-2.5">
                     <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${STATUS_COLORS[row.status] || 'bg-slate-100 text-slate-600'}`}>
                       {row.status}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-xs text-slate-400">
+                  <td className="px-4 py-2.5 text-xs text-slate-400">
                     {row.created_at ? new Date(row.created_at).toLocaleDateString('en-IN') : '—'}
                   </td>
                 </tr>

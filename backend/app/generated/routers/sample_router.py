@@ -33,6 +33,7 @@ class SampleCreate(BaseModel):
     offices_lookup: Optional[float] = None
     department_id: Optional[float] = None
     office_id: Optional[float] = None
+    pan_no: Optional[str] = None
     transaction_date: Optional[date] = None
     village: Optional[float] = None
     narration: Optional[str] = None

@@ -9,6 +9,7 @@ import { ArrowLeft, Save, Send, CheckCircle, Check, RotateCcw, XCircle, Plus, Tr
 import FieldRenderer from '../../engines/FieldRenderer'
 import { useFormValidation } from '../../engines/useFormValidation'
 import WorkflowTimeline from '../../engines/WorkflowTimeline'
+import DocChecklistPanel from '../../components/DocChecklistPanel'
 import { purchaseOrderApi } from '../services/purchaseOrderApi'
 import client from '../../core/api/client'
 import { GENERATED_ROUTES } from '../routes'
@@ -26,6 +27,7 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         true,
+    readonly:         false,
     helpText:         null,
     section:          'Header',
     colSpan:          4,
@@ -42,6 +44,7 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         true,
+    readonly:         false,
     helpText:         null,
     section:          'Header',
     colSpan:          4,
@@ -58,6 +61,7 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         true,
+    readonly:         false,
     helpText:         null,
     section:          'Header',
     colSpan:          4,
@@ -74,6 +78,7 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         false,
+    readonly:         false,
     helpText:         null,
     section:          'Header',
     colSpan:          4,
@@ -90,6 +95,7 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         true,
+    readonly:         false,
     helpText:         null,
     section:          'Vendor',
     colSpan:          4,
@@ -106,6 +112,7 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         false,
+    readonly:         false,
     helpText:         null,
     section:          'Vendor',
     colSpan:          4,
@@ -122,6 +129,7 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         false,
+    readonly:         false,
     helpText:         null,
     section:          'Vendor',
     colSpan:          4,
@@ -138,6 +146,7 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         false,
+    readonly:         false,
     helpText:         null,
     section:          'Vendor',
     colSpan:          4,
@@ -154,6 +163,7 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         true,
+    readonly:         false,
     helpText:         null,
     section:          'Order Details',
     colSpan:          4,
@@ -170,6 +180,7 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         false,
+    readonly:         false,
     helpText:         null,
     section:          'Order Details',
     colSpan:          4,
@@ -186,6 +197,7 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         false,
+    readonly:         false,
     helpText:         null,
     section:          'Order Details',
     colSpan:          4,
@@ -202,6 +214,7 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         false,
+    readonly:         false,
     helpText:         null,
     section:          'Order Details',
     colSpan:          4,
@@ -218,6 +231,7 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         false,
+    readonly:         false,
     helpText:         null,
     section:          'Order Details',
     colSpan:          4,
@@ -234,6 +248,7 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         false,
+    readonly:         false,
     helpText:         null,
     section:          'Remarks',
     colSpan:          4,
@@ -254,6 +269,7 @@ const LINES_CONFIG = [
     staticOptions:    null,
     refConfig:        null,
     required:         false,
+    readonly:         false,
     placeholder:      null,
     showInTable:      false,
   },
@@ -268,6 +284,7 @@ const LINES_CONFIG = [
     staticOptions:    null,
     refConfig:        null,
     required:         true,
+    readonly:         false,
     placeholder:      null,
     showInTable:      false,
   },
@@ -282,6 +299,7 @@ const LINES_CONFIG = [
     staticOptions:    null,
     refConfig:        null,
     required:         true,
+    readonly:         false,
     placeholder:      null,
     showInTable:      false,
   },
@@ -296,6 +314,7 @@ const LINES_CONFIG = [
     staticOptions:    null,
     refConfig:        null,
     required:         false,
+    readonly:         false,
     placeholder:      null,
     showInTable:      false,
   },
@@ -306,7 +325,7 @@ const LINES_CONFIG = [
 const _tableMarked = LINES_CONFIG.filter(c => c.showInTable)
 const TABLE_COLS   = _tableMarked.length ? _tableMarked : LINES_CONFIG.slice(0, 4)
 
-const HEAD_SECTIONS = [...new Set(Object.values(FIELD_CONFIG).map(f => f.section))]
+const HEAD_SECTIONS = ["Header", "Vendor", "Order Details", "Remarks"]
 
 const READONLY_STATUSES = ['APPROVED', 'REJECTED', 'CANCELLED', 'VERIFIED']
 
@@ -507,7 +526,19 @@ export function PurchaseOrderFormPageBase({ extraFields, onAfterSave }) {
   }
 
   // ── Validation ────────────────────────────────────────────────────────
-  const { validateAll, getDateConstraints } = useFormValidation('purchase_order', FIELD_CONFIG)
+  const { validateAll, getDateConstraints, getDateDefault, rules } = useFormValidation('purchase_order', FIELD_CONFIG)
+
+  // Apply DEFAULT_DATE values when creating a new record (runs once when rules load)
+  useEffect(() => {
+    if (!isNew || !rules.length) return
+    const defaults = {}
+    Object.values(FIELD_CONFIG).forEach(cfg => {
+      if (cfg.dataType !== 'DATE') return
+      const def = getDateDefault(cfg.code)
+      if (def && !form[cfg.code]) defaults[cfg.code] = def
+    })
+    if (Object.keys(defaults).length) setForm(f => ({ ...f, ...defaults }))
+  }, [rules.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const validate = () => {
     // 1. HEAD fields (required + DB rules)
@@ -697,7 +728,7 @@ export function PurchaseOrderFormPageBase({ extraFields, onAfterSave }) {
                       value={form[cfg.code] ?? null}
                       onChange={v => set(cfg.code, v)}
                       error={errors[cfg.code]}
-                      disabled={isReadonly || lockedFields.has(cfg.code)}
+                      disabled={isReadonly || lockedFields.has(cfg.code) || cfg.readonly}
                       onFormRefSelected={handleFormRefSelected}
                       formValues={form}
                       {...(cfg.dataType === 'DATE' ? getDateConstraints(cfg.code) : {})}
@@ -847,6 +878,17 @@ export function PurchaseOrderFormPageBase({ extraFields, onAfterSave }) {
             apiModule={ purchaseOrderApi }
             recordId={id}
             tableCode="purchase_order"
+          />
+        </div>
+      )}
+
+      {/* ── Document Checklist ─────────────────────────────────────────── */}
+      {!isNew && (
+        <div className="mt-4">
+          <DocChecklistPanel
+            tableCode="purchase_order"
+            recordId={id}
+            currentStage={hasWorkflow ? record?.status : null}
           />
         </div>
       )}

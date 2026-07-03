@@ -21,6 +21,7 @@ class FormSample(Base):
     offices_lookup: Mapped[Optional[int]] = mapped_column(Integer)
     department_id: Mapped[int] = mapped_column(Integer, nullable=False)
     office_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    pan_no: Mapped[Optional[str]] = mapped_column(String(255))
     transaction_date: Mapped[date] = mapped_column(Date, nullable=False)
     village: Mapped[Optional[int]] = mapped_column(Integer)
     narration: Mapped[str] = mapped_column(Text, nullable=False)

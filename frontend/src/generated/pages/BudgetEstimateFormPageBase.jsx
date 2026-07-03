@@ -41,9 +41,9 @@ const FIELD_CONFIG = {
   los_cust_gender: {
     code:             'los_cust_gender',
     label:            'Gender',
-    dataType:         'VARCHAR',
-    refType:          null,
-    refTarget:        null,
+    dataType:         'INTEGER',
+    refType:          'CODE_MASTER',
+    refTarget:        '1',
     refFilter:        null,
     refDisplayFields: null,
     staticOptions:    null,
@@ -641,7 +641,19 @@ export function BudgetEstimateFormPageBase({ extraFields, onAfterSave }) {
   }
 
   // ── Validation ──────────────────────────────────────────────────────────
-  const { validateAll, getDateConstraints } = useFormValidation('budget_estimate', FIELD_CONFIG)
+  const { validateAll, getDateConstraints, getDateDefault, rules } = useFormValidation('budget_estimate', FIELD_CONFIG)
+
+  // Apply DEFAULT_DATE values when creating a new record (runs once when rules load)
+  useEffect(() => {
+    if (!isNew || !rules.length) return
+    const defaults = {}
+    Object.values(FIELD_CONFIG).forEach(cfg => {
+      if (cfg.dataType !== 'DATE') return
+      const def = getDateDefault(cfg.code)
+      if (def && !form[cfg.code]) defaults[cfg.code] = def
+    })
+    if (Object.keys(defaults).length) setForm(f => ({ ...f, ...defaults }))
+  }, [rules.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const validate = () => {
     const errs = validateAll(form)

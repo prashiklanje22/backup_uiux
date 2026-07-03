@@ -21,7 +21,7 @@ class FormTestForm(Base):
     country: Mapped[Optional[int]] = mapped_column(Integer)
     state: Mapped[Optional[int]] = mapped_column(Integer)
     city: Mapped[Optional[int]] = mapped_column(Integer)
-    pan_no: Mapped[Optional[str]] = mapped_column(String(255))
+    pan_no: Mapped[Optional[int]] = mapped_column(Integer)
     amount: Mapped[Optional[Decimal]] = mapped_column(Numeric(18,2))
     department_lookup: Mapped[Optional[int]] = mapped_column(Integer)
     offices_lookup: Mapped[Optional[int]] = mapped_column(Integer)

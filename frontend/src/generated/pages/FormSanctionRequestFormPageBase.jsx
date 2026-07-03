@@ -3,10 +3,11 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Save, Send, CheckCircle, RotateCcw, XCircle, Loader2, X, AlertCircle } from 'lucide-react'
+import { ArrowLeft, Save, Send, CheckCircle, RotateCcw, XCircle, Loader2, X, AlertCircle, ChevronDown, Users, FileText, DollarSign, MapPin, Phone, Calendar, Briefcase, Settings2, Star, Info, CreditCard, Building2 } from 'lucide-react'
 import FieldRenderer from '../../engines/FieldRenderer'
 import { useFormValidation } from '../../engines/useFormValidation'
 import WorkflowTimeline from '../../engines/WorkflowTimeline'
+import DocChecklistPanel from '../../components/DocChecklistPanel'
 import { formSanctionRequestApi } from '../services/formSanctionRequestApi'
 import client from '../../core/api/client'
 import { GENERATED_ROUTES } from '../routes'
@@ -26,6 +27,8 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         true,
+    readonly:         false,
+    charCase:         'any',
     helpText:         null,
     section:          'Details',
     colSpan:          4,
@@ -33,6 +36,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   department_id: {
     code:             'department_id',
@@ -45,6 +49,8 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         true,
+    readonly:         false,
+    charCase:         'any',
     helpText:         null,
     section:          'Details',
     colSpan:          4,
@@ -52,6 +58,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   office_id: {
     code:             'office_id',
@@ -64,6 +71,8 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         true,
+    readonly:         false,
+    charCase:         'any',
     helpText:         null,
     section:          'Details',
     colSpan:          4,
@@ -71,6 +80,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   transaction_date: {
     code:             'transaction_date',
@@ -83,6 +93,8 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         true,
+    readonly:         false,
+    charCase:         'any',
     helpText:         null,
     section:          'Details',
     colSpan:          4,
@@ -90,6 +102,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   narration: {
     code:             'narration',
@@ -102,6 +115,8 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         true,
+    readonly:         false,
+    charCase:         'any',
     helpText:         null,
     section:          'Details',
     colSpan:          4,
@@ -109,6 +124,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   sanction_type: {
     code:             'sanction_type',
@@ -121,6 +137,8 @@ const FIELD_CONFIG = {
     staticOptions:    [{"label": "Capital", "value": "Capital"}, {"label": "Revenue", "value": "Revenue"}, {"label": "Transfer", "value": "Transfer"}, {"label": "Advance", "value": "Advance"}, {"label": "Grant", "value": "Grant"}],
     refConfig:        null,
     required:         true,
+    readonly:         false,
+    charCase:         'any',
     helpText:         'Controls fields, documents, approval workflow and template',
     section:          'Details',
     colSpan:          4,
@@ -128,6 +146,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   remarks: {
     code:             'remarks',
@@ -140,6 +159,8 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         false,
+    readonly:         false,
+    charCase:         'any',
     helpText:         null,
     section:          'Details',
     colSpan:          4,
@@ -147,6 +168,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   beneficiary_ref: {
     code:             'beneficiary_ref',
@@ -159,6 +181,8 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         false,
+    readonly:         false,
+    charCase:         'any',
     helpText:         'Required depending on sanction type; duplicate sanction check',
     section:          'Details',
     colSpan:          4,
@@ -166,6 +190,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   financial_head_id: {
     code:             'financial_head_id',
@@ -178,6 +203,8 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         true,
+    readonly:         false,
+    charCase:         'any',
     helpText:         'Only heads linked to department and transaction type',
     section:          'Details',
     colSpan:          4,
@@ -185,6 +212,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   sanction_amount: {
     code:             'sanction_amount',
@@ -197,6 +225,8 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         true,
+    readonly:         false,
+    charCase:         'any',
     helpText:         'Must be positive; budget availability and ceiling checks triggered',
     section:          'Details',
     colSpan:          4,
@@ -204,6 +234,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   purpose: {
     code:             'purpose',
@@ -216,6 +247,8 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         false,
+    readonly:         false,
+    charCase:         'any',
     helpText:         null,
     section:          'Details',
     colSpan:          4,
@@ -223,6 +256,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   delegation_rule: {
     code:             'delegation_rule',
@@ -235,6 +269,8 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         false,
+    readonly:         false,
+    charCase:         'any',
     helpText:         null,
     section:          'Details',
     colSpan:          4,
@@ -242,6 +278,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   release_schedule_required: {
     code:             'release_schedule_required',
@@ -254,6 +291,8 @@ const FIELD_CONFIG = {
     staticOptions:    null,
     refConfig:        null,
     required:         false,
+    readonly:         false,
+    charCase:         'any',
     helpText:         'If true, release schedule tab becomes mandatory',
     section:          'Details',
     colSpan:          4,
@@ -261,11 +300,62 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
 }
 
-// ─── Sections derived from field configs ─────────────────────────────────────
-const SECTIONS = [...new Set(Object.values(FIELD_CONFIG).map(f => f.section))]
+// ─── Sections in designer-specified order ────────────────────────────────────
+const SECTIONS = ["Details"]
+
+// ─── UI Theme — baked in at generation time ───────────────────────────────────
+const FORM_THEME = {
+  primaryColor:    '#6366f1',
+  headerColor2:    '',  // second gradient stop; empty = auto dark
+  sectionStyle:    'card',    // card | flat | bordered
+  formColumns:     4,        // 1 | 2 | 3 | 4
+  formWidth:       'normal',        // compact | normal | wide | full
+  saveButtonLabel: 'Save',
+  headerStyle:     'gradient',     // gradient | solid | minimal | none
+  inputStyle:      'outlined',      // outlined | filled | rounded
+  labelPosition:   'top',   // top | left
+  sectionConfig:   {},
+  saveBtnVariant:  'primary',   // primary | success | warning | outline
+  borderRadius:    'rounded',     // sharp | rounded | pill
+}
+const _FORM_MAX_W = { compact: '36rem', normal: '56rem', wide: '72rem', full: '100%' }[FORM_THEME.formWidth] || '56rem'
+
+const _GRAD_FROM  = FORM_THEME.headerColor2 || '#1e2044'
+const _HEADER_STYLE = FORM_THEME.headerStyle === 'solid'
+  ? { background: FORM_THEME.primaryColor, boxShadow: `0 2px 8px ${FORM_THEME.primaryColor}55` }
+  : FORM_THEME.headerStyle === 'minimal'
+  ? { background: '#fff', borderBottom: `2px solid ${FORM_THEME.primaryColor}` }
+  : FORM_THEME.headerStyle === 'none'
+  ? { background: 'transparent' }
+  : { background: `linear-gradient(135deg, ${_GRAD_FROM} 0%, ${FORM_THEME.primaryColor} 100%)`, boxShadow: `0 2px 14px ${FORM_THEME.primaryColor}55` }
+
+const _HEADER_LIGHT = FORM_THEME.headerStyle === 'minimal' || FORM_THEME.headerStyle === 'none'
+
+const _RADIUS_VAL = { sharp: '0px', rounded: '0.5rem', pill: '1rem' }[FORM_THEME.borderRadius] || '0.5rem'
+const _RADIUS_BTN = FORM_THEME.borderRadius === 'pill' ? '9999px' : _RADIUS_VAL
+
+const _INPUT_VARS = FORM_THEME.inputStyle === 'filled'
+  ? { '--input-bg': '#f1f5f9', '--input-border': '#f1f5f9', '--input-radius': _RADIUS_VAL, '--input-focus-border': FORM_THEME.primaryColor, '--input-focus-ring': `${FORM_THEME.primaryColor}22` }
+  : FORM_THEME.inputStyle === 'rounded'
+  ? { '--input-radius': '9999px', '--input-focus-border': FORM_THEME.primaryColor, '--input-focus-ring': `${FORM_THEME.primaryColor}22` }
+  : { '--input-radius': _RADIUS_VAL, '--input-focus-border': FORM_THEME.primaryColor, '--input-focus-ring': `${FORM_THEME.primaryColor}22` }
+
+const _SECTION_ICONS = { Users, FileText, DollarSign, MapPin, Phone, Calendar, Briefcase, Settings2, Star, Info, CreditCard, Building2 }
+
+const _SAVE_BTN_STYLE = {
+  borderRadius: _RADIUS_BTN,
+  ...(FORM_THEME.saveBtnVariant === 'success'
+    ? { background: '#16a34a', color: '#fff', boxShadow: '0 1px 4px rgba(22,163,74,0.4)' }
+    : FORM_THEME.saveBtnVariant === 'warning'
+    ? { background: '#d97706', color: '#fff', boxShadow: '0 1px 4px rgba(217,119,6,0.4)' }
+    : FORM_THEME.saveBtnVariant === 'outline'
+    ? { background: 'transparent', color: FORM_THEME.primaryColor, border: `1.5px solid ${FORM_THEME.primaryColor}` }
+    : { background: FORM_THEME.primaryColor, color: '#fff', boxShadow: `0 1px 4px ${FORM_THEME.primaryColor}66` })
+}
 
 // ─── Dependency rules — loaded at runtime from /field-config API ─────────────
 
@@ -357,6 +447,7 @@ export function FormSanctionRequestFormPageBase({ extraFields, onAfterSave }) {
   const [lockedFields, setLocked]   = useState(new Set())
   const [actionRemarks, setRemarks] = useState('')
   const [showActionModal, setModal] = useState(null)
+  const [collapsed, setCollapsed]   = useState({})
 
   // ── Load cascade-filter dependency rules ────────────────────────────────
   const { data: cascadeRules = [] } = useQuery({
@@ -439,6 +530,20 @@ export function FormSanctionRequestFormPageBase({ extraFields, onAfterSave }) {
     setErrors(e => ({ ...e, [field]: null }))
   }
 
+  // ── LOV auto-fill: when a master dropdown is selected, fill mapped fields ───
+  const handleLovSelect = (fieldCode, selectedItem) => {
+    const mapping = FIELD_CONFIG[fieldCode]?.lovMapping || {}
+    const updates = {}
+    Object.entries(mapping).forEach(([srcCol, tgtField]) => {
+      if (selectedItem[srcCol] !== undefined && FIELD_CONFIG[tgtField]) {
+        updates[tgtField] = selectedItem[srcCol]
+      }
+    })
+    if (Object.keys(updates).length > 0) {
+      setForm(f => ({ ...f, ...updates }))
+    }
+  }
+
   // ── Error parser — handles Pydantic v2 array detail ──────────────────
   const apiErr = (e, fallback = 'Failed to save. Please try again.') => {
     const d = e?.response?.data?.detail
@@ -448,7 +553,19 @@ export function FormSanctionRequestFormPageBase({ extraFields, onAfterSave }) {
   }
 
   // ── Validation ──────────────────────────────────────────────────────────
-  const { validateAll, getDateConstraints } = useFormValidation('form_sanction_request', FIELD_CONFIG)
+  const { validateAll, getDateConstraints, getDateDefault, rules } = useFormValidation('form_sanction_request', FIELD_CONFIG)
+
+  // Apply DEFAULT_DATE values when creating a new record (runs once when rules load)
+  useEffect(() => {
+    if (!isNew || !rules.length) return
+    const defaults = {}
+    Object.values(FIELD_CONFIG).forEach(cfg => {
+      if (cfg.dataType !== 'DATE') return
+      const def = getDateDefault(cfg.code)
+      if (def && !form[cfg.code]) defaults[cfg.code] = def
+    })
+    if (Object.keys(defaults).length) setForm(f => ({ ...f, ...defaults }))
+  }, [rules.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const validate = () => {
     const errs = validateAll(form)
@@ -514,7 +631,7 @@ export function FormSanctionRequestFormPageBase({ extraFields, onAfterSave }) {
   if (!isNew && isLoading) {
     return (
       <div className="min-h-full">
-        <div className="h-[68px]" style={{ background: 'var(--form-header-bg)' }} />
+        <div className="h-[68px]" style={_HEADER_STYLE} />
         <div className="p-12 flex items-center justify-center gap-2 text-slate-500">
           <Loader2 className="h-5 w-5 animate-spin" /> Loading record…
         </div>
@@ -524,19 +641,19 @@ export function FormSanctionRequestFormPageBase({ extraFields, onAfterSave }) {
 
   return (
     <div className="min-h-full">
-      {/* ── Purple gradient header ─────────────────────────────────────── */}
-      <div className="px-4 sm:px-6 py-3 relative overflow-hidden" style={{ background: 'linear-gradient(135deg, #1e1b4b 0%, #3730a3 45%, #6366f1 80%, #8b5cf6 100%)', boxShadow: '0 2px 14px rgba(67,56,202,0.35)' }}>
+      {/* ── Form header ───────────────────────────────────────────────── */}
+      <div className="px-4 sm:px-6 py-3 relative overflow-hidden" style={_HEADER_STYLE}>
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             {!_isEmbed && (
               <button onClick={() => _appId ? navigate(`/applications/${_appId}`) : navigate('/forms/form-sanction-request')}
-                className="text-white/60 hover:text-white hover:bg-white/15 p-2 rounded-lg transition-colors flex-shrink-0">
+                className={`p-2 rounded-lg transition-colors flex-shrink-0 ${_HEADER_LIGHT ? 'text-slate-500 hover:text-slate-700 hover:bg-slate-100' : 'text-white/60 hover:text-white hover:bg-white/15'}`}>
                 <ArrowLeft className="h-5 w-5" />
               </button>
             )}
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-lg font-bold text-white tracking-tight">
+                <h1 className={`text-lg font-bold tracking-tight ${_HEADER_LIGHT ? 'text-slate-800' : 'text-white'}`}>
                   {isNew ? `New ${_DISPLAY_NAME}` : (record?.record_number || _DISPLAY_NAME)}
                 </h1>
                 {record?.status && (
@@ -545,7 +662,7 @@ export function FormSanctionRequestFormPageBase({ extraFields, onAfterSave }) {
                   </span>
                 )}
               </div>
-              {!isNew && <p className="text-indigo-200/70 text-xs mt-0.5">{_DISPLAY_NAME}</p>}
+              {!isNew && <p className="text-xs mt-0.5" style={{ color: _HEADER_LIGHT ? FORM_THEME.primaryColor : `${FORM_THEME.primaryColor}99` }}>{_DISPLAY_NAME}</p>}
             </div>
           </div>
 
@@ -553,11 +670,12 @@ export function FormSanctionRequestFormPageBase({ extraFields, onAfterSave }) {
             {SAVE_BTN_POS !== 'BOTTOM' && !_isReadonly && (isNew || (hasWorkflow ? ['DRAFT', 'RETURNED'].includes(record?.status) : !READONLY_STATUSES.includes(record?.status))) && (
               <button onClick={() => { if (validate()) saveMutation.mutate(form) }}
                 disabled={saveMutation.isPending}
-                className="btn-primary flex items-center gap-1.5">
+                className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-all hover:opacity-90 disabled:opacity-50"
+                style={_SAVE_BTN_STYLE}>
                 {saveMutation.isPending
                   ? <Loader2 className="h-4 w-4 animate-spin" />
                   : <Save className="h-4 w-4" />}
-                Save
+                {FORM_THEME.saveButtonLabel}
               </button>
             )}
             {!_isEmbed && availableActions.map(action => {
@@ -577,51 +695,71 @@ export function FormSanctionRequestFormPageBase({ extraFields, onAfterSave }) {
       </div>
 
       {/* ── Content ───────────────────────────────────────────────────── */}
-      <div className="p-4 sm:p-6">
+      <div className="p-4 sm:p-6" style={{ ..._INPUT_VARS, maxWidth: _FORM_MAX_W, margin: '0 auto' }}>
 
 
       {/* ── Fields grouped by section ──────────────────────────────────── */}
       <div className="space-y-5">
         {SECTIONS.map(section => {
           const sectionFields = Object.values(FIELD_CONFIG).filter(f => f.section === section)
+          const _sw = FORM_THEME.sectionStyle
+          const _sectionWrapStyle = _sw === 'card'
+            ? { background: '#fff', borderRadius: _RADIUS_VAL, padding: '1.25rem 1.5rem', borderTop: `2px solid ${FORM_THEME.primaryColor}`, boxShadow: '0 1px 3px rgba(0,0,0,0.07)', border: '1px solid #e2e8f0', borderTopColor: FORM_THEME.primaryColor }
+            : _sw === 'bordered'
+            ? { background: '#fff', borderRadius: _RADIUS_VAL, padding: '1.25rem 1.5rem', border: `1.5px solid ${FORM_THEME.primaryColor}` }
+            : { paddingTop: '1rem', paddingBottom: '1rem', borderBottom: '1px solid #e2e8f0' }
+          const _sc = FORM_THEME.sectionConfig[section] || {}
+          const SectionIcon = _sc.icon ? _SECTION_ICONS[_sc.icon] : null
+          const _isCollapsed = _sc.collapsible && !!collapsed[section]
           return (
-            <div key={section} className="card p-4 sm:p-6 border-t-2 border-t-indigo-500">
-              <div className="flex items-center gap-2.5 mb-5 pb-3 border-b border-slate-100">
-                <div className="w-1 h-4 bg-indigo-500 rounded-full flex-shrink-0" />
-                <h3 className="text-sm font-semibold text-slate-800">{section}</h3>
+            <div key={section} style={_sectionWrapStyle}>
+              <div
+                className="flex items-center gap-2.5 mb-5 pb-3 border-b border-slate-100"
+                style={{ cursor: _sc.collapsible ? 'pointer' : 'default' }}                onClick={() => _sc.collapsible && setCollapsed(c => ({ ...c, [section]: !c[section] }))}
+              >
+                <div className="rounded-full flex-shrink-0" style={{ width: 4, height: 16, background: FORM_THEME.primaryColor }} />
+                {SectionIcon && <SectionIcon className="h-4 w-4 flex-shrink-0" style={{ color: FORM_THEME.primaryColor }} />}
+                <h3 className="text-sm font-semibold text-slate-800 flex-1">{section}</h3>
+                {_sc.description && <span className="text-xs text-slate-400 truncate max-w-[12rem]">{_sc.description}</span>}
+                {_sc.collapsible && (
+                  <ChevronDown className="h-4 w-4 flex-shrink-0 transition-transform" style={{ color: '#94a3b8', transform: _isCollapsed ? 'rotate(-90deg)' : 'rotate(0deg)' }} />
+                )}
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
-                {sectionFields.map(cfg => (
-                  <div key={cfg.code} className={
-                    cfg.colSpan === 1 ? 'md:col-span-1' :
-                    cfg.colSpan === 3 ? 'md:col-span-3' :
-                    cfg.colSpan === 4 ? 'md:col-span-4' :
-                    'md:col-span-2'
-                  }>
-                    <FieldRenderer
-                      config={cfg}
-                      value={form[cfg.code] ?? null}
-                      onChange={v => set(cfg.code, v)}
-                      error={errors[cfg.code]}
-                      disabled={isReadonly || lockedFields.has(cfg.code)}
-                      onFormRefSelected={handleFormRefSelected}
-                      formValues={form}
-                      cascadeRules={cascadeRules}
-                      fieldConfigs={FIELD_CONFIG}
-                      {...(cfg.dataType === 'DATE' ? getDateConstraints(cfg.code) : {})}
-                    />
-                    {lockedFields.has(cfg.code) && !isReadonly && (
-                      <p className="text-xs text-indigo-400 mt-0.5 flex items-center gap-1">
-                        🔒 Auto-filled from parent record
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </div>
+              {!_isCollapsed && (
+                <div style={{ display: 'grid', gridTemplateColumns: `repeat(${FORM_THEME.formColumns}, minmax(0, 1fr))`, gap: '1.25rem' }}>
+                  {sectionFields.map(cfg => (
+                    <div key={cfg.code} style={{ gridColumn: `span ${Math.min(cfg.colSpan || 1, FORM_THEME.formColumns)} / span ${Math.min(cfg.colSpan || 1, FORM_THEME.formColumns)}` }}>
+                      <FieldRenderer
+                        config={cfg}
+                        value={form[cfg.code] ?? null}
+                        onChange={v => set(cfg.code, v)}
+                        error={errors[cfg.code]}
+                        disabled={isReadonly || lockedFields.has(cfg.code) || cfg.readonly}
+                        onFormRefSelected={handleFormRefSelected}
+                        onLovSelect={handleLovSelect}
+                        formValues={form}
+                        cascadeRules={cascadeRules}
+                        fieldConfigs={FIELD_CONFIG}
+                        labelPosition={FORM_THEME.labelPosition}
+                        {...(cfg.dataType === 'DATE' ? getDateConstraints(cfg.code) : {})}
+                      />
+                      {lockedFields.has(cfg.code) && !isReadonly && (
+                        <p className="text-xs mt-0.5 flex items-center gap-1" style={{ color: FORM_THEME.primaryColor }}>
+                          🔒 Auto-filled from parent record
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )
         })}
-        {extraFields && <div className="card p-4 sm:p-6 border-t-2 border-t-indigo-500">{extraFields}</div>}
+        {extraFields && (
+          <div style={{ background: '#fff', borderRadius: 12, padding: '1.25rem 1.5rem', borderTop: `2px solid ${FORM_THEME.primaryColor}`, boxShadow: '0 1px 3px rgba(0,0,0,0.07)', border: '1px solid #e2e8f0', borderTopColor: FORM_THEME.primaryColor }}>
+            {extraFields}
+          </div>
+        )}
       </div>
 
       {/* ── Bottom Save Button ─────────────────────────────────────────── */}
@@ -629,22 +767,34 @@ export function FormSanctionRequestFormPageBase({ extraFields, onAfterSave }) {
         <div className="mt-5 flex justify-end">
           <button onClick={() => { if (validate()) saveMutation.mutate(form) }}
             disabled={saveMutation.isPending}
-            className="btn-primary flex items-center gap-2 px-6 py-2.5">
+            className="flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-semibold transition-all hover:opacity-90 disabled:opacity-50"
+            style={_SAVE_BTN_STYLE}>
             {saveMutation.isPending
               ? <Loader2 className="h-4 w-4 animate-spin" />
               : <Save className="h-4 w-4" />}
-            Save
+            {FORM_THEME.saveButtonLabel}
           </button>
         </div>
       )}
 
       {/* ── Workflow History Timeline ───────────────────────────────────── */}
-      {!isNew && (
+      {!isNew && hasWorkflow && (
         <div className="mt-6">
           <WorkflowTimeline
             apiModule={ formSanctionRequestApi }
             recordId={id}
             tableCode="form_sanction_request"
+          />
+        </div>
+      )}
+
+      {/* ── Document Checklist ─────────────────────────────────────────── */}
+      {!isNew && (
+        <div className="mt-4">
+          <DocChecklistPanel
+            tableCode="form_sanction_request"
+            recordId={id}
+            currentStage={hasWorkflow ? record?.status : null}
           />
         </div>
       )}

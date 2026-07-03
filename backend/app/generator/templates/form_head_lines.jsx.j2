@@ -9,6 +9,7 @@ import { ArrowLeft, Save, Send, CheckCircle, Check, RotateCcw, XCircle, Plus, Tr
 import FieldRenderer from '../../engines/FieldRenderer'
 import { useFormValidation } from '../../engines/useFormValidation'
 import WorkflowTimeline from '../../engines/WorkflowTimeline'
+import DocChecklistPanel from '../../components/DocChecklistPanel'
 import { {{ camel_name }}Api } from '../services/{{ camel_name }}Api'
 import client from '../../core/api/client'
 import { GENERATED_ROUTES } from '../routes'
@@ -615,6 +616,17 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
             apiModule={ {{ camel_name }}Api }
             recordId={id}
             tableCode="{{ table.table_code }}"
+          />
+        </div>
+      )}
+
+      {/* ── Document Checklist ─────────────────────────────────────────── */}
+      {!isNew && (
+        <div className="mt-4">
+          <DocChecklistPanel
+            tableCode="{{ table.table_code }}"
+            recordId={id}
+            currentStage={hasWorkflow ? record?.status : null}
           />
         </div>
       )}

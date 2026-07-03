@@ -7,6 +7,7 @@ import { ArrowLeft, Save, Send, CheckCircle, RotateCcw, XCircle, Loader2, X, Ale
 import FieldRenderer from '../../engines/FieldRenderer'
 import { useFormValidation } from '../../engines/useFormValidation'
 import WorkflowTimeline from '../../engines/WorkflowTimeline'
+import DocChecklistPanel from '../../components/DocChecklistPanel'
 import { demoProjectRegApi } from '../services/demoProjectRegApi'
 import client from '../../core/api/client'
 import { GENERATED_ROUTES } from '../routes'
@@ -434,7 +435,19 @@ export function DemoProjectRegFormPageBase({ extraFields, onAfterSave }) {
     return d
   }
 
-  const { validateAll, getDateConstraints } = useFormValidation('demo_project_reg', FIELD_CONFIG)
+  const { validateAll, getDateConstraints, getDateDefault, rules } = useFormValidation('demo_project_reg', FIELD_CONFIG)
+
+  // Apply DEFAULT_DATE values when creating a new record (runs once when rules load)
+  useEffect(() => {
+    if (!isNew || !rules.length) return
+    const defaults = {}
+    Object.values(FIELD_CONFIG).forEach(cfg => {
+      if (cfg.dataType !== 'DATE') return
+      const def = getDateDefault(cfg.code)
+      if (def && !form[cfg.code]) defaults[cfg.code] = def
+    })
+    if (Object.keys(defaults).length) setForm(f => ({ ...f, ...defaults }))
+  }, [rules.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const validate = () => {
     const errs = validateAll(form)
@@ -657,9 +670,20 @@ export function DemoProjectRegFormPageBase({ extraFields, onAfterSave }) {
         )}
 
         {/* ── Workflow History ──────────────────────────────────────────── */}
-        {!isNew && (
+        {!isNew && hasWorkflow && (
           <div className="mt-6">
             <WorkflowTimeline apiModule={ demoProjectRegApi } recordId={id} tableCode="demo_project_reg" />
+          </div>
+        )}
+
+        {/* ── Document Checklist ─────────────────────────────────────────── */}
+        {!isNew && (
+          <div className="mt-4">
+            <DocChecklistPanel
+              tableCode="demo_project_reg"
+              recordId={id}
+              currentStage={hasWorkflow ? record?.status : null}
+            />
           </div>
         )}
 

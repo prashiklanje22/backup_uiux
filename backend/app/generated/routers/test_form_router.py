@@ -33,7 +33,7 @@ class TestFormCreate(BaseModel):
     country: Optional[float] = None
     state: Optional[float] = None
     city: Optional[float] = None
-    pan_no: Optional[str] = None
+    pan_no: Optional[float] = None
     amount: Optional[float] = None
     department_lookup: Optional[float] = None
     offices_lookup: Optional[float] = None

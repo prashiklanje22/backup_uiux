@@ -29,7 +29,7 @@ def _model():
 # ─── Schemas ─────────────────────────────────────────────────────────────────
 class BudgetEstimateCreate(BaseModel):
     financial_year_id: Optional[float] = None
-    los_cust_gender: Optional[str] = None
+    los_cust_gender: Optional[float] = None
     department_id: Optional[float] = None
     office_id: Optional[float] = None
     budget_head_id: Optional[float] = None

@@ -36,8 +36,8 @@ class BudgetControlRuleCreate(BaseModel):
     budget_head_id: Optional[float] = None
     transaction_type: Optional[str] = None
     control_type: Optional[str] = None
-    warning_threshold: Optional[str] = None
-    hard_stop_threshold: Optional[str] = None
+    hard_stop_threshold: Optional[float] = None
+    warning_threshold: Optional[float] = None
     is_active: Optional[bool] = None
     effective_date: Optional[date] = None
     document_reference: Optional[str] = None

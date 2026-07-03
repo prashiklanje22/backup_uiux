@@ -3,7 +3,7 @@
 import React, { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { Plus, RefreshCw, Search } from 'lucide-react'
+import { Plus, RefreshCw, Search, Loader2, FileX, ChevronUp, ChevronDown, ChevronsUpDown } from 'lucide-react'
 import { purchaseOrderLinesApi } from '../services/purchaseOrderLinesApi'
 import LookupLabel from '../../engines/LookupLabel'
 import client from '../../core/api/client'
@@ -17,6 +17,22 @@ const STATUS_COLORS = {
   RETURNED:  'bg-amber-100 text-amber-700',
   REJECTED:  'bg-red-100 text-red-700',
 }
+
+// ─── List theme — baked in at generation time ─────────────────────────────────
+const _LIST_PRIMARY   = '#6366f1'
+const _LIST_HS        = 'gradient'
+const _LIST_GRAD_FROM = '' || '#1e2044'
+const _LIST_NEW_LABEL = 'New Purchase Order Lines'
+const _LIST_ZEBRA     = false
+const _LIST_RADIUS    = { sharp: '0px', rounded: '0.5rem', pill: '1rem' }['rounded'] || '0.5rem'
+const _LIST_HEADER_STYLE = _LIST_HS === 'solid'
+  ? { background: _LIST_PRIMARY, boxShadow: `0 2px 8px ${_LIST_PRIMARY}55` }
+  : _LIST_HS === 'minimal'
+  ? { background: '#fff', borderBottom: `2px solid ${_LIST_PRIMARY}` }
+  : _LIST_HS === 'none'
+  ? { background: 'transparent' }
+  : { background: `linear-gradient(135deg, ${_LIST_GRAD_FROM} 0%, ${_LIST_PRIMARY} 100%)`, boxShadow: `0 2px 14px ${_LIST_PRIMARY}55` }
+const _LIST_HEADER_LIGHT = _LIST_HS === 'minimal' || _LIST_HS === 'none'
 
 export function PurchaseOrderLinesListPageBase({ extraFilters, extraActions, extraColumns }) {
   const _ROUTE        = GENERATED_ROUTES.find(r => r.table_code === 'purchase_order_lines')
@@ -64,37 +80,45 @@ export function PurchaseOrderLinesListPageBase({ extraFilters, extraActions, ext
   }) : items
 
   return (
-    <div className="p-6 space-y-4">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold text-slate-900">{_DISPLAY_NAME}</h1>
+    <div className="min-h-full">
+      {/* ── Header ──────────────────────────────────────────────────────── */}
+      <div className="px-4 sm:px-6 py-3 relative overflow-hidden" style={_LIST_HEADER_STYLE}>
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className={`text-2xl font-bold tracking-tight ${_LIST_HEADER_LIGHT ? 'text-slate-800' : 'text-white'}`}>{_DISPLAY_NAME}</h1>
+            </div>
+            <p className="text-sm mt-1" style={{ color: _LIST_HEADER_LIGHT ? '#64748b' : `${_LIST_PRIMARY}bb` }}>{total} record{total !== 1 ? 's' : ''}</p>
           </div>
-          <p className="text-sm text-slate-500">{total} record{total !== 1 ? 's' : ''}</p>
-        </div>
-        <div className="flex gap-2">
-          <button onClick={() => refetch()} className="btn-secondary flex items-center gap-1.5">
-            <RefreshCw className="h-4 w-4" /> Refresh
-          </button>
-          <button onClick={() => navigate('/forms/purchase-order-lines/new')} className="btn-primary flex items-center gap-1.5">
-            <Plus className="h-4 w-4" /> New
-          </button>
-          {extraActions}
+          <div className="flex gap-2 flex-shrink-0">
+            <button onClick={() => refetch()} className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-1.5 ${_LIST_HEADER_LIGHT ? 'bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200' : 'bg-white/15 hover:bg-white/25 text-white border border-white/20'}`}>
+              <RefreshCw className="h-4 w-4" /> Refresh
+            </button>
+            <button onClick={() => navigate('/forms/purchase-order-lines/new')}
+              className="px-4 py-2 rounded-lg text-sm font-semibold shadow-sm transition-all flex items-center gap-1.5"
+              style={{ background: _LIST_HEADER_LIGHT ? _LIST_PRIMARY : '#fff', color: _LIST_HEADER_LIGHT ? '#fff' : _LIST_PRIMARY }}>
+              <Plus className="h-4 w-4" /> {_LIST_NEW_LABEL}
+            </button>
+            {extraActions}
+          </div>
         </div>
       </div>
 
+      {/* ── Content ─────────────────────────────────────────────────────── */}
+      <div className="p-3 sm:p-6 space-y-4">
+
       {/* Filters */}
-      <div className="flex gap-3 flex-wrap items-center">
+      <div className="card p-3 sm:p-4">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 sm:items-center">
         {/* Reference search */}
-        <div className="relative">
+        <div className="relative w-full sm:w-auto">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
           <input
             type="text"
             placeholder="Search reference..."
             value={search}
             onChange={e => { setSearch(e.target.value); setPage(1) }}
-            className="input pl-9 w-56"
+            className="input pl-9 sm:w-56"
           />
         </div>
 
@@ -102,7 +126,7 @@ export function PurchaseOrderLinesListPageBase({ extraFilters, extraActions, ext
         <select
           value={statusFilter}
           onChange={e => { setStatusFilter(e.target.value); setPage(1) }}
-          className="input w-44"
+          className="input sm:w-44"
         >
           <option value="">All Statuses</option>
           {['DRAFT','SUBMITTED','VERIFIED','APPROVED','RETURNED','REJECTED','CANCELLED'].map(s => (
@@ -113,17 +137,27 @@ export function PurchaseOrderLinesListPageBase({ extraFilters, extraActions, ext
 
         {extraFilters}
       </div>
+      </div>
 
       {/* Table */}
-      <div className="card overflow-hidden">
+      <div className="card overflow-hidden" style={{ borderRadius: _LIST_RADIUS }}>
         {isLoading ? (
-          <div className="p-8 text-center text-slate-400 text-sm">Loading...</div>
+          <div className="p-12 flex items-center justify-center gap-2 text-slate-400 text-sm">
+            <Loader2 className="h-5 w-5 animate-spin" /> Loading records…
+          </div>
         ) : items.length === 0 ? (
-          <div className="p-8 text-center text-slate-400 text-sm">No records found</div>
+          <div className="p-16 text-center">
+            <div className="w-16 h-16 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
+              <FileX className="h-8 w-8 text-slate-400" />
+            </div>
+            <p className="text-sm font-semibold text-slate-600">No records found</p>
+            <p className="text-xs text-slate-400 mt-1">Try adjusting your filters or create a new record</p>
+          </div>
         ) : (
+          <div className="overflow-x-auto">
           <table className="min-w-full">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200">
+              <tr className="bg-slate-100/80 border-b border-slate-200">
                 <th onClick={() => toggleSort('id')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
                   <div className="flex items-center gap-1">Reference <SortIcon col="id" /></div>
                 </th>
@@ -137,13 +171,15 @@ export function PurchaseOrderLinesListPageBase({ extraFilters, extraActions, ext
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {items.map(row => (
+              {sortedItems.map((row, _idx) => (
                 <tr
                   key={row.id}
                   onClick={() => navigate(`/forms/purchase-order-lines/${row.id}`)}
-                  className="hover:bg-slate-50 cursor-pointer"
+                  className="cursor-pointer transition-colors"
+                  style={{ background: _LIST_ZEBRA && _idx % 2 === 1 ? '#f8fafc' : undefined }}                  onMouseEnter={e => e.currentTarget.style.background = `${_LIST_PRIMARY}12`}
+                  onMouseLeave={e => e.currentTarget.style.background = _LIST_ZEBRA && _idx % 2 === 1 ? '#f8fafc' : ''}
                 >
-                  <td className="px-4 py-2.5 text-sm font-medium text-indigo-600">{row.record_number || `#${row.id}`}</td>
+                  <td className="px-4 py-2.5 text-sm font-semibold text-indigo-600">{row.record_number || `#${row.id}`}</td>
                   <td className="px-4 py-2.5">
                     <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${STATUS_COLORS[row.status] || 'bg-slate-100 text-slate-600'}`}>
                       {row.status}
@@ -156,6 +192,7 @@ export function PurchaseOrderLinesListPageBase({ extraFilters, extraActions, ext
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </div>
 
@@ -169,6 +206,7 @@ export function PurchaseOrderLinesListPageBase({ extraFilters, extraActions, ext
           </div>
         </div>
       )}
+      </div>
     </div>
   )
 }

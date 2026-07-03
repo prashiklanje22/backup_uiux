@@ -28,6 +28,7 @@ const FIELD_CONFIG = {
     refConfig:        null,
     required:         true,
     readonly:         false,
+    charCase:         'any',
     helpText:         null,
     section:          'Basic Info',
     colSpan:          4,
@@ -35,6 +36,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   department_id: {
     code:             'department_id',
@@ -48,6 +50,7 @@ const FIELD_CONFIG = {
     refConfig:        null,
     required:         true,
     readonly:         false,
+    charCase:         'any',
     helpText:         null,
     section:          'Basic Info',
     colSpan:          4,
@@ -55,6 +58,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   office_id: {
     code:             'office_id',
@@ -68,6 +72,7 @@ const FIELD_CONFIG = {
     refConfig:        null,
     required:         true,
     readonly:         false,
+    charCase:         'any',
     helpText:         null,
     section:          'Basic Info',
     colSpan:          4,
@@ -75,6 +80,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   budget_head_id: {
     code:             'budget_head_id',
@@ -88,6 +94,7 @@ const FIELD_CONFIG = {
     refConfig:        null,
     required:         true,
     readonly:         false,
+    charCase:         'any',
     helpText:         'Select the budget head / account head',
     section:          'Basic Info',
     colSpan:          4,
@@ -95,6 +102,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   source_authority: {
     code:             'source_authority',
@@ -108,6 +116,7 @@ const FIELD_CONFIG = {
     refConfig:        null,
     required:         true,
     readonly:         false,
+    charCase:         'any',
     helpText:         'Sanctioning/allotting authority name or reference',
     section:          'Allocation Details',
     colSpan:          4,
@@ -115,6 +124,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   allocation_date: {
     code:             'allocation_date',
@@ -128,6 +138,7 @@ const FIELD_CONFIG = {
     refConfig:        null,
     required:         false,
     readonly:         false,
+    charCase:         'any',
     helpText:         null,
     section:          'Allocation Details',
     colSpan:          4,
@@ -135,6 +146,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   amount: {
     code:             'amount',
@@ -148,6 +160,7 @@ const FIELD_CONFIG = {
     refConfig:        null,
     required:         true,
     readonly:         false,
+    charCase:         'any',
     helpText:         null,
     section:          'Allocation Details',
     colSpan:          4,
@@ -155,6 +168,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   release_tranche: {
     code:             'release_tranche',
@@ -168,6 +182,7 @@ const FIELD_CONFIG = {
     refConfig:        null,
     required:         false,
     readonly:         false,
+    charCase:         'any',
     helpText:         null,
     section:          'Allocation Details',
     colSpan:          4,
@@ -175,6 +190,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   effective_date: {
     code:             'effective_date',
@@ -188,6 +204,7 @@ const FIELD_CONFIG = {
     refConfig:        null,
     required:         false,
     readonly:         false,
+    charCase:         'any',
     helpText:         null,
     section:          'Allocation Details',
     colSpan:          4,
@@ -195,6 +212,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   utilization_rule: {
     code:             'utilization_rule',
@@ -208,6 +226,7 @@ const FIELD_CONFIG = {
     refConfig:        null,
     required:         false,
     readonly:         false,
+    charCase:         'any',
     helpText:         null,
     section:          'Conditions',
     colSpan:          4,
@@ -215,6 +234,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   conditions: {
     code:             'conditions',
@@ -228,6 +248,7 @@ const FIELD_CONFIG = {
     refConfig:        null,
     required:         false,
     readonly:         false,
+    charCase:         'any',
     helpText:         null,
     section:          'Conditions',
     colSpan:          4,
@@ -235,6 +256,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   freeze_flag: {
     code:             'freeze_flag',
@@ -248,6 +270,7 @@ const FIELD_CONFIG = {
     refConfig:        null,
     required:         false,
     readonly:         false,
+    charCase:         'any',
     helpText:         'Lock from modification after approval',
     section:          'Conditions',
     colSpan:          4,
@@ -255,6 +278,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   document_reference: {
     code:             'document_reference',
@@ -268,6 +292,7 @@ const FIELD_CONFIG = {
     refConfig:        null,
     required:         false,
     readonly:         false,
+    charCase:         'any',
     helpText:         null,
     section:          'Conditions',
     colSpan:          4,
@@ -275,6 +300,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   narration: {
     code:             'narration',
@@ -288,6 +314,7 @@ const FIELD_CONFIG = {
     refConfig:        null,
     required:         true,
     readonly:         false,
+    charCase:         'any',
     helpText:         null,
     section:          'Remarks',
     colSpan:          4,
@@ -295,6 +322,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
   remarks: {
     code:             'remarks',
@@ -308,6 +336,7 @@ const FIELD_CONFIG = {
     refConfig:        null,
     required:         false,
     readonly:         false,
+    charCase:         'any',
     helpText:         null,
     section:          'Remarks',
     colSpan:          4,
@@ -315,6 +344,7 @@ const FIELD_CONFIG = {
     isMultiSelect:    false,
     lookupLimit:      null,
     codeSnippet:      null,
+    lovMapping:       {},
   },
 }
 
@@ -544,6 +574,20 @@ export function BudgetAllocationFormPageBase({ extraFields, onAfterSave }) {
     setErrors(e => ({ ...e, [field]: null }))
   }
 
+  // ── LOV auto-fill: when a master dropdown is selected, fill mapped fields ───
+  const handleLovSelect = (fieldCode, selectedItem) => {
+    const mapping = FIELD_CONFIG[fieldCode]?.lovMapping || {}
+    const updates = {}
+    Object.entries(mapping).forEach(([srcCol, tgtField]) => {
+      if (selectedItem[srcCol] !== undefined && FIELD_CONFIG[tgtField]) {
+        updates[tgtField] = selectedItem[srcCol]
+      }
+    })
+    if (Object.keys(updates).length > 0) {
+      setForm(f => ({ ...f, ...updates }))
+    }
+  }
+
   // ── Error parser — handles Pydantic v2 array detail ──────────────────
   const apiErr = (e, fallback = 'Failed to save. Please try again.') => {
     const d = e?.response?.data?.detail
@@ -553,7 +597,19 @@ export function BudgetAllocationFormPageBase({ extraFields, onAfterSave }) {
   }
 
   // ── Validation ──────────────────────────────────────────────────────────
-  const { validateAll, getDateConstraints } = useFormValidation('budget_allocation', FIELD_CONFIG)
+  const { validateAll, getDateConstraints, getDateDefault, rules } = useFormValidation('budget_allocation', FIELD_CONFIG)
+
+  // Apply DEFAULT_DATE values when creating a new record (runs once when rules load)
+  useEffect(() => {
+    if (!isNew || !rules.length) return
+    const defaults = {}
+    Object.values(FIELD_CONFIG).forEach(cfg => {
+      if (cfg.dataType !== 'DATE') return
+      const def = getDateDefault(cfg.code)
+      if (def && !form[cfg.code]) defaults[cfg.code] = def
+    })
+    if (Object.keys(defaults).length) setForm(f => ({ ...f, ...defaults }))
+  }, [rules.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const validate = () => {
     const errs = validateAll(form)
@@ -724,6 +780,7 @@ export function BudgetAllocationFormPageBase({ extraFields, onAfterSave }) {
                         error={errors[cfg.code]}
                         disabled={isReadonly || lockedFields.has(cfg.code) || cfg.readonly}
                         onFormRefSelected={handleFormRefSelected}
+                        onLovSelect={handleLovSelect}
                         formValues={form}
                         cascadeRules={cascadeRules}
                         fieldConfigs={FIELD_CONFIG}
@@ -765,7 +822,7 @@ export function BudgetAllocationFormPageBase({ extraFields, onAfterSave }) {
       )}
 
       {/* ── Workflow History Timeline ───────────────────────────────────── */}
-      {!isNew && (
+      {!isNew && hasWorkflow && (
         <div className="mt-6">
           <WorkflowTimeline
             apiModule={ budgetAllocationApi }
@@ -781,7 +838,7 @@ export function BudgetAllocationFormPageBase({ extraFields, onAfterSave }) {
           <DocChecklistPanel
             tableCode="budget_allocation"
             recordId={id}
-            currentStage={record?.status}
+            currentStage={hasWorkflow ? record?.status : null}
           />
         </div>
       )}

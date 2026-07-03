@@ -7,6 +7,7 @@ import { ArrowLeft, Save, Send, CheckCircle, RotateCcw, XCircle, Loader2, X, Ale
 import FieldRenderer from '../../engines/FieldRenderer'
 import { useFormValidation } from '../../engines/useFormValidation'
 import WorkflowTimeline from '../../engines/WorkflowTimeline'
+import DocChecklistPanel from '../../components/DocChecklistPanel'
 import { demoEmpOnboardingApi } from '../services/demoEmpOnboardingApi'
 import client from '../../core/api/client'
 import { GENERATED_ROUTES } from '../routes'
@@ -453,7 +454,19 @@ export function DemoEmpOnboardingFormPageBase({ extraFields, onAfterSave }) {
     return d
   }
 
-  const { validateAll, getDateConstraints } = useFormValidation('demo_emp_onboarding', FIELD_CONFIG)
+  const { validateAll, getDateConstraints, getDateDefault, rules } = useFormValidation('demo_emp_onboarding', FIELD_CONFIG)
+
+  // Apply DEFAULT_DATE values when creating a new record (runs once when rules load)
+  useEffect(() => {
+    if (!isNew || !rules.length) return
+    const defaults = {}
+    Object.values(FIELD_CONFIG).forEach(cfg => {
+      if (cfg.dataType !== 'DATE') return
+      const def = getDateDefault(cfg.code)
+      if (def && !form[cfg.code]) defaults[cfg.code] = def
+    })
+    if (Object.keys(defaults).length) setForm(f => ({ ...f, ...defaults }))
+  }, [rules.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const validate = () => {
     const errs = validateAll(form)
@@ -718,9 +731,20 @@ export function DemoEmpOnboardingFormPageBase({ extraFields, onAfterSave }) {
         </div>
 
         {/* ── Workflow History ──────────────────────────────────────────── */}
-        {!isNew && (
+        {!isNew && hasWorkflow && (
           <div className="mt-6">
             <WorkflowTimeline apiModule={ demoEmpOnboardingApi } recordId={id} tableCode="demo_emp_onboarding" />
+          </div>
+        )}
+
+        {/* ── Document Checklist ─────────────────────────────────────────── */}
+        {!isNew && (
+          <div className="mt-4">
+            <DocChecklistPanel
+              tableCode="demo_emp_onboarding"
+              recordId={id}
+              currentStage={hasWorkflow ? record?.status : null}
+            />
           </div>
         )}
 

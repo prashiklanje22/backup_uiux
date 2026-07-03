@@ -129,7 +129,7 @@ const FIELD_CONFIG = {
   pan_no: {
     code:             'pan_no',
     label:            'Pan No',
-    dataType:         'VARCHAR',
+    dataType:         'INTEGER',
     refType:          null,
     refTarget:        null,
     refFilter:        null,
@@ -707,7 +707,19 @@ export function TestFormFormPageBase({ extraFields, onAfterSave }) {
   }
 
   // ── Validation ──────────────────────────────────────────────────────────
-  const { validateAll, getDateConstraints } = useFormValidation('test_form', FIELD_CONFIG)
+  const { validateAll, getDateConstraints, getDateDefault, rules } = useFormValidation('test_form', FIELD_CONFIG)
+
+  // Apply DEFAULT_DATE values when creating a new record (runs once when rules load)
+  useEffect(() => {
+    if (!isNew || !rules.length) return
+    const defaults = {}
+    Object.values(FIELD_CONFIG).forEach(cfg => {
+      if (cfg.dataType !== 'DATE') return
+      const def = getDateDefault(cfg.code)
+      if (def && !form[cfg.code]) defaults[cfg.code] = def
+    })
+    if (Object.keys(defaults).length) setForm(f => ({ ...f, ...defaults }))
+  }, [rules.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const validate = () => {
     const errs = validateAll(form)

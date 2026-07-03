@@ -192,32 +192,10 @@ const FIELD_CONFIG = {
     codeSnippet:      null,
     lovMapping:       {},
   },
-  warning_threshold: {
-    code:             'warning_threshold',
-    label:            'Warning Threshold (%)',
-    dataType:         'VARCHAR',
-    refType:          null,
-    refTarget:        null,
-    refFilter:        null,
-    refDisplayFields: null,
-    staticOptions:    null,
-    refConfig:        null,
-    required:         false,
-    readonly:         false,
-    charCase:         'any',
-    helpText:         'Show warning when utilization exceeds this %',
-    section:          'Thresholds',
-    colSpan:          2,
-    placeholder:      null,
-    isMultiSelect:    false,
-    lookupLimit:      null,
-    codeSnippet:      null,
-    lovMapping:       {},
-  },
   hard_stop_threshold: {
     code:             'hard_stop_threshold',
     label:            'Hard Stop Threshold (%)',
-    dataType:         'VARCHAR',
+    dataType:         'INTEGER',
     refType:          null,
     refTarget:        null,
     refFilter:        null,
@@ -228,6 +206,28 @@ const FIELD_CONFIG = {
     readonly:         false,
     charCase:         'any',
     helpText:         'Block transaction when utilization exceeds this %',
+    section:          'Thresholds',
+    colSpan:          2,
+    placeholder:      null,
+    isMultiSelect:    false,
+    lookupLimit:      null,
+    codeSnippet:      null,
+    lovMapping:       {},
+  },
+  warning_threshold: {
+    code:             'warning_threshold',
+    label:            'Warning Threshold (%)',
+    dataType:         'INTEGER',
+    refType:          null,
+    refTarget:        null,
+    refFilter:        null,
+    refDisplayFields: null,
+    staticOptions:    null,
+    refConfig:        null,
+    required:         false,
+    readonly:         false,
+    charCase:         'any',
+    helpText:         'Show warning when utilization exceeds this %',
     section:          'Thresholds',
     colSpan:          2,
     placeholder:      null,
@@ -575,7 +575,19 @@ export function BudgetControlRuleFormPageBase({ extraFields, onAfterSave }) {
   }
 
   // ── Validation ──────────────────────────────────────────────────────────
-  const { validateAll, getDateConstraints } = useFormValidation('budget_control_rule', FIELD_CONFIG)
+  const { validateAll, getDateConstraints, getDateDefault, rules } = useFormValidation('budget_control_rule', FIELD_CONFIG)
+
+  // Apply DEFAULT_DATE values when creating a new record (runs once when rules load)
+  useEffect(() => {
+    if (!isNew || !rules.length) return
+    const defaults = {}
+    Object.values(FIELD_CONFIG).forEach(cfg => {
+      if (cfg.dataType !== 'DATE') return
+      const def = getDateDefault(cfg.code)
+      if (def && !form[cfg.code]) defaults[cfg.code] = def
+    })
+    if (Object.keys(defaults).length) setForm(f => ({ ...f, ...defaults }))
+  }, [rules.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const validate = () => {
     const errs = validateAll(form)

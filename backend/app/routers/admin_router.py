@@ -570,17 +570,31 @@ async def update_column(
         "BOOLEAN":   "BOOLEAN",
         "TIMESTAMP": "TIMESTAMP WITH TIME ZONE",
     }
+    print(f"[update_column] old={old_data_type!r} new={col.data_type!r} table={physical_table} col={col.column_code}", flush=True)
     if old_data_type != col.data_type and col.data_type in PG_TYPE_MAP:
         new_pg_type = PG_TYPE_MAP[col.data_type]
-        try:
-            await db.execute(_text(
+        # Skip ALTER if the physical table doesn't exist yet (not generated)
+        tbl_exists = await db.execute(
+            _text("SELECT 1 FROM information_schema.tables WHERE table_name = :t"),
+            {"t": physical_table}
+        )
+        if tbl_exists.scalar():
+            alter_sql = (
                 f"ALTER TABLE {physical_table} "
                 f"ALTER COLUMN {col.column_code} TYPE {new_pg_type} "
                 f"USING {col.column_code}::TEXT::{new_pg_type}"
-            ))
-            await db.commit()
-        except Exception:
-            await db.rollback()
+            )
+            print(f"[update_column] Running: {alter_sql}", flush=True)
+            try:
+                await db.execute(_text(alter_sql))
+                await db.commit()
+                print(f"[update_column] ALTER succeeded", flush=True)
+            except Exception as e:
+                await db.rollback()
+                print(f"[update_column] ALTER FAILED: {e}", flush=True)
+                raise HTTPException(400, f"Metadata saved but DB column type change failed: {e}")
+        else:
+            print(f"[update_column] Table {physical_table!r} not generated yet — skipping ALTER", flush=True)
 
     return result
 

@@ -259,7 +259,9 @@ function RuleCard({ rule, upload, readOnly, tableCode, recordId, docTypeCode, on
                   </button>
                 </div>
               ) : (
-                <p className="text-xs text-slate-400 italic">No document uploaded</p>
+                <p className="text-xs text-slate-400 italic">
+                  {recordId ? 'No document uploaded' : 'Save this form to upload documents'}
+                </p>
               )}
             </div>
           )}
@@ -342,7 +344,7 @@ function GroupHeader({ groupName, policy, satisfied }) {
 // DocChecklistPanel (main export)
 // ---------------------------------------------------------------------------
 
-export function DocChecklistPanel({ tableCode, recordId, currentStage, readOnly = false, docTypeCode }) {
+export function DocChecklistPanel({ tableCode, recordId, currentStage, readOnly = false, docTypeCode, hideHeader = false }) {
   const {
     data: rules = [],
     isLoading: loadingRules,
@@ -397,61 +399,84 @@ export function DocChecklistPanel({ tableCode, recordId, currentStage, readOnly 
   function handleRefresh() { refetchRules(); refetchUploads() }
 
   return (
-    <div className="flex flex-col gap-4">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <ShieldCheck className="h-5 w-5 text-indigo-500" />
-          <h2 className="font-semibold text-slate-800 text-base">Required Documents</h2>
-          {currentStage && <StageBadge stage={currentStage} />}
-        </div>
-        <button onClick={handleRefresh}
-          className="p-1.5 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors" title="Refresh">
-          <RefreshCw className="h-4 w-4" />
-        </button>
-      </div>
-
-      {isLoading && <div className="space-y-3"><SkeletonCard /><SkeletonCard /></div>}
-
-      {!isLoading && rules.length === 0 && (
-        <div className="flex flex-col items-center justify-center py-12 text-center gap-3">
-          <FileText className="h-12 w-12 text-slate-300" />
-          <p className="text-sm font-medium text-slate-500">No document requirements configured</p>
-        </div>
-      )}
-
-      {!isLoading && rules.length > 0 && (
-        <>
-          {mandatory.length > 0 && (
-            <SummaryBar mandatoryCount={mandatory.length} uploadedCount={mandatoryUploaded} />
-          )}
-
-          <div className="space-y-4 overflow-y-auto max-h-[calc(100vh-280px)] pr-0.5">
-            {/* Grouped rules */}
-            {groupNames.map(gName => {
-              const g = groupMap[gName]
-              const satisfied = isGroupSatisfied(g)
-              return (
-                <div key={gName}>
-                  <GroupHeader groupName={gName} policy={g.policy} satisfied={satisfied} />
-                  <div className="space-y-2 pl-1 border-l-2 border-slate-100 ml-1">
-                    {g.rules.map(rule => (
-                      <RuleCard key={rule.id} rule={rule} upload={uploadForRule(rule.id)}
-                        readOnly={readOnly} tableCode={tableCode} recordId={recordId} docTypeCode={docTypeCode} />
-                    ))}
-                  </div>
-                </div>
-              )
-            })}
-
-            {/* Standalone rules */}
-            {standalone.map(rule => (
-              <RuleCard key={rule.id} rule={rule} upload={uploadForRule(rule.id)}
-                readOnly={readOnly} tableCode={tableCode} recordId={recordId} docTypeCode={docTypeCode} />
-            ))}
+    <div className="flex flex-col">
+      {/* ── Header ─────────────────────────────────────────────────────────── */}
+      {!hideHeader && (
+        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-gradient-to-r from-indigo-50 to-violet-50">
+          <div className="flex items-center gap-3">
+            <div className="h-9 w-9 rounded-xl bg-indigo-100 flex items-center justify-center flex-shrink-0">
+              <ShieldCheck className="h-5 w-5 text-indigo-600" />
+            </div>
+            <div>
+              <h2 className="font-semibold text-slate-800 text-sm leading-snug">Required Documents</h2>
+              {currentStage && (
+                <div className="mt-0.5"><StageBadge stage={currentStage} /></div>
+              )}
+            </div>
           </div>
-        </>
+          <button onClick={handleRefresh}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-white/80 transition-colors" title="Refresh">
+            <RefreshCw className="h-4 w-4" />
+          </button>
+        </div>
       )}
+
+      {/* ── Content ────────────────────────────────────────────────────────── */}
+      <div className="p-5 flex flex-col gap-4">
+        {/* New-record notice */}
+        {!recordId && rules.length > 0 && (
+          <div className="flex items-start gap-2.5 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
+            <AlertCircle className="h-4 w-4 text-amber-500 flex-shrink-0 mt-0.5" />
+            <p className="text-xs text-amber-700 leading-relaxed">
+              Save this form first to enable document uploads. The requirements listed below are needed for submission.
+            </p>
+          </div>
+        )}
+
+        {isLoading && <div className="space-y-3"><SkeletonCard /><SkeletonCard /></div>}
+
+        {!isLoading && rules.length === 0 && (
+          <div className="flex flex-col items-center justify-center py-10 text-center gap-3">
+            <div className="h-12 w-12 rounded-full bg-slate-100 flex items-center justify-center">
+              <FileText className="h-6 w-6 text-slate-400" />
+            </div>
+            <p className="text-sm font-medium text-slate-500">No document requirements configured</p>
+          </div>
+        )}
+
+        {!isLoading && rules.length > 0 && (
+          <>
+            {mandatory.length > 0 && recordId && (
+              <SummaryBar mandatoryCount={mandatory.length} uploadedCount={mandatoryUploaded} />
+            )}
+
+            <div className="space-y-3 overflow-y-auto max-h-[calc(100vh-320px)] pr-0.5">
+              {/* Grouped rules */}
+              {groupNames.map(gName => {
+                const g = groupMap[gName]
+                const satisfied = isGroupSatisfied(g)
+                return (
+                  <div key={gName}>
+                    <GroupHeader groupName={gName} policy={g.policy} satisfied={satisfied} />
+                    <div className="space-y-2 pl-1 border-l-2 border-slate-100 ml-1">
+                      {g.rules.map(rule => (
+                        <RuleCard key={rule.id} rule={rule} upload={uploadForRule(rule.id)}
+                          readOnly={readOnly} tableCode={tableCode} recordId={recordId} docTypeCode={docTypeCode} />
+                      ))}
+                    </div>
+                  </div>
+                )
+              })}
+
+              {/* Standalone rules */}
+              {standalone.map(rule => (
+                <RuleCard key={rule.id} rule={rule} upload={uploadForRule(rule.id)}
+                  readOnly={readOnly} tableCode={tableCode} recordId={recordId} docTypeCode={docTypeCode} />
+              ))}
+            </div>
+          </>
+        )}
+      </div>
     </div>
   )
 }

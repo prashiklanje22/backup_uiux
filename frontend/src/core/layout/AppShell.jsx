@@ -124,6 +124,7 @@ export default function AppShell() {
                   recordId={record.recordId}
                   currentStage={currentStage}
                   readOnly={false}
+                  hideHeader={true}
                 />
               </div>
             </div>

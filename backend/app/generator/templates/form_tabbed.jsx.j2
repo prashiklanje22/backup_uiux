@@ -461,16 +461,15 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
           </div>
         )}
 
-        {/* ── Document Checklist ─────────────────────────────────────────── */}
-        {!isNew && (
-          <div className="mt-4">
-            <DocChecklistPanel
-              tableCode="{{ table.table_code }}"
-              recordId={id}
-              currentStage={hasWorkflow ? record?.status : null}
-            />
-          </div>
-        )}
+        {/* ── Document Requirements ──────────────────────────────────────── */}
+        <div className="mt-6 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+          <DocChecklistPanel
+            tableCode="{{ table.table_code }}"
+            recordId={id}
+            currentStage={hasWorkflow ? record?.status : null}
+            readOnly={isNew}
+          />
+        </div>
 
         {/* ── Action confirmation modal ─────────────────────────────────── */}
         {showActionModal && (

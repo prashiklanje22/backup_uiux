@@ -41,6 +41,7 @@ const REF_TYPES = [
 const RULE_TYPES = [
   { value: 'MIN',          label: 'Minimum value',          for: ['NUMERIC','INTEGER'] },
   { value: 'MAX',          label: 'Maximum value',          for: ['NUMERIC','INTEGER'] },
+  { value: 'DEFAULT_DATE', label: 'Default date (new records)', for: ['DATE'] },
   { value: 'MIN_DATE',     label: 'Minimum date',           for: ['DATE'] },
   { value: 'MAX_DATE',     label: 'Maximum date',           for: ['DATE'] },
   { value: 'MIN_LENGTH',   label: 'Minimum length (chars)', for: ['VARCHAR','TEXT'] },
@@ -1261,7 +1262,7 @@ function ValidationTab({ col, tableCode }) {
           </select>
         </FieldRow>
 
-        {(form.rule_type === 'MIN_DATE' || form.rule_type === 'MAX_DATE') ? (
+        {(form.rule_type === 'MIN_DATE' || form.rule_type === 'MAX_DATE' || form.rule_type === 'DEFAULT_DATE') ? (
           <DateRuleInput value={form.rule_value} onChange={v => set('rule_value', v)} />
         ) : form.rule_type === 'REGEX' ? (
           <div className="space-y-3">
@@ -1384,7 +1385,7 @@ function ValidationTab({ col, tableCode }) {
           </FieldRow>
         )}
 
-        {form.rule_type !== 'REGEX' && (
+        {form.rule_type !== 'REGEX' && form.rule_type !== 'DEFAULT_DATE' && (
           <FieldRow label="Custom Error Message (optional)">
             <input className="input text-sm" value={form.error_message}
               onChange={e => set('error_message', e.target.value)}

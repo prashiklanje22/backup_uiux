@@ -17,6 +17,7 @@ class FormBudgetEstimate(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     record_number: Mapped[Optional[str]] = mapped_column(String(50), unique=True, nullable=True)
     financial_year_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    los_cust_gender: Mapped[Optional[str]] = mapped_column(String(255))
     department_id: Mapped[int] = mapped_column(Integer, nullable=False)
     office_id: Mapped[int] = mapped_column(Integer, nullable=False)
     budget_head_id: Mapped[int] = mapped_column(Integer, nullable=False)

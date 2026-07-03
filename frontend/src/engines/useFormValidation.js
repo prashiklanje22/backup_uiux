@@ -131,5 +131,14 @@ export function useFormValidation(tableCode, fieldConfig) {
     }
   }
 
-  return { validateAll, rules, getDateConstraints }
+  /**
+   * Returns the resolved ISO date string for the DEFAULT_DATE rule of a field, or null.
+   * Used to pre-fill date fields when opening a new record.
+   */
+  function getDateDefault(fieldCode) {
+    const rule = rules.find(r => r.column_code === fieldCode && r.rule_type === 'DEFAULT_DATE')
+    return rule ? resolveDate(rule.rule_value) : null
+  }
+
+  return { validateAll, rules, getDateConstraints, getDateDefault }
 }

@@ -166,12 +166,27 @@ def _upload_dict(u: DocUpload) -> dict:
 
 
 def _stage_filter(q, stage: Optional[str]):
-    """Apply applicable_stage filter to an active-rules query."""
-    if stage and stage != "ALL":
+    """Apply applicable_stage filter to an active-rules query.
+
+    stage=None  → no workflow; only return rules with no stage restriction (NULL/'ALL')
+    stage='ALL' → admin/override view; return every rule regardless of stage
+    stage='SUBMITTED' etc. → return rules for this stage plus NULL/'ALL' rules
+    """
+    if stage == "ALL":
+        pass  # return everything, no filter
+    elif stage:
         q = q.where(
             or_(
                 CfgDocChecklist.applicable_stage == None,  # noqa: E711
                 CfgDocChecklist.applicable_stage == stage,
+                CfgDocChecklist.applicable_stage == "ALL",
+            )
+        )
+    else:
+        # No stage passed — form has no workflow; show only stage-agnostic rules
+        q = q.where(
+            or_(
+                CfgDocChecklist.applicable_stage == None,  # noqa: E711
                 CfgDocChecklist.applicable_stage == "ALL",
             )
         )

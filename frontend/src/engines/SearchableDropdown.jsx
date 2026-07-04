@@ -37,19 +37,19 @@ export default function SearchableDropdown({
   // Resolve display text for a stored ID on mount / value change
   useEffect(() => {
     if (!value) { setDisplay(''); return }
-    // Check if we already have the display in current options
+    // Fast path: already in loaded options
     const found = options.find(o => String(o.id) === String(value))
     if (found) { setDisplay(found.display); return }
-    // Fetch the filtered list and find the saved value locally.
-    // We cannot use ?id=<value> because fetchUrl may already contain ?id=<filter>
-    // (e.g. ?id=13 for a parent-FK filter), which would create a duplicate id param.
-    client.get(`${fetchUrl}${fetchUrl.includes('?') ? '&' : '?'}limit=500`)
+    // Direct ID lookup — the lookup endpoint supports ?id=N to resolve a single item.
+    // Strip any existing ?id= param from the url before appending, then add id=<value>.
+    const baseUrl = fetchUrl.replace(/([?&])id=[^&]*/g, '$1').replace(/[?&]$/, '')
+    const sep = baseUrl.includes('?') ? '&' : '?'
+    client.get(`${baseUrl}${sep}id=${value}`)
       .then(r => {
         const raw = Array.isArray(r.data) ? r.data : []
         const items = normaliseItems ? normaliseItems(raw) : raw
         const matched = items.find(i => String(i.id) === String(value))
         if (matched) setDisplay(matched.display)
-        else if (items[0]) setDisplay(items[0].display)
       })
       .catch(() => setDisplay(`#${value}`))
   }, [value]) // eslint-disable-line react-hooks/exhaustive-deps

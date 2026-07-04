@@ -168,8 +168,8 @@ function RuleCard({ rule, upload, readOnly, tableCode, recordId, docTypeCode, on
               </span>
             )}
             {rule.applicable_stage && rule.applicable_stage !== 'ALL' && (
-              <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium flex-shrink-0 ${STAGE_COLORS[rule.applicable_stage] ?? 'bg-slate-100 text-slate-600'}`}>
-                {rule.applicable_stage}
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium flex-shrink-0 bg-slate-100 text-slate-500 border border-slate-200">
+                <Clock className="h-3 w-3" /> At {rule.applicable_stage}
               </span>
             )}
           </div>

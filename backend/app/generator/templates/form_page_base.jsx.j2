@@ -48,12 +48,34 @@ const FIELD_CONFIG = {
     lookupLimit:      {{ col.lookup_limit if col.lookup_limit else 'null' }},
     codeSnippet:      {{ col.code_snippet | tojson if col.code_snippet else 'null' }},
     lovMapping:       {{ col.lov_mapping | tojson if col.lov_mapping else '{}' }},
+    groupCode:        {{ ('\''+col.group_code+'\'') if col.group_code else 'null' }},
+    groupLabel:       {{ ('\''+col.group_label+'\'') if col.group_label and col.group_label != 'None' else 'null' }},
+    subWidth:         '{{ col.sub_width or "flex-1" }}',
   },
 {% endfor %}
 }
 
 // ─── Sections in designer-specified order ────────────────────────────────────
 const SECTIONS = {{ ordered_sections | tojson }}
+
+// ─── Composite group slot builder ─────────────────────────────────────────────
+// Groups columns that share a group_code into a single row-slot; ungrouped
+// columns get their own slot. Preserves the column order_index ordering.
+const _buildSlots = (fields) => {
+  const slots = [], seen = {}
+  fields.forEach(f => {
+    if (!f.groupCode) { slots.push({ isGroup: false, cfg: f }); return }
+    if (!seen[f.groupCode]) {
+      seen[f.groupCode] = { isGroup: true, groupCode: f.groupCode, groupLabel: f.groupLabel, colSpan: f.colSpan || 1, fields: [] }
+      slots.push(seen[f.groupCode])
+    }
+    const g = seen[f.groupCode]
+    if (f.groupLabel && !g.groupLabel) g.groupLabel = f.groupLabel
+    if ((f.colSpan || 1) > g.colSpan) g.colSpan = f.colSpan || 1
+    g.fields.push(f)
+  })
+  return slots
+}
 
 // ─── UI Theme — baked in at generation time ───────────────────────────────────
 const FORM_THEME = {
@@ -491,29 +513,62 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
               </div>
               {!_isCollapsed && (
                 <div style={% raw %}{{ display: 'grid', gridTemplateColumns: `repeat(${FORM_THEME.formColumns}, minmax(0, 1fr))`, gap: '1.25rem' }}{% endraw %}>
-                  {sectionFields.map(cfg => (
-                    <div key={cfg.code} style={% raw %}{{ gridColumn: `span ${Math.min(cfg.colSpan || 1, FORM_THEME.formColumns)} / span ${Math.min(cfg.colSpan || 1, FORM_THEME.formColumns)}` }}{% endraw %}>
-                      <FieldRenderer
-                        config={cfg}
-                        value={form[cfg.code] ?? null}
-                        onChange={v => set(cfg.code, v)}
-                        error={errors[cfg.code]}
-                        disabled={isReadonly || lockedFields.has(cfg.code) || cfg.readonly}
-                        onFormRefSelected={handleFormRefSelected}
-                        onLovSelect={handleLovSelect}
-                        formValues={form}
-                        cascadeRules={cascadeRules}
-                        fieldConfigs={FIELD_CONFIG}
-                        labelPosition={FORM_THEME.labelPosition}
-                        {...(cfg.dataType === 'DATE' ? getDateConstraints(cfg.code) : {})}
-                      />
-                      {lockedFields.has(cfg.code) && !isReadonly && (
-                        <p className="text-xs mt-0.5 flex items-center gap-1" style={% raw %}{{ color: FORM_THEME.primaryColor }}{% endraw %}>
-                          🔒 Auto-filled from parent record
-                        </p>
-                      )}
-                    </div>
-                  ))}
+                  {_buildSlots(sectionFields).map((slot, _si) => {
+                    if (!slot.isGroup) {
+                      const cfg = slot.cfg
+                      return (
+                        <div key={cfg.code} style={% raw %}{{ gridColumn: `span ${Math.min(cfg.colSpan || 1, FORM_THEME.formColumns)} / span ${Math.min(cfg.colSpan || 1, FORM_THEME.formColumns)}` }}{% endraw %}>
+                          <FieldRenderer
+                            config={cfg}
+                            value={form[cfg.code] ?? null}
+                            onChange={v => set(cfg.code, v)}
+                            error={errors[cfg.code]}
+                            disabled={isReadonly || lockedFields.has(cfg.code) || cfg.readonly}
+                            onFormRefSelected={handleFormRefSelected}
+                            onLovSelect={handleLovSelect}
+                            formValues={form}
+                            cascadeRules={cascadeRules}
+                            fieldConfigs={FIELD_CONFIG}
+                            labelPosition={FORM_THEME.labelPosition}
+                            {...(cfg.dataType === 'DATE' ? getDateConstraints(cfg.code) : {})}
+                          />
+                          {lockedFields.has(cfg.code) && !isReadonly && (
+                            <p className="text-xs mt-0.5 flex items-center gap-1" style={% raw %}{{ color: FORM_THEME.primaryColor }}{% endraw %}>
+                              🔒 Auto-filled from parent record
+                            </p>
+                          )}
+                        </div>
+                      )
+                    }
+                    // ── Composite group: sub-fields rendered side-by-side ──
+                    return (
+                      <div key={slot.groupCode} style={% raw %}{{ gridColumn: `span ${Math.min(slot.colSpan, FORM_THEME.formColumns)} / span ${Math.min(slot.colSpan, FORM_THEME.formColumns)}` }}{% endraw %}>
+                        {slot.groupLabel && <p className="text-xs font-medium text-slate-700 mb-1.5">{slot.groupLabel}{slot.fields.some(s => s.required) && <span className="text-red-500 ml-0.5">*</span>}</p>}
+                        <div className="flex gap-2 items-start flex-wrap">
+                          {slot.fields.map(sub => (
+                            <div key={sub.code}
+                              className={sub.subWidth === 'flex-1' ? 'flex-1 min-w-0' : 'flex-shrink-0'}
+                              style={sub.subWidth && sub.subWidth !== 'flex-1' ? { width: sub.subWidth } : {}}>
+                              <FieldRenderer
+                                config={sub}
+                                value={form[sub.code] ?? null}
+                                onChange={v => set(sub.code, v)}
+                                error={errors[sub.code]}
+                                disabled={isReadonly || lockedFields.has(sub.code) || sub.readonly}
+                                onFormRefSelected={handleFormRefSelected}
+                                onLovSelect={handleLovSelect}
+                                formValues={form}
+                                cascadeRules={cascadeRules}
+                                fieldConfigs={FIELD_CONFIG}
+                                labelPosition="top"
+                                {...(sub.dataType === 'DATE' ? getDateConstraints(sub.code) : {})}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )
+                  })}
                 </div>
               )}
             </div>

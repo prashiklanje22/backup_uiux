@@ -82,7 +82,18 @@ const EMPTY = {
   is_shuttle_field: false,
   lookup_limit: null,
   is_readonly: false,
+  group_code: '', group_label: '', sub_width: 'flex-1',
 }
+
+const SUB_WIDTH_PRESETS = [
+  { value: 'flex-1',  label: 'Equal share (flex)' },
+  { value: '64px',    label: 'Tiny — 64 px (single letter / icon)' },
+  { value: '80px',    label: 'Small — 80 px (MR. / DR.)' },
+  { value: '110px',   label: 'Medium — 110 px (Father / Mother)' },
+  { value: '140px',   label: 'Regular — 140 px (short select)' },
+  { value: '180px',   label: 'Wide — 180 px (longer select)' },
+  { value: 'custom',  label: 'Custom CSS value…' },
+]
 
 export default function ColumnEditor({ column, tableCode, formType, existingColumns, onSave, onClose }) {
   const [form, setForm] = useState(EMPTY)
@@ -670,6 +681,62 @@ export default function ColumnEditor({ column, tableCode, formType, existingColu
           <div>
             <label className="label">Help Text</label>
             <input className="input" value={form.help_text || ''} onChange={e => set('help_text', e.target.value)} placeholder="Optional hint shown below field" />
+          </div>
+
+          {/* ── Composite / Grouped sub-field ─────────────────────────────── */}
+          <div className="p-3 rounded-lg border border-slate-200 bg-slate-50 space-y-3">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-semibold text-slate-700">Composite Group <span className="font-normal text-slate-400">(optional — groups sub-fields side-by-side)</span></p>
+              {form.group_code && (
+                <button type="button" onClick={() => { set('group_code', ''); set('group_label', ''); set('sub_width', 'flex-1') }}
+                  className="text-[10px] text-red-500 hover:text-red-700 font-medium">Remove from group</button>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="label">Group Code</label>
+                <input
+                  className="input text-xs"
+                  value={form.group_code || ''}
+                  onChange={e => set('group_code', e.target.value.toLowerCase().replace(/\s+/g, '_'))}
+                  placeholder="e.g. father_name"
+                />
+                <p className="text-[10px] text-slate-400 mt-0.5">Same code = same row</p>
+              </div>
+              <div>
+                <label className="label">Group Label <span className="font-normal text-slate-400">(set once)</span></label>
+                <input
+                  className="input text-xs"
+                  value={form.group_label || ''}
+                  onChange={e => set('group_label', e.target.value)}
+                  placeholder="e.g. Father's Name or Spouse Name"
+                  disabled={!form.group_code}
+                />
+              </div>
+            </div>
+            {form.group_code && (
+              <div>
+                <label className="label">Sub-field Width</label>
+                <div className="flex gap-2">
+                  <select
+                    className="input text-xs flex-1"
+                    value={SUB_WIDTH_PRESETS.find(p => p.value === (form.sub_width || 'flex-1')) ? (form.sub_width || 'flex-1') : 'custom'}
+                    onChange={e => { if (e.target.value !== 'custom') set('sub_width', e.target.value) }}
+                  >
+                    {SUB_WIDTH_PRESETS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
+                  </select>
+                  {!SUB_WIDTH_PRESETS.find(p => p.value === (form.sub_width || 'flex-1') && p.value !== 'custom') && (
+                    <input
+                      className="input text-xs w-28"
+                      value={form.sub_width || ''}
+                      onChange={e => set('sub_width', e.target.value)}
+                      placeholder="e.g. 100px"
+                    />
+                  )}
+                </div>
+                <p className="text-[10px] text-slate-400 mt-0.5">Width of this sub-field within the group row. Use flex-1 for equal share.</p>
+              </div>
+            )}
           </div>
         </div>
 

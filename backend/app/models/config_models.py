@@ -121,6 +121,10 @@ class CfgGenColumn(Base):
     is_readonly:  Mapped[bool] = mapped_column(Boolean, default=False)
     char_case:    Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
     lov_mapping:  Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
+    # ── Composite / grouped sub-field config ─────────────────────────────────────
+    group_code:  Mapped[Optional[str]] = mapped_column(String(50),  nullable=True)  # columns sharing a code render side-by-side
+    group_label: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)  # shared label above the group row
+    sub_width:   Mapped[Optional[str]] = mapped_column(String(30),  nullable=True)  # CSS width of this sub-field (e.g. "80px", "flex-1")
     created_at: Mapped[DateTime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

@@ -114,6 +114,9 @@ class ColumnCreate(BaseModel):
     is_readonly:         bool            = False
     char_case:           Optional[str]   = None
     lov_mapping:         Optional[dict]  = None
+    group_code:          Optional[str]   = None   # composite group identifier
+    group_label:         Optional[str]   = None   # shared label shown above the group row
+    sub_width:           Optional[str]   = None   # CSS width of this sub-field ("80px", "flex-1", …)
 
 
 # ─── Lookup endpoints ──────────────────────────────────────────────────────────
@@ -830,6 +833,9 @@ def _col_to_dict(c: CfgGenColumn) -> dict:
         "is_readonly":       c.is_readonly if c.is_readonly is not None else False,
         "char_case":         c.char_case or None,
         "lov_mapping":       c.lov_mapping or {},
+        "group_code":        getattr(c, 'group_code',  None) or None,
+        "group_label":       getattr(c, 'group_label', None) or None,
+        "sub_width":         getattr(c, 'sub_width',   None) or None,
         "created_at":        c.created_at.isoformat() if c.created_at else None,
     }
 

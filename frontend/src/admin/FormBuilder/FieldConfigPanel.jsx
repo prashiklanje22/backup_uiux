@@ -124,7 +124,19 @@ function SearchableSelect({ value, onChange, options, placeholder = '— Select 
 
 function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formType, allColumns, pendingSteps = [], pendingSubSections = {}, isLinesColumn = false }) {
   const DISPLAY_DIRTY = ['column_label','help_text','placeholder','col_span',
-                         'is_required','show_in_form','show_in_list','is_list_filter','is_readonly','char_case','section_name','is_encrypted']
+                         'is_required','show_in_form','show_in_list','is_list_filter','filter_operator',
+                         'filter_option_source','filter_option_sql','filter_seeds','filter_seed_lock',
+                         'is_readonly','char_case','section_name','is_encrypted']
+  const [filterTest, setFilterTest] = useState(null)   // {loading, error, columns, rows}
+  const runFilterTest = async () => {
+    setFilterTest({ loading: true })
+    try {
+      const { data } = await client.post('/grid/test-query', { sql: form.filter_option_sql || '' })
+      setFilterTest({ ...data, loading: false })
+    } catch (e) {
+      setFilterTest({ loading: false, error: e?.response?.data?.detail || 'Query failed' })
+    }
+  }
   const dirty = DISPLAY_DIRTY.some(k => form[k] !== (col[k] ?? (k === 'col_span' ? 2 : k === 'section_name' ? 'Details' : false)))
 
   const isWizardLike = formType === 'WIZARD' || formType === 'TABBED'
@@ -257,6 +269,75 @@ function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formTy
         <CheckRow label="Show in form"        checked={!!form.show_in_form}    onChange={v => set('show_in_form', v)} />
         <CheckRow label={isLinesColumn ? 'Show in lines table' : 'Show in list view'} checked={!!form.show_in_list} onChange={v => set('show_in_list', v)} />
         <CheckRow label="Use as list filter"  checked={!!form.is_list_filter}  onChange={v => set('is_list_filter', v)} />
+        {form.is_list_filter && (
+          <div className="ml-6 mt-1">
+            <label className="text-xs font-medium text-slate-500">Filter match</label>
+            <select
+              value={form.filter_operator || 'EQ'}
+              onChange={e => set('filter_operator', e.target.value)}
+              className="input mt-1 text-sm"
+            >
+              <option value="EQ">Equals (exact / dropdown)</option>
+              <option value="LIKE">Contains (text search)</option>
+              <option value="BETWEEN">Between (range: from – to)</option>
+              <option value="GTE">Greater than or equal (≥)</option>
+              <option value="LTE">Less than or equal (≤)</option>
+              <option value="IN">In list (comma separated)</option>
+            </select>
+
+            {/* Where the filter's dropdown options come from */}
+            <label className="text-xs font-medium text-slate-500 mt-3 block">Filter options from</label>
+            <select
+              value={form.filter_option_source || ''}
+              onChange={e => set('filter_option_source', e.target.value)}
+              className="input mt-1 text-sm"
+            >
+              <option value="">Auto (from this field's type)</option>
+              <option value="QUERY">Custom query (SELECT value, label …)</option>
+            </select>
+
+            {form.filter_option_source === 'QUERY' && (
+              <div className="mt-2">
+                <textarea rows={4} className="input font-mono text-xs resize-y"
+                  placeholder={"SELECT id AS value, name AS label\nFROM customers\nORDER BY name"}
+                  value={form.filter_option_sql || ''}
+                  onChange={e => set('filter_option_sql', e.target.value)} />
+                <div className="flex items-center gap-2 mt-1.5">
+                  <button type="button" onClick={runFilterTest}
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 inline-flex items-center gap-1.5">
+                    {filterTest?.loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Database className="h-3.5 w-3.5" />}
+                    Test query
+                  </button>
+                  <span className="text-[11px] text-slate-400">SELECT-only. First column is the value, second the label (or alias them <code className="bg-slate-100 px-1 rounded">value</code>/<code className="bg-slate-100 px-1 rounded">label</code>).</span>
+                </div>
+                {filterTest?.error && (
+                  <p className="text-xs text-red-600 mt-1.5">{String(filterTest.error)}</p>
+                )}
+                {filterTest && !filterTest.loading && !filterTest.error && (
+                  <p className="text-xs text-green-700 mt-1.5">
+                    ✓ Valid — {filterTest.rows?.length ?? 0} sample row(s); columns: {(filterTest.columns || []).join(', ')}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Seed this field into new records from the chosen filter value */}
+            <label className="flex items-center gap-2 cursor-pointer mt-3">
+              <input type="checkbox" checked={!!form.filter_seeds}
+                onChange={e => set('filter_seeds', e.target.checked)}
+                className="h-4 w-4 rounded border-slate-300 text-pink-600" />
+              <span className="text-sm text-slate-700">Seed new records with this filter's value</span>
+            </label>
+            {form.filter_seeds && (
+              <label className="flex items-center gap-2 cursor-pointer mt-1 ml-6">
+                <input type="checkbox" checked={!!form.filter_seed_lock}
+                  onChange={e => set('filter_seed_lock', e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-pink-600" />
+                <span className="text-xs text-slate-600">Lock the seeded field in the Add modal (read-only)</span>
+              </label>
+            )}
+          </div>
+        )}
         <label className="flex items-center gap-2 cursor-pointer">
           <input
             type="checkbox"
@@ -333,6 +414,11 @@ function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formTy
             placeholder: form.placeholder, col_span: form.col_span,
             is_required: form.is_required, show_in_form: form.show_in_form,
             show_in_list: form.show_in_list, is_list_filter: form.is_list_filter,
+            filter_operator: form.filter_operator || 'EQ',
+            filter_option_source: form.filter_option_source || null,
+            filter_option_sql: form.filter_option_sql || null,
+            filter_seeds: !!form.filter_seeds,
+            filter_seed_lock: !!form.filter_seed_lock,
             is_readonly: form.is_readonly,
             char_case: form.char_case === 'any' ? null : form.char_case,
             section_name: form.section_name, is_encrypted: form.is_encrypted,
@@ -1718,6 +1804,11 @@ export default function FieldConfigPanel({ col, tableCode, allColumns, onSave, i
     show_in_form:   col.show_in_form,
     show_in_list:   col.show_in_list,
     is_list_filter: col.is_list_filter || false,
+    filter_operator: col.filter_operator || 'EQ',
+    filter_option_source: col.filter_option_source || '',
+    filter_option_sql:    col.filter_option_sql    || '',
+    filter_seeds:         col.filter_seeds         || false,
+    filter_seed_lock:     col.filter_seed_lock     || false,
     is_readonly:    col.is_readonly   || false,
     char_case:      col.char_case     || 'any',
     section_name:   col.section_name || 'Details',
@@ -1734,7 +1825,13 @@ export default function FieldConfigPanel({ col, tableCode, allColumns, onSave, i
       show_in_form:   col.show_in_form,
       show_in_list:   col.show_in_list,
       is_list_filter: col.is_list_filter || false,
+      filter_operator: col.filter_operator || 'EQ',
+      filter_option_source: col.filter_option_source || '',
+      filter_option_sql:    col.filter_option_sql    || '',
+      filter_seeds:         col.filter_seeds         || false,
+      filter_seed_lock:     col.filter_seed_lock     || false,
       is_readonly:    col.is_readonly   || false,
+      char_case:      col.char_case     || 'any',
       section_name:   col.section_name || 'Details',
       is_encrypted:   col.is_encrypted || false,
     })

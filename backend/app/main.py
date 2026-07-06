@@ -714,6 +714,8 @@ app.include_router(doc_series_router, prefix="/api")
 app.include_router(code_master_router, prefix="/api")
 app.include_router(deploy_router,    prefix="/api")
 app.include_router(audit_admin_router, prefix="/api")
+from app.routers.grid_query_router import router as grid_query_router
+app.include_router(grid_query_router, prefix="/api")
 
 # ─── Auto-register generated routers ─────────────────────────────────────────
 # Wrapped in try/except per router so a single bad generated file cannot crash

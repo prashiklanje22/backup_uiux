@@ -101,6 +101,10 @@ def build_column_context(col: CfgGenColumn) -> dict:
         "show_in_list":   col.show_in_list,
         "show_in_form":   col.show_in_form,
         "is_list_filter": col.is_list_filter if hasattr(col, 'is_list_filter') and col.is_list_filter is not None else False,
+        "filter_operator": getattr(col, 'filter_operator', None) or 'EQ',
+        "filter_option_source": (getattr(col, 'filter_option_source', None) or '').upper() or None,
+        "filter_seeds":     bool(getattr(col, 'filter_seeds', None)),
+        "filter_seed_lock": bool(getattr(col, 'filter_seed_lock', None)),
         "section_name":   col.section_name or "Details",
         "help_text":      col.help_text,
         "placeholder":    col.placeholder,
@@ -234,6 +238,16 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
             "list_show_ref":     getattr(table, 'list_show_ref',    None) is not False,
             "list_show_status":  getattr(table, 'list_show_status', None) is not False,
             "list_show_date":    getattr(table, 'list_show_date',   None) is not False,
+            # FILTER_GRID layout config
+            "grid_query_mode":   getattr(table, 'grid_query_mode',  None) or 'STRUCTURED',
+            "grid_raw_sql":      getattr(table, 'grid_raw_sql',     None) or '',
+            "grid_empty_state":  getattr(table, 'grid_empty_state', None) or 'SHOW_ALL',
+            "grid_apply_mode":   getattr(table, 'grid_apply_mode',  None) or 'LIVE',
+            "grid_add_visible":  getattr(table, 'grid_add_visible', None) is not False,
+            "grid_page_size":    getattr(table, 'grid_page_size',   None) or 25,
+            "grid_insert_mode":  (getattr(table, 'grid_insert_mode', None) or 'SELF').upper(),
+            "grid_insert_target": getattr(table, 'grid_insert_target', None) or '',
+            "grid_add_position": (getattr(table, 'grid_add_position', None) or 'HEADER').upper(),
         },
         "class_name":        class_name,
         "camel_name":        camel_name,
@@ -252,6 +266,27 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
         "fixed_filter_keys": fixed_filter_keys,
         "ordered_sections":  ordered_sections,
     }
+
+    # ── FILTER_GRID TARGET mode: load target form columns for the Add modal ─────
+    _fg_insert_mode = ctx["table"]["grid_insert_mode"]
+    _fg_insert_tgt  = ctx["table"]["grid_insert_target"]
+    if form_type == 'FILTER_GRID' and _fg_insert_mode == 'TARGET' and _fg_insert_tgt:
+        tgt_tbl = (await db.execute(select(CfgGenTable).where(CfgGenTable.table_code == _fg_insert_tgt))).scalar_one_or_none()
+        tgt_cols_q = await db.execute(
+            select(CfgGenColumn).where(CfgGenColumn.table_code == _fg_insert_tgt).order_by(CfgGenColumn.order_index)
+        )
+        tgt_col_contexts = [build_column_context(c) for c in tgt_cols_q.scalars().all()]
+        tgt_form_cols = [c for c in tgt_col_contexts if c["show_in_form"]]
+        tgt_sections  = list(dict.fromkeys(c["section_name"] for c in tgt_form_cols))
+        ctx["modal_form_columns"]   = tgt_form_cols
+        ctx["modal_ordered_sections"] = tgt_sections
+        ctx["modal_table_code"]     = _fg_insert_tgt
+        ctx["modal_display_name"]   = tgt_tbl.display_name if tgt_tbl else _fg_insert_tgt
+    else:
+        ctx["modal_form_columns"]     = form_columns_visible
+        ctx["modal_ordered_sections"] = ordered_sections
+        ctx["modal_table_code"]       = table_code
+        ctx["modal_display_name"]     = table.display_name
 
     # ── HEAD_LINES: load lines table columns ──────────────────────────────────
     if form_type == 'HEAD_LINES' and lines_table_code:
@@ -277,6 +312,39 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
         ctx["lines_kebab_name"]   = to_kebab_case(lines_table_code)
         ctx["lines_display_name"] = lines_table.display_name if lines_table else lines_table_code
         ctx["lines_form_columns"] = lines_form_cols
+
+    # ── FILTER_GRID: Add-modal insert-table context (SELF or a separate TARGET) ──
+    if form_type == 'FILTER_GRID':
+        insert_mode   = (getattr(table, 'grid_insert_mode', None) or 'SELF').upper()
+        insert_target = getattr(table, 'grid_insert_target', None) or ''
+        if insert_mode == 'TARGET' and insert_target:
+            it_res = await db.execute(select(CfgGenTable).where(CfgGenTable.table_code == insert_target))
+            insert_tbl = it_res.scalar_one_or_none()
+            ic_res = await db.execute(
+                select(CfgGenColumn)
+                .where(CfgGenColumn.table_code == insert_target)
+                .order_by(CfgGenColumn.order_index)
+            )
+            insert_col_ctx  = [build_column_context(c) for c in ic_res.scalars().all()]
+            insert_form_cols = [c for c in insert_col_ctx if c["show_in_form"]]
+            _iseen  = list(dict.fromkeys(c["section_name"] for c in insert_form_cols))
+            _isaved = (getattr(insert_tbl, 'section_order', None) or []) if insert_tbl else []
+            _isaved_set = set(_isaved)
+            insert_sections = [s for s in _isaved if s in set(_iseen)] + \
+                              [s for s in _iseen if s not in _isaved_set]
+            ctx["insert_kebab_name"] = to_kebab_case(insert_target)
+            ctx["insert_columns"]    = insert_form_cols
+            ctx["insert_sections"]   = insert_sections
+        else:
+            ctx["insert_kebab_name"] = kebab_name
+            ctx["insert_columns"]    = ctx["form_columns"]
+            ctx["insert_sections"]   = ordered_sections
+        # Filters whose selected value seeds a field in the Add modal
+        ctx["seed_filters"] = [
+            {"code": c["column_code"], "lock": bool(c.get("filter_seed_lock")),
+             "numeric": c["data_type"] in ("INTEGER", "NUMERIC")}
+            for c in ctx["filter_columns"] if c.get("filter_seeds")
+        ]
 
     generated_files = []
     errors = []
@@ -334,12 +402,15 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
             errors.append(f"Router generation failed: {e}")
 
         # ── 4. JSX List Page Base ─────────────────────────────────────────────
+        # FILTER_GRID uses a self-contained grid (filters + table + modal CRUD)
+        # in place of the standard list page.
         try:
-            content = jinja_env.get_template("list_page_base.jsx.j2").render(**ctx)
+            list_tmpl = "form_filter_grid.jsx.j2" if form_type == 'FILTER_GRID' else "list_page_base.jsx.j2"
+            content = jinja_env.get_template(list_tmpl).render(**ctx)
             path = FRONTEND_DIR / "pages" / f"{class_name}ListPageBase.jsx"
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content, encoding="utf-8")
-            generated_files.append(f"frontend/generated/pages/{class_name}ListPageBase.jsx")
+            generated_files.append(f"frontend/generated/pages/{class_name}ListPageBase.jsx [{list_tmpl}]")
         except Exception as e:
             errors.append(f"List page base generation failed: {e}")
 

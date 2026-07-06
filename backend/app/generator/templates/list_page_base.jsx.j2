@@ -25,6 +25,7 @@ const _LIST_HS        = '{{ table.header_style }}'
 const _LIST_GRAD_FROM = '{{ table.header_color_2 or "" }}' || '#1e2044'
 const _LIST_NEW_LABEL = '{{ table.new_record_label or ("New " + table.display_name) }}'
 const _LIST_ZEBRA     = {{ 'true' if table.list_zebra else 'false' }}
+const _PAGE_SIZE      = {{ table.list_page_size or 100 }}
 const _LIST_RADIUS    = { sharp: '0px', rounded: '0.5rem', pill: '1rem' }['{{ table.border_radius }}'] || '0.5rem'
 const _LIST_HEADER_STYLE = _LIST_HS === 'solid'
   ? { background: _LIST_PRIMARY, boxShadow: `0 2px 8px ${_LIST_PRIMARY}55` }
@@ -79,12 +80,12 @@ export function {{ class_name }}ListPageBase({ extraFilters, extraActions, extra
 
   const { data, isLoading, refetch } = useQuery({
     queryKey: ['{{ table.table_code }}', page, search, statusFilter, activeFilters],
-    queryFn: () => {{ camel_name }}Api.list({ page, page_size: 25, q: search || undefined, status: statusFilter || undefined, ...activeFilterParams }),
+    queryFn: () => {{ camel_name }}Api.list({ page, page_size: _PAGE_SIZE, q: search || undefined, status: statusFilter || undefined, ...activeFilterParams }),
   })
 
   const items  = data?.items  ?? []
   const total  = data?.total  ?? 0
-  const pages  = Math.ceil(total / 25)
+  const pages  = Math.ceil(total / _PAGE_SIZE)
   const sortedItems = sortCol ? [...items].sort((a, b) => {
     const va = a[sortCol], vb = b[sortCol]
     if (va == null && vb == null) return 0
@@ -238,6 +239,9 @@ export function {{ class_name }}ListPageBase({ extraFilters, extraActions, extra
           <table className="min-w-full">
             <thead>
               <tr className="bg-slate-100/80 border-b border-slate-200">
+{% if table.list_show_sr_no %}
+                <th className="px-4 {{ row_py }} text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left w-14">Sr No</th>
+{% endif %}
 {% if table.list_show_ref %}
                 <th onClick={() => toggleSort('id')} className="px-4 {{ row_py }} text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
                   <div className="flex items-center gap-1">Reference <SortIcon col="id" /></div>
@@ -271,12 +275,14 @@ export function {{ class_name }}ListPageBase({ extraFilters, extraActions, extra
                   onMouseEnter={e => e.currentTarget.style.background = `${_LIST_PRIMARY}12`}
                   onMouseLeave={e => e.currentTarget.style.background = _LIST_ZEBRA && _idx % 2 === 1 ? '#f8fafc' : ''}
                 >
+{% if table.list_show_sr_no %}                  <td className="px-4 {{ row_py }} text-sm text-slate-400 tabular-nums">{(page - 1) * _PAGE_SIZE + _idx + 1}</td>
+{% endif %}
 {% if table.list_show_ref %}                  <td className="px-4 {{ row_py }} text-sm font-semibold text-indigo-600">{row.record_number || `#${row.id}`}</td>
 {% endif %}
 {% for col in list_columns %}
                   <td className="px-4 {{ row_py }} text-sm text-slate-700">
 {% if col.ref_type == 'MASTER' and col.ref_target %}
-                    <LookupLabel refType="MASTER" refTarget="{{ col.ref_target }}" id={row.{{ col.column_code }}} />
+                    <LookupLabel refType="MASTER" refTarget="{{ col.ref_target }}" id={row.{{ col.column_code }}}{{ ' displayFields="' + col.ref_display + '"' if col.ref_display else '' }} />
 {% elif col.ref_type == 'FORM' and col.ref_target %}
                     <LookupLabel refType="FORM" refTarget="{{ col.ref_target }}" id={row.{{ col.column_code }}} />
 {% elif col.data_type == 'DATE' or col.data_type == 'TIMESTAMP' %}

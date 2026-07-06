@@ -25,6 +25,7 @@ class FormSample(Base):
     transaction_date: Mapped[date] = mapped_column(Date, nullable=False)
     village: Mapped[Optional[int]] = mapped_column(Integer)
     narration: Mapped[str] = mapped_column(Text, nullable=False)
+    short_gl_code: Mapped[Optional[str]] = mapped_column(String(255))
     status: Mapped[str] = mapped_column(String(30), default="DRAFT")
     tenant_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     entity_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)

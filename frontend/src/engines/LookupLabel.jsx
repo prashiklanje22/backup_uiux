@@ -14,13 +14,13 @@ import React from 'react'
 import { useQuery } from '@tanstack/react-query'
 import client from '../core/api/client'
 
-export default function LookupLabel({ refType, refTarget, id, fallback = '—' }) {
+export default function LookupLabel({ refType, refTarget, id, displayFields, fallback = '—' }) {
   const { data: label, isLoading } = useQuery({
-    queryKey: ['lookup-label', refType, refTarget, id],
+    queryKey: ['lookup-label', refType, refTarget, id, displayFields],
     queryFn: async () => {
       if (!id && id !== 0) return null
       const url = refType === 'MASTER'
-        ? `/masters/${refTarget}/lookup?id=${id}`
+        ? `/masters/${refTarget}/lookup?id=${id}${displayFields ? '&display_fields=' + encodeURIComponent(displayFields) : ''}`
         : `/forms/${refTarget.replace(/_/g, '-')}/lookup?id=${id}`
       const res = await client.get(url)
       const items = Array.isArray(res.data) ? res.data : []

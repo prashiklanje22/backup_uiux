@@ -876,16 +876,15 @@ export function BudgetEstimateFormPageBase({ extraFields, onAfterSave }) {
         </div>
       )}
 
-      {/* ── Document Checklist ─────────────────────────────────────────── */}
-      {!isNew && (
-        <div className="mt-4">
-          <DocChecklistPanel
-            tableCode="budget_estimate"
-            recordId={id}
-            currentStage={hasWorkflow ? record?.status : null}
-          />
-        </div>
-      )}
+      {/* ── Document Requirements ──────────────────────────────────────── */}
+      <div className="mt-6 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <DocChecklistPanel
+          tableCode="budget_estimate"
+          recordId={id}
+          currentStage={hasWorkflow ? record?.status : null}
+          readOnly={isNew}
+        />
+      </div>
 
       {/* ── Action confirmation modal ───────────────────────────────────── */}
       {showActionModal && (

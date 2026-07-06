@@ -48,6 +48,22 @@ class TableCreate(BaseModel):
     is_transaction:    bool           = False
     t_code_id:         Optional[int]  = None
     doc_series_id:     Optional[int]  = None
+    # ── FILTER_GRID layout config ─────────────────────────────────────────────
+    grid_query_mode:   Optional[str]  = None         # STRUCTURED | RAW_SQL
+    grid_raw_sql:      Optional[str]  = None
+    grid_empty_state:  Optional[str]  = None         # SHOW_ALL | BLANK | PROMPT
+    grid_apply_mode:   Optional[str]  = None         # LIVE | BUTTON
+    grid_add_visible:  Optional[bool] = None
+    grid_page_size:    Optional[int]  = None
+    grid_insert_mode:   Optional[str] = None          # SELF | TARGET
+    grid_insert_target: Optional[str] = None          # target table_code when mode=TARGET
+    grid_add_position:  Optional[str] = None          # FILTER_RIGHT|FILTER_LEFT|ABOVE_TABLE|TABLE_RIGHT
+    # ── FILTER_GRID: Search/Clear button config ───────────────────────────────
+    grid_search_label:    Optional[str]  = None
+    grid_clear_label:     Optional[str]  = None
+    grid_search_color:    Optional[str]  = None
+    grid_search_style:    Optional[str]  = None
+    grid_display_columns: Optional[list] = None
 
 
 class OrderUpdate(BaseModel):
@@ -80,6 +96,11 @@ class ColumnCreate(BaseModel):
     show_in_list:        bool            = False
     show_in_form:        bool            = True
     is_list_filter:      bool            = False
+    filter_operator:     Optional[str]   = None      # EQ|LIKE|BETWEEN|IN|GTE|LTE
+    filter_option_source: Optional[str]  = None      # MASTER|STATIC|QUERY
+    filter_option_sql:   Optional[str]   = None       # SELECT for QUERY-source filter options
+    filter_seeds:        Optional[bool]  = None       # value seeds this field in Add modal
+    filter_seed_lock:    Optional[bool]  = None       # seeded field read-only in Add modal
     section_name:        Optional[str]   = None
     help_text:           Optional[str]   = None
     placeholder:         Optional[str]   = None
@@ -275,6 +296,10 @@ async def create_table(
         # VARIANT form — columns come from the base table at generation time; skip auto-add
         return _table_to_dict(table)
 
+    if table.form_type == 'FILTER_GRID':
+        # Master-data / directory grid — start clean with only admin-chosen columns
+        return _table_to_dict(table)
+
     from app.models.config_models import CfgFieldLibrary
     lib_result = await db.execute(
         select(CfgFieldLibrary)
@@ -445,6 +470,8 @@ async def update_table_theme(
     if "list_show_ref"      in payload: t.list_show_ref      = bool(payload["list_show_ref"])
     if "list_show_status"   in payload: t.list_show_status   = bool(payload["list_show_status"])
     if "list_show_date"     in payload: t.list_show_date     = bool(payload["list_show_date"])
+    if "list_page_size"     in payload: t.list_page_size     = int(payload["list_page_size"]) if payload["list_page_size"] else None
+    if "list_show_sr_no"    in payload: t.list_show_sr_no    = bool(payload["list_show_sr_no"])
     await db.commit()
     await db.refresh(t)
     return _table_to_dict(t)
@@ -738,12 +765,30 @@ def _table_to_dict(t: CfgGenTable) -> dict:
         "list_show_ref":      getattr(t, 'list_show_ref',    True)  if getattr(t, 'list_show_ref',    None) is not None else True,
         "list_show_status":   getattr(t, 'list_show_status', True)  if getattr(t, 'list_show_status', None) is not None else True,
         "list_show_date":     getattr(t, 'list_show_date',   True)  if getattr(t, 'list_show_date',   None) is not None else True,
+        "list_page_size":     getattr(t, 'list_page_size',   None),
+        "list_show_sr_no":    getattr(t, 'list_show_sr_no',  False) or False,
         "order_index":      t.order_index,
         "form_type":        t.form_type if t.form_type else 'SINGLE',
         "lines_table_code": t.lines_table_code,
         "base_table_code":  t.base_table_code,
         "fixed_filters":    t.fixed_filters or {},
         "section_order":    getattr(t, 'section_order', None) or [],
+        # FILTER_GRID config
+        "grid_query_mode":  getattr(t, 'grid_query_mode',  None) or 'STRUCTURED',
+        "grid_raw_sql":     getattr(t, 'grid_raw_sql',     None) or '',
+        "grid_empty_state": getattr(t, 'grid_empty_state', None) or 'SHOW_ALL',
+        "grid_apply_mode":  getattr(t, 'grid_apply_mode',  None) or 'LIVE',
+        "grid_add_visible": getattr(t, 'grid_add_visible', None) is not False,
+        "grid_page_size":   getattr(t, 'grid_page_size',   None) or 25,
+        "grid_insert_mode":   getattr(t, 'grid_insert_mode',   None) or 'SELF',
+        "grid_insert_target": getattr(t, 'grid_insert_target', None) or '',
+        "grid_add_position":  getattr(t, 'grid_add_position',  None) or 'HEADER',
+        # FILTER_GRID: search/clear button + custom display columns
+        "grid_search_label":    getattr(t, 'grid_search_label',    None),
+        "grid_clear_label":     getattr(t, 'grid_clear_label',     None),
+        "grid_search_color":    getattr(t, 'grid_search_color',    None),
+        "grid_search_style":    getattr(t, 'grid_search_style',    None),
+        "grid_display_columns": getattr(t, 'grid_display_columns', None),
         "created_at":       t.created_at.isoformat() if t.created_at else None,
     }
 
@@ -767,6 +812,11 @@ def _col_to_dict(c: CfgGenColumn) -> dict:
         "show_in_list":      c.show_in_list,
         "show_in_form":      c.show_in_form,
         "is_list_filter":    c.is_list_filter,
+        "filter_operator":   getattr(c, 'filter_operator', None) or 'EQ',
+        "filter_option_source": getattr(c, 'filter_option_source', None) or '',
+        "filter_option_sql":    getattr(c, 'filter_option_sql',    None) or '',
+        "filter_seeds":         bool(getattr(c, 'filter_seeds',     None)),
+        "filter_seed_lock":     bool(getattr(c, 'filter_seed_lock', None)),
         "section_name":      c.section_name,
         "help_text":         c.help_text,
         "placeholder":       c.placeholder,

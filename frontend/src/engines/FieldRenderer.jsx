@@ -74,7 +74,8 @@ export default function FieldRenderer({
     const cascadeRule = cascadeRules.find(
       r => r.action === 'CASCADE_FILTER' && r.target_column === config.code
     )
-    let masterFetchUrl = `/masters/${refTarget}/lookup`
+    const _dfParam = refDisplayFields ? `display_fields=${encodeURIComponent(refDisplayFields)}` : ''
+    let masterFetchUrl = `/masters/${refTarget}/lookup${_dfParam ? '?' + _dfParam : ''}`
     let cascadeDisabled = false
     if (cascadeRule) {
       const triggerVal = formValues?.[cascadeRule.source_column]
@@ -82,7 +83,7 @@ export default function FieldRenderer({
         const triggerCfg = fieldConfigs[cascadeRule.source_column]
         const filterCol  = deriveFilterCol(triggerCfg?.refTarget || triggerCfg?.ref_target)
         if (filterCol) {
-          masterFetchUrl = `/masters/${refTarget}/lookup?cascade_col=${filterCol}&cascade_val=${triggerVal}`
+          masterFetchUrl = `/masters/${refTarget}/lookup?cascade_col=${filterCol}&cascade_val=${triggerVal}${_dfParam ? '&' + _dfParam : ''}`
         }
       } else {
         // Parent not selected yet — disable child so it doesn't show unfiltered data
@@ -379,7 +380,9 @@ export default function FieldRenderer({
   }
 
   // ── STATIC dropdown ───────────────────────────────────────────────────────
-  if (refType === 'STATIC' && Array.isArray(staticOptions)) {
+  // Render a select whenever static options are configured, even if refType
+  // was left blank (a field with a fixed option list is implicitly STATIC).
+  if ((refType === 'STATIC' || !refType) && Array.isArray(staticOptions) && staticOptions.length > 0) {
     if (isMultiSelect) {
       return (
         <FieldWrap config={config} error={error} labelPosition={labelPosition}>

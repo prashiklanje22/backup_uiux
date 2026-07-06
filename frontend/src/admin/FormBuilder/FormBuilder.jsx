@@ -1243,6 +1243,8 @@ export default function FormBuilder() {
     list_show_ref:      tableData?.list_show_ref     ?? true,
     list_show_status:   tableData?.list_show_status  ?? true,
     list_show_date:     tableData?.list_show_date    ?? true,
+    list_page_size:     tableData?.list_page_size    ?? 100,
+    list_show_sr_no:    tableData?.list_show_sr_no   ?? false,
   })
   const [sectionEditKey, setSectionEditKey] = useState(null)
 
@@ -1268,6 +1270,8 @@ export default function FormBuilder() {
       list_show_ref:      tableData.list_show_ref     ?? true,
       list_show_status:   tableData.list_show_status  ?? true,
       list_show_date:     tableData.list_show_date    ?? true,
+      list_page_size:     tableData.list_page_size    ?? 100,
+      list_show_sr_no:    tableData.list_show_sr_no   ?? false,
     })
   }, [tableData])
 
@@ -1745,6 +1749,7 @@ export default function FormBuilder() {
                       <label className="text-xs text-slate-600 font-medium block mb-1.5">System Columns</label>
                       <div className="flex flex-col gap-1.5">
                         {[
+                          { key: 'list_show_sr_no',  label: 'Sr No' },
                           { key: 'list_show_ref',    label: 'Reference' },
                           { key: 'list_show_status', label: 'Status' },
                           { key: 'list_show_date',   label: 'Date' },
@@ -1756,6 +1761,15 @@ export default function FormBuilder() {
                           </button>
                         ))}
                       </div>
+                    </div>
+
+                    {/* Records Per Page */}
+                    <div className="mb-3">
+                      <label className="text-xs text-slate-600 font-medium block mb-1">Records Per Page</label>
+                      <input type="number" min="10" max="1000"
+                        value={themeForm.list_page_size}
+                        onChange={e => setThemeForm(f => ({ ...f, list_page_size: parseInt(e.target.value) || 100 }))}
+                        className="w-full text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700" />
                     </div>
 
                     {/* New Record label */}

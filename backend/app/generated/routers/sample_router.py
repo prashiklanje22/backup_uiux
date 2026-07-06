@@ -37,6 +37,7 @@ class SampleCreate(BaseModel):
     transaction_date: Optional[date] = None
     village: Optional[float] = None
     narration: Optional[str] = None
+    short_gl_code: Optional[str] = None
 
     class Config:
         extra = "allow"

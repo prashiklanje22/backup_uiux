@@ -23,7 +23,7 @@ const FIELD_CONFIG = {
     refType:          'MASTER',
     refTarget:        'financial_years',
     refFilter:        null,
-    refDisplayFields: null,
+    refDisplayFields: 'year_name',
     staticOptions:    null,
     refConfig:        null,
     required:         true,
@@ -208,6 +208,28 @@ const FIELD_CONFIG = {
     helpText:         null,
     section:          'Details',
     colSpan:          1,
+    placeholder:      null,
+    isMultiSelect:    false,
+    lookupLimit:      null,
+    codeSnippet:      null,
+    lovMapping:       {},
+  },
+  short_gl_code: {
+    code:             'short_gl_code',
+    label:            'Short GL Code',
+    dataType:         'VARCHAR',
+    refType:          null,
+    refTarget:        null,
+    refFilter:        null,
+    refDisplayFields: null,
+    staticOptions:    null,
+    refConfig:        null,
+    required:         false,
+    readonly:         false,
+    charCase:         'any',
+    helpText:         null,
+    section:          'Details',
+    colSpan:          2,
     placeholder:      null,
     isMultiSelect:    false,
     lookupLimit:      null,
@@ -700,16 +722,15 @@ export function SampleFormPageBase({ extraFields, onAfterSave }) {
         </div>
       )}
 
-      {/* ── Document Checklist ─────────────────────────────────────────── */}
-      {!isNew && (
-        <div className="mt-4">
-          <DocChecklistPanel
-            tableCode="sample"
-            recordId={id}
-            currentStage={hasWorkflow ? record?.status : null}
-          />
-        </div>
-      )}
+      {/* ── Document Requirements ──────────────────────────────────────── */}
+      <div className="mt-6 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <DocChecklistPanel
+          tableCode="sample"
+          recordId={id}
+          currentStage={hasWorkflow ? record?.status : null}
+          readOnly={isNew}
+        />
+      </div>
 
       {/* ── Action confirmation modal ───────────────────────────────────── */}
       {showActionModal && (

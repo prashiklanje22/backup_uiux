@@ -8,7 +8,7 @@ import ColumnEditor from './ColumnEditor'
 import {
   ArrowLeft, Plus, Edit2, Trash2, ArrowUp, ArrowDown,
   Zap, Eye, Loader2, CheckCircle, Layout, BookOpen, Check, X, Layers, Search,
-  ListOrdered, AlignStartVertical, PanelTopOpen, ChevronDown, ChevronRight,
+  ListOrdered, AlignStartVertical, PanelTopOpen, ChevronDown, ChevronRight, LayoutGrid, SlidersHorizontal,
 } from 'lucide-react'
 
 const EMPTY_TABLE = {
@@ -17,6 +17,14 @@ const EMPTY_TABLE = {
   form_type: 'SINGLE', lines_table_code: '',
   base_table_code: '', fixed_filters: {},
   is_transaction: false, t_code_id: '', doc_series_id: '',
+  // FILTER_GRID config
+  grid_query_mode: 'STRUCTURED', grid_raw_sql: '', grid_empty_state: 'SHOW_ALL',
+  grid_apply_mode: 'LIVE', grid_add_visible: true, grid_page_size: 25,
+  grid_insert_mode: 'SELF', grid_insert_target: '', grid_add_position: 'HEADER',
+  // FILTER_GRID button + display config
+  grid_search_label: 'Search', grid_clear_label: 'Clear',
+  grid_search_color: '', grid_search_style: 'filled',
+  grid_display_columns: '',
 }
 
 // ─── Steps / Tabs Manager (kept for reference; rendering moved to FormBuilder) ──
@@ -591,6 +599,7 @@ export default function TableEditor() {
   const [columns, setColumns]   = useState([])
   const [editingCol, setEditingCol] = useState(null)   // null=closed, false=new, obj=edit
   const [showLibraryPicker, setShowLibraryPicker] = useState(false)
+  const [showGridSettings, setShowGridSettings] = useState(false)
   const [showSqlPreview, setShowSqlPreview] = useState(false)
   const [sqlPreview, setSqlPreview]         = useState('')
   const [genResult, setGenResult] = useState(null)
@@ -670,6 +679,22 @@ export default function TableEditor() {
         is_transaction:   existingTable.is_transaction   || false,
         t_code_id:        existingTable.t_code_id        || '',
         doc_series_id:    existingTable.doc_series_id    || '',
+        grid_query_mode:  existingTable.grid_query_mode  || 'STRUCTURED',
+        grid_raw_sql:     existingTable.grid_raw_sql     || '',
+        grid_empty_state: existingTable.grid_empty_state || 'SHOW_ALL',
+        grid_apply_mode:  existingTable.grid_apply_mode  || 'LIVE',
+        grid_add_visible: existingTable.grid_add_visible !== false,
+        grid_page_size:   existingTable.grid_page_size   || 25,
+        grid_insert_mode:   existingTable.grid_insert_mode   || 'SELF',
+        grid_insert_target: existingTable.grid_insert_target || '',
+        grid_add_position:  existingTable.grid_add_position  || 'HEADER',
+        grid_search_label:  existingTable.grid_search_label  ?? 'Search',
+        grid_clear_label:   existingTable.grid_clear_label   ?? 'Clear',
+        grid_search_color:  existingTable.grid_search_color  || '',
+        grid_search_style:  existingTable.grid_search_style  || 'filled',
+        grid_display_columns: existingTable.grid_display_columns
+          ? JSON.stringify(existingTable.grid_display_columns, null, 2)
+          : '',
       })
       setColumns(existingTable.columns || [])
       setTableSaved(true)
@@ -698,10 +723,20 @@ export default function TableEditor() {
     if (!tableForm.table_code) return alert('Table code is required')
     if (!tableForm.display_name) return alert('Display name is required')
     if (!tableForm.module_code) return alert('Module is required')
+    let displayCols = null
+    if (tableForm.grid_display_columns && tableForm.grid_display_columns.trim()) {
+      try { displayCols = JSON.parse(tableForm.grid_display_columns) }
+      catch { return alert('Display Columns must be valid JSON, e.g. [{"key":"col1","label":"Col 1"}]') }
+    }
     tableMutation.mutate({
       ...tableForm,
       t_code_id:    tableForm.t_code_id    ? Number(tableForm.t_code_id)    : null,
       doc_series_id: tableForm.doc_series_id ? Number(tableForm.doc_series_id) : null,
+      grid_display_columns: displayCols,
+      grid_search_label: tableForm.grid_search_label || null,
+      grid_clear_label:  tableForm.grid_clear_label  || null,
+      grid_search_color: tableForm.grid_search_color || null,
+      grid_search_style: tableForm.grid_search_style || null,
     })
   }
 
@@ -749,6 +784,7 @@ export default function TableEditor() {
   // Bulk add from library — add sequentially to the active tab's table
   const handleBulkAddFromLibrary = async (libraryFields) => {
     const added = []
+    const maxExistingIdx = activeColumns.reduce((m, c) => Math.max(m, c.order_index ?? 0), -1)
     for (const f of libraryFields) {
       try {
         const col = await adminApi.addColumn(tc, {
@@ -762,7 +798,7 @@ export default function TableEditor() {
           show_in_form:   true,
           help_text:      f.help_text || '',
           section_name:   'Details',
-          order_index:    activeColumns.length + added.length,
+          order_index:    maxExistingIdx + 10 + added.length * 10,
         })
         added.push(col)
       } catch (err) {
@@ -931,6 +967,7 @@ export default function TableEditor() {
               { val: 'WIZARD',     icon: ListOrdered,        color: '#0ea5e9', label: 'Wizard / Steps', desc: 'Multi-step form — sections become sequential steps' },
               { val: 'TABBED',     icon: PanelTopOpen,       color: '#10b981', label: 'Tabbed Form',  desc: 'Sections shown as horizontal tabs, all data saved together' },
               { val: 'SHUTTLE',    icon: AlignStartVertical, color: '#f59e0b', label: 'Shuttle / Transfer', desc: 'Dual-listbox — move items between Available and Selected panels' },
+              { val: 'FILTER_GRID', icon: LayoutGrid,        color: '#ec4899', label: 'Filter Grid',   desc: 'Search filters + results table + add/edit in a modal' },
             ].map(opt => {
               const Icon    = opt.icon
               const active  = tableForm.form_type === opt.val
@@ -1005,7 +1042,200 @@ export default function TableEditor() {
               </p>
             </div>
           )}
+
+          {/* ── Filter Grid — open settings popup ────────────────────── */}
+          {tableForm.form_type === 'FILTER_GRID' && (
+            <div className="mt-4">
+              <button type="button" onClick={() => setShowGridSettings(true)}
+                className="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-pink-300 bg-pink-50 text-pink-700 text-sm font-semibold hover:bg-pink-100 transition-colors w-full">
+                <SlidersHorizontal className="h-4 w-4" />
+                Filter Grid Settings
+                <span className="ml-auto text-xs font-normal text-pink-500">
+                  {tableForm.grid_query_mode} · {tableForm.grid_apply_mode} · {tableForm.grid_page_size} rows/page
+                </span>
+              </button>
+            </div>
+          )}
         </div>
+
+        {/* ── Filter Grid Settings Modal ───────────────────────────────────── */}
+        {showGridSettings && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40" onClick={() => setShowGridSettings(false)}>
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden" onClick={e => e.stopPropagation()}>
+              {/* Header */}
+              <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-gradient-to-r from-pink-600 to-rose-500">
+                <div className="flex items-center gap-2.5">
+                  <SlidersHorizontal className="h-5 w-5 text-white" />
+                  <h3 className="text-base font-semibold text-white">Filter Grid Settings</h3>
+                </div>
+                <button onClick={() => setShowGridSettings(false)} className="p-1.5 rounded-lg text-white/80 hover:bg-white/20 transition-colors">
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              {/* Body — scrollable */}
+              <div className="flex-1 overflow-y-auto p-6 space-y-5">
+
+                {/* ── Core grid config ── */}
+                <div>
+                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">Data &amp; Display</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="label">Query Mode</label>
+                      <select className="input" value={tableForm.grid_query_mode} onChange={e => setT('grid_query_mode', e.target.value)}>
+                        <option value="STRUCTURED">Structured — filter the base table</option>
+                        <option value="RAW_SQL">Raw SQL — custom SELECT query</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="label">Rows per page</label>
+                      <input type="number" min="5" max="200" className="input" value={tableForm.grid_page_size}
+                        onChange={e => setT('grid_page_size', Number(e.target.value) || 25)} />
+                    </div>
+                    <div>
+                      <label className="label">Empty State</label>
+                      <select className="input" value={tableForm.grid_empty_state} onChange={e => setT('grid_empty_state', e.target.value)}>
+                        <option value="SHOW_ALL">Show all records on load</option>
+                        <option value="BLANK">Blank until a filter is set</option>
+                        <option value="PROMPT">Prompt to search first</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="label">Filter Apply Mode</label>
+                      <select className="input" value={tableForm.grid_apply_mode} onChange={e => setT('grid_apply_mode', e.target.value)}>
+                        <option value="LIVE">Live — apply as you type</option>
+                        <option value="BUTTON">On Search button click</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                {/* ── Search / Clear button config ── */}
+                {tableForm.grid_apply_mode === 'BUTTON' && (
+                  <div>
+                    <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">Search &amp; Clear Buttons</p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="label">Search button label</label>
+                        <input className="input" placeholder="Search" value={tableForm.grid_search_label}
+                          onChange={e => setT('grid_search_label', e.target.value)} />
+                      </div>
+                      <div>
+                        <label className="label">Clear button label <span className="text-slate-400 font-normal">(empty = hide)</span></label>
+                        <input className="input" placeholder="Clear" value={tableForm.grid_clear_label}
+                          onChange={e => setT('grid_clear_label', e.target.value)} />
+                      </div>
+                      <div>
+                        <label className="label">Search button color <span className="text-slate-400 font-normal">(blank = primary color)</span></label>
+                        <div className="flex items-center gap-2">
+                          <input type="color" className="h-8 w-10 rounded border border-slate-300 cursor-pointer p-0.5"
+                            value={tableForm.grid_search_color || '#6366f1'}
+                            onChange={e => setT('grid_search_color', e.target.value)} />
+                          <input className="input flex-1" placeholder="#6366f1 or leave blank"
+                            value={tableForm.grid_search_color}
+                            onChange={e => setT('grid_search_color', e.target.value)} />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="label">Search button style</label>
+                        <select className="input" value={tableForm.grid_search_style} onChange={e => setT('grid_search_style', e.target.value)}>
+                          <option value="filled">Filled (solid background)</option>
+                          <option value="outline">Outline (border only)</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* ── Add button config ── */}
+                <div>
+                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">Add Button</p>
+                  <label className="flex items-center gap-2.5 cursor-pointer select-none mb-3">
+                    <input type="checkbox" checked={!!tableForm.grid_add_visible}
+                      onChange={e => setT('grid_add_visible', e.target.checked)}
+                      className="h-4 w-4 text-pink-600 rounded border-slate-300 focus:ring-pink-500" />
+                    <span className="text-sm text-slate-700">Show the <strong>Add</strong> button (create records via modal)</span>
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="label">Add saves to</label>
+                      <select className="input" value={tableForm.grid_insert_mode} onChange={e => setT('grid_insert_mode', e.target.value)}>
+                        <option value="SELF">This form's own table</option>
+                        <option value="TARGET">A different table (linked grid)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="label">Add button position</label>
+                      <select className="input" value={tableForm.grid_add_position} onChange={e => setT('grid_add_position', e.target.value)}>
+                        <option value="HEADER">Header (top-right of page)</option>
+                        <option value="FILTER_RIGHT">End of the filter bar</option>
+                        <option value="FILTER_LEFT">Start of the filter bar</option>
+                        <option value="ABOVE_TABLE">Above the results table</option>
+                      </select>
+                    </div>
+                  </div>
+                  {tableForm.grid_insert_mode === 'TARGET' && (
+                    <div className="mt-3">
+                      <label className="label">Target table (records save here) *</label>
+                      <select className="input" value={tableForm.grid_insert_target} onChange={e => setT('grid_insert_target', e.target.value)}>
+                        <option value="">— Select target form —</option>
+                        {allTables
+                          .filter(t => t.table_code !== (tableCode || tableForm.table_code))
+                          .map(t => (
+                            <option key={t.table_code} value={t.table_code}>{t.display_name} ({t.table_code})</option>
+                          ))}
+                      </select>
+                      <p className="text-xs text-slate-400 mt-1.5">
+                        The Add/Edit modal shows the <strong>target</strong> table's fields. A filter marked "seeds new record"
+                        is carried into each new row. Display query must return the target's <code className="bg-slate-100 px-1 rounded">id</code>.
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {/* ── Raw SQL ── */}
+                {tableForm.grid_query_mode === 'RAW_SQL' && (
+                  <div>
+                    <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">Raw SQL Query</p>
+                    <textarea rows={6} className="input font-mono text-xs resize-y"
+                      placeholder={"SELECT id, vendor_name, category\nFROM form_vendor_directory\nWHERE (:category IS NULL OR category = :category)"}
+                      value={tableForm.grid_raw_sql}
+                      onChange={e => setT('grid_raw_sql', e.target.value)} />
+                    <p className="text-xs text-slate-400 mt-1.5">
+                      SELECT-only. Must return an <code className="bg-slate-100 px-1 rounded">id</code> column so rows stay editable.
+                      Use <code className="bg-slate-100 px-1 rounded">:filter_code</code> named parameters matching your filter fields.
+                    </p>
+                  </div>
+                )}
+
+                {/* ── Custom display columns ── */}
+                <div>
+                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">
+                    Custom Display Columns
+                    <span className="ml-2 font-normal normal-case text-slate-400">(leave blank to use show_in_list columns)</span>
+                  </p>
+                  <textarea rows={5} className="input font-mono text-xs resize-y"
+                    placeholder={'[\n  {"key": "customer_name", "label": "Customer"},\n  {"key": "city", "label": "City"}\n]'}
+                    value={tableForm.grid_display_columns}
+                    onChange={e => setT('grid_display_columns', e.target.value)} />
+                  <p className="text-xs text-slate-400 mt-1.5">
+                    JSON array of <code className="bg-slate-100 px-1 rounded">{'{key, label}'}</code> pairs.
+                    Use with RAW_SQL to show JOIN'd columns (e.g. <code className="bg-slate-100 px-1 rounded">customer_name</code> instead of a lookup label).
+                  </p>
+                </div>
+
+              </div>
+
+              {/* Footer */}
+              <div className="px-6 py-4 border-t border-slate-100 flex justify-end">
+                <button onClick={() => setShowGridSettings(false)}
+                  className="px-5 py-2 rounded-lg bg-pink-600 text-white text-sm font-semibold hover:bg-pink-700 transition-colors">
+                  Done
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* ── Transaction Settings ─────────────────────────────────── */}
         <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg">

@@ -24,6 +24,7 @@ const _LIST_HS        = 'gradient'
 const _LIST_GRAD_FROM = '' || '#1e2044'
 const _LIST_NEW_LABEL = 'New Customer Master'
 const _LIST_ZEBRA     = true
+const _PAGE_SIZE      = 100
 const _LIST_RADIUS    = { sharp: '0px', rounded: '0.5rem', pill: '1rem' }['rounded'] || '0.5rem'
 const _LIST_HEADER_STYLE = _LIST_HS === 'solid'
   ? { background: _LIST_PRIMARY, boxShadow: `0 2px 8px ${_LIST_PRIMARY}55` }
@@ -63,12 +64,12 @@ export function CustomerMasterListPageBase({ extraFilters, extraActions, extraCo
 
   const { data, isLoading, refetch } = useQuery({
     queryKey: ['customer_master', page, search, statusFilter, activeFilters],
-    queryFn: () => customerMasterApi.list({ page, page_size: 25, q: search || undefined, status: statusFilter || undefined, ...activeFilterParams }),
+    queryFn: () => customerMasterApi.list({ page, page_size: _PAGE_SIZE, q: search || undefined, status: statusFilter || undefined, ...activeFilterParams }),
   })
 
   const items  = data?.items  ?? []
   const total  = data?.total  ?? 0
-  const pages  = Math.ceil(total / 25)
+  const pages  = Math.ceil(total / _PAGE_SIZE)
   const sortedItems = sortCol ? [...items].sort((a, b) => {
     const va = a[sortCol], vb = b[sortCol]
     if (va == null && vb == null) return 0

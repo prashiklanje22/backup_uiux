@@ -37,6 +37,9 @@ const FIELD_CONFIG = {
     lookupLimit:      null,
     codeSnippet:      null,
     lovMapping:       {},
+    groupCode:        null,
+    groupLabel:       null,
+    subWidth:         'flex-1',
   },
   phone: {
     code:             'phone',
@@ -59,6 +62,9 @@ const FIELD_CONFIG = {
     lookupLimit:      null,
     codeSnippet:      null,
     lovMapping:       {},
+    groupCode:        null,
+    groupLabel:       null,
+    subWidth:         'flex-1',
   },
   email: {
     code:             'email',
@@ -81,6 +87,9 @@ const FIELD_CONFIG = {
     lookupLimit:      null,
     codeSnippet:      null,
     lovMapping:       {},
+    groupCode:        null,
+    groupLabel:       null,
+    subWidth:         'flex-1',
   },
   city: {
     code:             'city',
@@ -103,6 +112,9 @@ const FIELD_CONFIG = {
     lookupLimit:      null,
     codeSnippet:      null,
     lovMapping:       {},
+    groupCode:        null,
+    groupLabel:       null,
+    subWidth:         'flex-1',
   },
   customer_type: {
     code:             'customer_type',
@@ -125,11 +137,183 @@ const FIELD_CONFIG = {
     lookupLimit:      null,
     codeSnippet:      null,
     lovMapping:       {},
+    groupCode:        null,
+    groupLabel:       null,
+    subWidth:         'flex-1',
+  },
+  profile_type_lbl: {
+    code:             'profile_type_lbl',
+    label:            'Customer Category',
+    dataType:         'VARCHAR',
+    refType:          null,
+    refTarget:        null,
+    refFilter:        null,
+    refDisplayFields: null,
+    staticOptions:    null,
+    refConfig:        null,
+    required:         false,
+    readonly:         true,
+    charCase:         'any',
+    helpText:         'Auto-derived from Customer Type — display only, not saved',
+    section:          'Details',
+    colSpan:          4,
+    placeholder:      null,
+    isMultiSelect:    false,
+    lookupLimit:      null,
+    codeSnippet:      "return {\u0027INDIVIDUAL\u0027:\u0027Retail Customer\u0027,\u0027CORPORATE\u0027:\u0027Corporate Account\u0027,\u0027GOVERNMENT\u0027:\u0027Government Entity\u0027}[(form||{}).customer_type] || \u0027\u2014\u0027",
+    lovMapping:       {},
+    groupCode:        'profile_display',
+    groupLabel:       'Customer Profile',
+    subWidth:         '200px',
+  },
+  account_tier_lbl: {
+    code:             'account_tier_lbl',
+    label:            'Account Tier',
+    dataType:         'VARCHAR',
+    refType:          null,
+    refTarget:        null,
+    refFilter:        null,
+    refDisplayFields: null,
+    staticOptions:    null,
+    refConfig:        null,
+    required:         false,
+    readonly:         true,
+    charCase:         'any',
+    helpText:         'Display only — not saved',
+    section:          'Details',
+    colSpan:          4,
+    placeholder:      null,
+    isMultiSelect:    false,
+    lookupLimit:      null,
+    codeSnippet:      null,
+    lovMapping:       {},
+    groupCode:        'profile_display',
+    groupLabel:       null,
+    subWidth:         'flex-1',
+  },
+  zone_id: {
+    code:             'zone_id',
+    label:            'Zone',
+    dataType:         'INTEGER',
+    refType:          'FORM',
+    refTarget:        'zone_master',
+    refFilter:        null,
+    refDisplayFields: 'zone_name',
+    staticOptions:    null,
+    refConfig:        null,
+    required:         false,
+    readonly:         false,
+    charCase:         'any',
+    helpText:         'Reference to Zone Master — FK saved to DB',
+    section:          'Details',
+    colSpan:          4,
+    placeholder:      null,
+    isMultiSelect:    false,
+    lookupLimit:      null,
+    codeSnippet:      null,
+    lovMapping:       {},
+    groupCode:        'zone_ref',
+    groupLabel:       'Zone Assignment',
+    subWidth:         '240px',
+  },
+  zone_contact_person: {
+    code:             'zone_contact_person',
+    label:            'Contact Person',
+    dataType:         'VARCHAR',
+    refType:          null,
+    refTarget:        null,
+    refFilter:        null,
+    refDisplayFields: null,
+    staticOptions:    null,
+    refConfig:        null,
+    required:         false,
+    readonly:         false,
+    charCase:         'any',
+    helpText:         'Saved to DB alongside zone_id',
+    section:          'Details',
+    colSpan:          4,
+    placeholder:      null,
+    isMultiSelect:    false,
+    lookupLimit:      null,
+    codeSnippet:      null,
+    lovMapping:       {},
+    groupCode:        'zone_ref',
+    groupLabel:       null,
+    subWidth:         'flex-1',
+  },
+  vendor_id: {
+    code:             'vendor_id',
+    label:            'Vendor Name',
+    dataType:         'INTEGER',
+    refType:          'MASTER',
+    refTarget:        'vendor_directory',
+    refFilter:        null,
+    refDisplayFields: 'vendor_name',
+    staticOptions:    null,
+    refConfig:        null,
+    required:         false,
+    readonly:         false,
+    charCase:         'any',
+    helpText:         'MASTER lookup — vendor_id saved to DB',
+    section:          'Details',
+    colSpan:          4,
+    placeholder:      null,
+    isMultiSelect:    false,
+    lookupLimit:      10,
+    codeSnippet:      null,
+    lovMapping:       {"vendor_phone": "phone"},
+    groupCode:        'vendor_link',
+    groupLabel:       'Associated Vendor',
+    subWidth:         'flex-1',
+  },
+  vendor_phone: {
+    code:             'vendor_phone',
+    label:            'Vendor Phone',
+    dataType:         'VARCHAR',
+    refType:          null,
+    refTarget:        null,
+    refFilter:        null,
+    refDisplayFields: null,
+    staticOptions:    null,
+    refConfig:        null,
+    required:         false,
+    readonly:         true,
+    charCase:         'any',
+    helpText:         'Auto-filled from vendor lookup via lov_mapping',
+    section:          'Details',
+    colSpan:          4,
+    placeholder:      null,
+    isMultiSelect:    false,
+    lookupLimit:      null,
+    codeSnippet:      null,
+    lovMapping:       {},
+    groupCode:        'vendor_link',
+    groupLabel:       null,
+    subWidth:         '160px',
   },
 }
 
 // ─── Sections in designer-specified order ────────────────────────────────────
 const SECTIONS = ["Details"]
+
+// ─── Composite group slot builder ─────────────────────────────────────────────
+// Groups columns that share a group_code into a single row-slot; ungrouped
+// columns get their own slot. Preserves the column order_index ordering.
+const _buildSlots = (fields) => {
+  const slots = [], seen = {}
+  fields.forEach(f => {
+    if (!f.groupCode) { slots.push({ isGroup: false, cfg: f }); return }
+    if (!seen[f.groupCode]) {
+      seen[f.groupCode] = { isGroup: true, groupCode: f.groupCode, groupLabel: f.groupLabel, colSpan: f.colSpan || 1, fields: [] }
+      slots.push(seen[f.groupCode])
+    }
+    const g = seen[f.groupCode]
+    if (f.groupLabel && !g.groupLabel) g.groupLabel = f.groupLabel
+    if ((f.colSpan || 1) > g.colSpan) g.colSpan = f.colSpan || 1
+    g.fields.push(f)
+  })
+  return slots
+}
 
 // ─── UI Theme — baked in at generation time ───────────────────────────────────
 const FORM_THEME = {
@@ -551,29 +735,62 @@ export function CustomerMasterFormPageBase({ extraFields, onAfterSave }) {
               </div>
               {!_isCollapsed && (
                 <div style={{ display: 'grid', gridTemplateColumns: `repeat(${FORM_THEME.formColumns}, minmax(0, 1fr))`, gap: '1.25rem' }}>
-                  {sectionFields.map(cfg => (
-                    <div key={cfg.code} style={{ gridColumn: `span ${Math.min(cfg.colSpan || 1, FORM_THEME.formColumns)} / span ${Math.min(cfg.colSpan || 1, FORM_THEME.formColumns)}` }}>
-                      <FieldRenderer
-                        config={cfg}
-                        value={form[cfg.code] ?? null}
-                        onChange={v => set(cfg.code, v)}
-                        error={errors[cfg.code]}
-                        disabled={isReadonly || lockedFields.has(cfg.code) || cfg.readonly}
-                        onFormRefSelected={handleFormRefSelected}
-                        onLovSelect={handleLovSelect}
-                        formValues={form}
-                        cascadeRules={cascadeRules}
-                        fieldConfigs={FIELD_CONFIG}
-                        labelPosition={FORM_THEME.labelPosition}
-                        {...(cfg.dataType === 'DATE' ? getDateConstraints(cfg.code) : {})}
-                      />
-                      {lockedFields.has(cfg.code) && !isReadonly && (
-                        <p className="text-xs mt-0.5 flex items-center gap-1" style={{ color: FORM_THEME.primaryColor }}>
-                          🔒 Auto-filled from parent record
-                        </p>
-                      )}
-                    </div>
-                  ))}
+                  {_buildSlots(sectionFields).map((slot, _si) => {
+                    if (!slot.isGroup) {
+                      const cfg = slot.cfg
+                      return (
+                        <div key={cfg.code} style={{ gridColumn: `span ${Math.min(cfg.colSpan || 1, FORM_THEME.formColumns)} / span ${Math.min(cfg.colSpan || 1, FORM_THEME.formColumns)}` }}>
+                          <FieldRenderer
+                            config={cfg}
+                            value={form[cfg.code] ?? null}
+                            onChange={v => set(cfg.code, v)}
+                            error={errors[cfg.code]}
+                            disabled={isReadonly || lockedFields.has(cfg.code) || cfg.readonly}
+                            onFormRefSelected={handleFormRefSelected}
+                            onLovSelect={handleLovSelect}
+                            formValues={form}
+                            cascadeRules={cascadeRules}
+                            fieldConfigs={FIELD_CONFIG}
+                            labelPosition={FORM_THEME.labelPosition}
+                            {...(cfg.dataType === 'DATE' ? getDateConstraints(cfg.code) : {})}
+                          />
+                          {lockedFields.has(cfg.code) && !isReadonly && (
+                            <p className="text-xs mt-0.5 flex items-center gap-1" style={{ color: FORM_THEME.primaryColor }}>
+                              🔒 Auto-filled from parent record
+                            </p>
+                          )}
+                        </div>
+                      )
+                    }
+                    // ── Composite group: sub-fields rendered side-by-side ──
+                    return (
+                      <div key={slot.groupCode} style={{ gridColumn: `span ${Math.min(slot.colSpan, FORM_THEME.formColumns)} / span ${Math.min(slot.colSpan, FORM_THEME.formColumns)}` }}>
+                        {slot.groupLabel && <p className="text-xs font-medium text-slate-700 mb-1.5">{slot.groupLabel}{slot.fields.some(s => s.required) && <span className="text-red-500 ml-0.5">*</span>}</p>}
+                        <div className="flex gap-2 items-start flex-wrap">
+                          {slot.fields.map(sub => (
+                            <div key={sub.code}
+                              className={sub.subWidth === 'flex-1' ? 'flex-1 min-w-0' : 'flex-shrink-0'}
+                              style={sub.subWidth && sub.subWidth !== 'flex-1' ? { width: sub.subWidth } : {}}>
+                              <FieldRenderer
+                                config={sub}
+                                value={form[sub.code] ?? null}
+                                onChange={v => set(sub.code, v)}
+                                error={errors[sub.code]}
+                                disabled={isReadonly || lockedFields.has(sub.code) || sub.readonly}
+                                onFormRefSelected={handleFormRefSelected}
+                                onLovSelect={handleLovSelect}
+                                formValues={form}
+                                cascadeRules={cascadeRules}
+                                fieldConfigs={FIELD_CONFIG}
+                                labelPosition="top"
+                                {...(sub.dataType === 'DATE' ? getDateConstraints(sub.code) : {})}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )
+                  })}
                 </div>
               )}
             </div>

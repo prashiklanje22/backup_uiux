@@ -33,6 +33,12 @@ class CustomerMasterCreate(BaseModel):
     email: Optional[str] = None
     city: Optional[str] = None
     customer_type: Optional[str] = None
+    profile_type_lbl: Optional[str] = None
+    account_tier_lbl: Optional[str] = None
+    zone_id: Optional[float] = None
+    zone_contact_person: Optional[str] = None
+    vendor_id: Optional[float] = None
+    vendor_phone: Optional[str] = None
 
     class Config:
         extra = "allow"

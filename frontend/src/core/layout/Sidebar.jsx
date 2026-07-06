@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
-  LayoutDashboard, Settings, ChevronDown, ChevronRight, FileText,
+  LayoutDashboard, Settings, ChevronDown, ChevronRight, ChevronLeft, FileText,
   BarChart2, Inbox, FolderPlus, FolderOpen,
   Sparkles, LogOut, FileCode2,
 } from 'lucide-react'
@@ -42,24 +42,30 @@ function navLeave(e) {
 }
 
 // ── Top-level nav item ─────────────────────────────────────────────────────────
-function NavItem({ to, icon: Icon, label, end = false, badge = null, badgeUrgent = false }) {
+function NavItem({ to, icon: Icon, label, end = false, badge = null, badgeUrgent = false, collapsed = false }) {
   return (
     <NavLink to={to} end={end}
-      className="flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium mx-2 transition-all duration-150"
-      style={({ isActive }) => isActive ? activeStyle : inactiveStyle}
+      title={collapsed ? label : undefined}
+      className="flex items-center py-2 rounded-xl text-sm font-medium mx-2 transition-all duration-150"
+      style={({ isActive }) => ({
+        justifyContent: collapsed ? 'center' : 'space-between',
+        paddingLeft:    collapsed ? 0 : 12,
+        paddingRight:   collapsed ? 0 : 12,
+        ...(isActive ? activeStyle : inactiveStyle),
+      })}
       onMouseEnter={navEnter}
       onMouseLeave={navLeave}>
       {({ isActive }) => (
         <>
-          <span className="flex items-center gap-2.5">
+          <span className={collapsed ? '' : 'flex items-center gap-2.5'}>
             <span className="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 transition-colors"
               style={{ background: isActive ? 'var(--nav-icon-bg-active)' : 'var(--nav-icon-bg)' }}>
               <Icon className="h-3.5 w-3.5"
                 style={{ color: isActive ? 'var(--nav-icon-color-active)' : 'var(--nav-icon-color)' }} />
             </span>
-            <span className="truncate leading-tight">{label}</span>
+            {!collapsed && <span className="truncate leading-tight">{label}</span>}
           </span>
-          {badge != null && badge > 0 && (
+          {!collapsed && badge != null && badge > 0 && (
             <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full flex-shrink-0 ml-1"
               style={badgeUrgent
                 ? { background: '#ef4444', color: '#fff' }
@@ -100,12 +106,23 @@ function ModuleLink({ to, icon: Icon, label }) {
 }
 
 // ── Module accordion group ─────────────────────────────────────────────────────
-function ModuleGroup({ module, forms, customPages = [] }) {
+function ModuleGroup({ module, forms, customPages = [], collapsed = false }) {
   const [open, setOpen] = useState(false)
   const items = [
     ...forms.map(f => ({ key: f.table_code, to: f.list_path, label: f.display_name, icon: FileText, order: f.order_index ?? 99 })),
     ...customPages.map(p => ({ key: `cp-${p.page_code}`, to: `/custom/${p.page_code}`, label: p.page_title, icon: FileCode2, order: p.order_index ?? 50 })),
   ].sort((a, b) => a.order - b.order)
+
+  if (collapsed) {
+    return (
+      <div className="mx-2 flex justify-center py-1" title={module.name}>
+        <span className="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0"
+          style={{ background: 'var(--nav-icon-bg)', fontSize: 14 }}>
+          {module.icon}
+        </span>
+      </div>
+    )
+  }
 
   return (
     <div className="mx-2">
@@ -139,9 +156,19 @@ function ModuleGroup({ module, forms, customPages = [] }) {
 }
 
 // ── Reports accordion ──────────────────────────────────────────────────────────
-function ReportsGroup({ reports }) {
+function ReportsGroup({ reports, collapsed = false }) {
   const [open, setOpen] = useState(false)
   if (!reports.length) return null
+  if (collapsed) {
+    return (
+      <div className="mx-2 flex justify-center py-1" title="Reports">
+        <span className="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0"
+          style={{ background: 'var(--nav-icon-bg)' }}>
+          <BarChart2 className="h-3.5 w-3.5" style={{ color: 'var(--nav-icon-color)' }} />
+        </span>
+      </div>
+    )
+  }
   return (
     <div className="mx-2">
       <button type="button" onClick={() => setOpen(o => !o)}
@@ -181,7 +208,8 @@ function ReportsGroup({ reports }) {
 }
 
 // ── Section label ──────────────────────────────────────────────────────────────
-function SectionLabel({ children }) {
+function SectionLabel({ children, collapsed }) {
+  if (collapsed) return <div className="h-px mx-3 my-2" style={{ background: 'var(--section-line)' }} />
   return (
     <div className="flex items-center gap-2 px-4 pt-4 pb-1.5 select-none">
       <span className="text-[9px] font-bold uppercase tracking-[0.18em] whitespace-nowrap"
@@ -221,6 +249,15 @@ function ThemeSwitcher() {
 export default function Sidebar({ open = false }) {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
+
+  const [collapsed, setCollapsed] = useState(
+    () => localStorage.getItem('sidebar_collapsed') === 'true'
+  )
+  const toggleCollapse = () => setCollapsed(v => {
+    const next = !v
+    localStorage.setItem('sidebar_collapsed', String(next))
+    return next
+  })
 
   const initials = user?.full_name
     ?.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() ?? '?'
@@ -334,17 +371,18 @@ export default function Sidebar({ open = false }) {
 
   return (
     <aside
-      className={`w-64 flex flex-col flex-shrink-0 fixed inset-y-0 left-0 z-30 md:relative md:z-auto md:inset-auto transition-transform duration-200 ease-in-out ${
+      className={`flex flex-col flex-shrink-0 fixed inset-y-0 left-0 z-30 md:relative md:z-auto md:inset-auto transition-all duration-200 ease-in-out ${
         open ? 'translate-x-0' : '-translate-x-full'
       } md:translate-x-0`}
       style={{
+        width:        collapsed ? 64 : 256,
         background:   'var(--sidebar-bg)',
         borderRight:  '1px solid var(--sidebar-border)',
         boxShadow:    '2px 0 20px var(--sidebar-shadow)',
       }}>
 
       {/* ── Brand area ── */}
-      <div className="h-14 flex items-center px-4 gap-3 flex-shrink-0 relative overflow-hidden"
+      <div className="h-14 flex items-center px-3 gap-3 flex-shrink-0 relative overflow-hidden"
         style={{ background: 'var(--sidebar-brand)' }}>
         {/* Glow orb */}
         <div className="absolute pointer-events-none"
@@ -354,14 +392,16 @@ export default function Sidebar({ open = false }) {
           style={{ background: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.22)' }}>
           <Sparkles style={{ width: 15, height: 15, color: '#fff' }} />
         </div>
-        <div className="relative min-w-0">
-          <img src={`${import.meta.env.BASE_URL}logo.png`} alt="GFP" className="h-5 w-auto object-contain"
-            onError={e => { e.currentTarget.style.display = 'none' }} />
-          <p className="text-white font-bold text-sm leading-none hidden" id="logo-fallback-s">GFP Platform</p>
-          <p className="text-[11px] mt-0.5" style={{ color: 'rgba(196,181,253,0.75)' }}>
-            {totalForms} form{totalForms !== 1 ? 's' : ''} active
-          </p>
-        </div>
+        {!collapsed && (
+          <div className="relative min-w-0 flex-1">
+            <img src={`${import.meta.env.BASE_URL}logo.png`} alt="GFP" className="h-5 w-auto object-contain"
+              onError={e => { e.currentTarget.style.display = 'none' }} />
+            <p className="text-white font-bold text-sm leading-none hidden" id="logo-fallback-s">GFP Platform</p>
+            <p className="text-[11px] mt-0.5" style={{ color: 'rgba(196,181,253,0.75)' }}>
+              {totalForms} form{totalForms !== 1 ? 's' : ''} active
+            </p>
+          </div>
+        )}
       </div>
 
       {/* ── Navigation ── */}
@@ -369,22 +409,22 @@ export default function Sidebar({ open = false }) {
 
         {/* Dashboard */}
         <div className="px-2 mb-1">
-          <NavItem to="/" end icon={LayoutDashboard} label="Dashboard" />
+          <NavItem to="/" end icon={LayoutDashboard} label="Dashboard" collapsed={collapsed} />
         </div>
 
         {/* Applications */}
-        <SectionLabel>Applications</SectionLabel>
+        <SectionLabel collapsed={collapsed}>Applications</SectionLabel>
         <div className="space-y-0.5">
           <NavItem to="/inbox" icon={Inbox} label="My Inbox"
-            badge={inboxCount} badgeUrgent={inboxUrgent > 0} />
-          <NavItem to="/applications"     icon={FolderOpen}  label="My Applications" />
-          <NavItem to="/applications/new" icon={FolderPlus}  label="New Application" />
+            badge={inboxCount} badgeUrgent={inboxUrgent > 0} collapsed={collapsed} />
+          <NavItem to="/applications"     icon={FolderOpen}  label="My Applications" collapsed={collapsed} />
+          <NavItem to="/applications/new" icon={FolderPlus}  label="New Application" collapsed={collapsed} />
         </div>
 
         {/* Generated modules */}
         {activeModules.length > 0 && (
           <>
-            <SectionLabel>Modules</SectionLabel>
+            <SectionLabel collapsed={collapsed}>Modules</SectionLabel>
             <div className="space-y-0.5">
               {activeModules.map(m => (
                 <ModuleGroup
@@ -395,6 +435,7 @@ export default function Sidebar({ open = false }) {
                     .sort((a, b) => (formOrderMap[a.table_code] ?? 99) - (formOrderMap[b.table_code] ?? 99))
                   }
                   customPages={activeCustomPages.filter(p => p.module_code === m.code)}
+                  collapsed={collapsed}
                 />
               ))}
             </div>
@@ -407,21 +448,27 @@ export default function Sidebar({ open = false }) {
           if (!unattached.length) return null
           return (
             <>
-              <SectionLabel>Pages</SectionLabel>
+              <SectionLabel collapsed={collapsed}>Pages</SectionLabel>
               <div className="space-y-0.5 px-2">
                 {unattached
                   .sort((a, b) => (a.order_index ?? 50) - (b.order_index ?? 50))
                   .map(p => (
                     <NavLink key={p.page_code} to={`/custom/${p.page_code}`}
-                      className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium transition-all"
-                      style={({ isActive }) => isActive ? activeStyle : inactiveStyle}
+                      title={collapsed ? p.page_title : undefined}
+                      className="flex items-center py-2 rounded-xl text-sm font-medium transition-all"
+                      style={({ isActive }) => ({
+                        justifyContent: collapsed ? 'center' : 'flex-start',
+                        paddingLeft: collapsed ? 0 : 12,
+                        paddingRight: collapsed ? 0 : 12,
+                        ...(isActive ? activeStyle : inactiveStyle),
+                      })}
                       onMouseEnter={navEnter}
                       onMouseLeave={navLeave}>
                       <span className="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0"
                         style={{ background: 'var(--nav-icon-bg)' }}>
                         <FileCode2 className="h-3.5 w-3.5" style={{ color: 'var(--nav-icon-color)' }} />
                       </span>
-                      <span className="truncate">{p.page_title}</span>
+                      {!collapsed && <span className="truncate ml-2.5">{p.page_title}</span>}
                     </NavLink>
                   ))}
               </div>
@@ -443,9 +490,9 @@ export default function Sidebar({ open = false }) {
         {/* Reports */}
         {myReports.length > 0 && (
           <>
-            <SectionLabel>Reports</SectionLabel>
+            <SectionLabel collapsed={collapsed}>Reports</SectionLabel>
             <div className="space-y-0.5">
-              <ReportsGroup reports={myReports} />
+              <ReportsGroup reports={myReports} collapsed={collapsed} />
             </div>
           </>
         )}
@@ -453,9 +500,9 @@ export default function Sidebar({ open = false }) {
         {/* Admin */}
         {user?.is_superuser && (
           <>
-            <SectionLabel>Admin</SectionLabel>
+            <SectionLabel collapsed={collapsed}>Admin</SectionLabel>
             <div className="space-y-0.5">
-              <NavItem to="/admin" icon={Settings} label="Admin Panel" />
+              <NavItem to="/admin" icon={Settings} label="Admin Panel" collapsed={collapsed} />
             </div>
           </>
         )}
@@ -464,36 +511,14 @@ export default function Sidebar({ open = false }) {
       </nav>
 
       {/* ── User footer ── */}
-      <div className="p-3 flex-shrink-0"
-        style={{ borderTop: '1px solid var(--sidebar-border)' }}>
-        <div className="flex items-center gap-2.5 px-2.5 py-2.5 rounded-xl"
-          style={{ background: 'var(--footer-bg)', border: '1px solid var(--footer-border)' }}>
-          {/* Avatar */}
+      {collapsed ? (
+        <div className="p-3 flex-shrink-0 flex flex-col items-center gap-2"
+          style={{ borderTop: '1px solid var(--sidebar-border)' }}>
           <div className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 text-white text-xs font-bold"
-            style={{
-              background: 'linear-gradient(135deg,#6366f1,#8b5cf6)',
-              boxShadow: '0 2px 8px rgba(99,102,241,0.4)',
-              letterSpacing: '0.05em',
-            }}>
+            title={user?.full_name ?? 'User'}
+            style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)', boxShadow: '0 2px 8px rgba(99,102,241,0.4)', letterSpacing: '0.05em' }}>
             {initials}
           </div>
-
-          {/* Name + theme switcher */}
-          <div className="flex-1 min-w-0">
-            <p className="text-[12px] font-semibold truncate leading-tight"
-              style={{ color: 'var(--footer-name)' }}>
-              {user?.full_name ?? 'User'}
-            </p>
-            <div className="flex items-center gap-2 mt-0.5">
-              <p className="text-[10px] font-medium leading-tight"
-                style={{ color: 'var(--footer-role)' }}>
-                {user?.is_superuser ? 'Superuser' : (user?.role ?? 'User')}
-              </p>
-              <ThemeSwitcher />
-            </div>
-          </div>
-
-          {/* Logout */}
           <button onClick={handleLogout} title="Logout"
             className="p-1.5 rounded-lg transition-all flex-shrink-0"
             style={{ color: 'var(--nav-icon-color)' }}
@@ -502,7 +527,61 @@ export default function Sidebar({ open = false }) {
             <LogOut className="h-3.5 w-3.5" />
           </button>
         </div>
-      </div>
+      ) : (
+        <div className="p-3 flex-shrink-0"
+          style={{ borderTop: '1px solid var(--sidebar-border)' }}>
+          <div className="flex items-center gap-2.5 px-2.5 py-2.5 rounded-xl"
+            style={{ background: 'var(--footer-bg)', border: '1px solid var(--footer-border)' }}>
+            <div className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 text-white text-xs font-bold"
+              style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)', boxShadow: '0 2px 8px rgba(99,102,241,0.4)', letterSpacing: '0.05em' }}>
+              {initials}
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-[12px] font-semibold truncate leading-tight"
+                style={{ color: 'var(--footer-name)' }}>
+                {user?.full_name ?? 'User'}
+              </p>
+              <div className="flex items-center gap-2 mt-0.5">
+                <p className="text-[10px] font-medium leading-tight"
+                  style={{ color: 'var(--footer-role)' }}>
+                  {user?.is_superuser ? 'Superuser' : (user?.role ?? 'User')}
+                </p>
+                <ThemeSwitcher />
+              </div>
+            </div>
+            <button onClick={handleLogout} title="Logout"
+              className="p-1.5 rounded-lg transition-all flex-shrink-0"
+              style={{ color: 'var(--nav-icon-color)' }}
+              onMouseEnter={e => { e.currentTarget.style.color = '#ef4444'; e.currentTarget.style.background = 'rgba(239,68,68,0.08)' }}
+              onMouseLeave={e => { e.currentTarget.style.color = 'var(--nav-icon-color)'; e.currentTarget.style.background = '' }}>
+              <LogOut className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ── Floating collapse toggle ── */}
+      <button
+        onClick={toggleCollapse}
+        title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        style={{
+          position: 'absolute', right: -13, top: 72,
+          width: 26, height: 26, borderRadius: '50%',
+          background: 'var(--sidebar-bg)',
+          border: '1.5px solid var(--sidebar-border)',
+          boxShadow: '0 2px 8px rgba(15,23,42,0.15)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          cursor: 'pointer', zIndex: 20,
+          transition: 'box-shadow 0.15s, background 0.15s',
+        }}
+        onMouseEnter={e => { e.currentTarget.style.background = '#eef2ff'; e.currentTarget.style.boxShadow = '0 4px 12px rgba(99,102,241,0.25)' }}
+        onMouseLeave={e => { e.currentTarget.style.background = 'var(--sidebar-bg)'; e.currentTarget.style.boxShadow = '0 2px 8px rgba(15,23,42,0.15)' }}
+      >
+        <ChevronLeft
+          className="h-3.5 w-3.5 transition-transform duration-200"
+          style={{ color: '#6366f1', transform: collapsed ? 'rotate(180deg)' : 'rotate(0deg)' }}
+        />
+      </button>
 
     </aside>
   )

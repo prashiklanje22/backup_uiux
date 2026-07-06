@@ -640,20 +640,19 @@ export default function ColumnEditor({ column, tableCode, formType, existingColu
             )}
           </div>
 
-          {form.ref_type && form.is_multi_select && (
+          {form.ref_type && (
             <div className="flex items-center gap-3">
               <label className="label whitespace-nowrap mb-0">Lookup limit</label>
               <input
                 type="number"
-                min={10}
-                max={1000}
+                min={1}
                 step={10}
-                placeholder="100"
+                placeholder="blank = no limit"
                 className="input w-28"
                 value={form.lookup_limit ?? ''}
                 onChange={e => set('lookup_limit', e.target.value === '' ? null : parseInt(e.target.value, 10))}
               />
-              <span className="text-xs text-slate-400">records loaded initially and per search (blank = 100)</span>
+              <span className="text-xs text-slate-400">max records shown in dropdown (blank = no limit)</span>
             </div>
           )}
 

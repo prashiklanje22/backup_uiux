@@ -673,6 +673,29 @@ export default function ApplicationDetail() {
     return () => window.removeEventListener('message', handler)
   }, [appId, qc])
 
+  // Auto-open first form of the current stage when app data first loads
+  useEffect(() => {
+    if (!app || selectedForm) return
+    const stageForms = (app.configured_forms || [])
+      .filter(f => f.stage_code === app.current_stage_code)
+    if (stageForms.length === 0) return
+    const firstForm = stageForms[0]
+    const existingRecord = (app.form_records || [])
+      .find(r => r.stage_code === app.current_stage_code && r.form_code === firstForm.form_code)
+    const isNew      = !existingRecord
+    const isViewOnly = false
+    const url = buildFormUrl(firstForm.form_code, existingRecord?.record_id ?? null, app.id, app.current_stage_code, isNew, isViewOnly)
+    setSelectedForm({
+      key:      `${app.current_stage_code}__${firstForm.form_code}`,
+      formCode: firstForm.form_code,
+      recordId: existingRecord?.record_id ?? null,
+      stageCode: app.current_stage_code,
+      isNew,
+      url,
+      isViewOnly,
+    })
+  }, [app?.id])
+
   if (isLoading) return (
     <div className="flex items-center justify-center py-24 text-slate-400 gap-2">
       <Loader2 className="h-5 w-5 animate-spin" /><span>Loading…</span>

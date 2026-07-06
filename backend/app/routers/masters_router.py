@@ -83,9 +83,10 @@ async def master_lookup(
     table_name: str,
     q: Optional[str]  = Query(None, description="Search text"),
     id: Optional[int] = Query(None, description="Fetch single item by ID"),
-    limit: int        = Query(50, ge=1, le=200),
+    limit: Optional[int] = Query(None, ge=1, description="Max rows; omit to use table config or default"),
     cascade_col: Optional[str] = Query(None, description="Column to filter by (cascade)"),
     cascade_val: Optional[int] = Query(None, description="Value to filter cascade_col by"),
+    display_fields: Optional[str] = Query(None, description="Comma-separated columns to use as display label"),
     db: AsyncSession  = Depends(get_db),
     user              = Depends(get_current_user),
 ):
@@ -93,13 +94,19 @@ async def master_lookup(
     Generic searchable dropdown for any master table.
     Returns list of { id, display } objects.
     Pass ?id=N to fetch a single item (used to resolve stored IDs to labels).
+    Pass ?display_fields=col1,col2 to override the default display expression.
+    For custom masters the lookup_limit configured in Master Hub is used;
+    null lookup_limit means return all records.
     """
+    effective_limit: Optional[int]
+
     if table_name not in MASTER_CONFIG:
         # Check if it's a custom master table (table_name matches master_<code>)
         cm_result = await db.execute(
             select(CfgCustomMaster).where(CfgCustomMaster.table_name == table_name)
         )
-        if not cm_result.scalar_one_or_none():
+        cm = cm_result.scalar_one_or_none()
+        if not cm:
             raise HTTPException(404, f"Master table '{table_name}' not found or not exposed")
         # Use generic config for all custom masters
         cfg = {
@@ -108,10 +115,21 @@ async def master_lookup(
             "filter":  "is_active = true",
             "order":   "name",
         }
+        # Caller-supplied limit takes priority; fall back to table-configured limit (may be None = all)
+        effective_limit = limit if limit is not None else cm.lookup_limit
     else:
         cfg = MASTER_CONFIG[table_name]
+        # Built-in tables default to 50 when no limit is specified by the caller
+        effective_limit = limit if limit is not None else 50
 
-    params: dict = {"limit": limit}
+    # Override display expression when caller specifies display_fields
+    if display_fields:
+        safe_cols = [c.strip() for c in display_fields.split(',') if _SAFE_COL.match(c.strip())]
+        if safe_cols:
+            cfg = dict(cfg)
+            cfg['display'] = " || ' — ' || ".join(safe_cols) if len(safe_cols) > 1 else safe_cols[0]
+
+    params: dict = {}
 
     where_clauses = [cfg["filter"]]
 
@@ -129,12 +147,18 @@ async def master_lookup(
 
     where_sql = " AND ".join(where_clauses)
 
+    if effective_limit is not None:
+        limit_clause = "LIMIT :limit"
+        params["limit"] = effective_limit
+    else:
+        limit_clause = ""
+
     sql = text(f"""
         SELECT id, {cfg['display']} AS display
         FROM   {table_name}
         WHERE  {where_sql}
         ORDER  BY {cfg['order']}
-        LIMIT  :limit
+        {limit_clause}
     """)
 
     result = await db.execute(sql, params)
@@ -150,4 +174,4 @@ async def list_master(
     user             = Depends(get_current_user),
 ):
     """Same as /lookup — alias used by some frontend components."""
-    return await master_lookup(table_name, q=q, id=None, limit=100, db=db, user=user)
+    return await master_lookup(table_name, q=q, id=None, limit=None, db=db, user=user)

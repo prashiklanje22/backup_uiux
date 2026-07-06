@@ -174,6 +174,35 @@ async def run_migrations():
             is_active BOOLEAN DEFAULT TRUE,
             created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
         )""",
+        # ── FILTER_GRID layout config ─────────────────────────────────────────
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS grid_query_mode VARCHAR(20) DEFAULT NULL",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS grid_raw_sql TEXT DEFAULT NULL",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS grid_empty_state VARCHAR(20) DEFAULT NULL",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS grid_apply_mode VARCHAR(20) DEFAULT NULL",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS grid_add_visible BOOLEAN DEFAULT NULL",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS grid_page_size INTEGER DEFAULT NULL",
+        # ── FILTER_GRID: linked-grid (insert mode + seeding) ─────────────────
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS grid_insert_mode VARCHAR(12) DEFAULT NULL",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS grid_insert_target VARCHAR(100) DEFAULT NULL",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS grid_add_position VARCHAR(16) DEFAULT NULL",
+        # ── FILTER_GRID: per-filter column config ─────────────────────────────
+        "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS filter_operator VARCHAR(12) DEFAULT NULL",
+        "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS filter_option_source VARCHAR(12) DEFAULT NULL",
+        "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS filter_option_sql TEXT DEFAULT NULL",
+        "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS filter_seeds BOOLEAN DEFAULT NULL",
+        "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS filter_seed_lock BOOLEAN DEFAULT NULL",
+        # ── FILTER_GRID: Search/Clear button config ───────────────────────────
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS grid_search_label VARCHAR(50) DEFAULT NULL",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS grid_clear_label VARCHAR(50) DEFAULT NULL",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS grid_search_color VARCHAR(20) DEFAULT NULL",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS grid_search_style VARCHAR(20) DEFAULT NULL",
+        # ── FILTER_GRID: Custom display columns for results table ─────────────
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS grid_display_columns JSONB DEFAULT NULL",
+        # ── List page settings ────────────────────────────────────────────────
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS list_page_size INTEGER DEFAULT NULL",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS list_show_sr_no BOOLEAN DEFAULT NULL",
+        # ── Custom master: configurable dropdown limit ─────────────────────────
+        "ALTER TABLE cfg_custom_masters ADD COLUMN IF NOT EXISTS lookup_limit INTEGER DEFAULT NULL",
     ]
     async with engine.begin() as conn:
         for sql in migrations:

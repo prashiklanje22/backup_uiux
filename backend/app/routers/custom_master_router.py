@@ -56,6 +56,7 @@ class MasterDefIn(BaseModel):
     master_name: str
     description: Optional[str] = None
     module_code: Optional[str] = None
+    lookup_limit: Optional[int] = None
     initial_columns: list[ColumnIn] = []   # columns to create along with the master table
 
 
@@ -63,6 +64,7 @@ class MasterDefUpdate(BaseModel):
     master_name: str
     description: Optional[str] = None
     module_code: Optional[str] = None
+    lookup_limit: Optional[int] = None
 
 
 # ─── SQL type map ─────────────────────────────────────────────────────────────
@@ -119,13 +121,14 @@ def _table_name(master_code: str) -> str:
 
 def _m(r: CfgCustomMaster) -> dict:
     return {
-        "id":          r.id,
-        "master_code": r.master_code,
-        "master_name": r.master_name,
-        "table_name":  r.table_name,
-        "description": r.description,
-        "module_code": r.module_code,
-        "is_active":   r.is_active,
+        "id":           r.id,
+        "master_code":  r.master_code,
+        "master_name":  r.master_name,
+        "table_name":   r.table_name,
+        "description":  r.description,
+        "module_code":  r.module_code,
+        "lookup_limit": r.lookup_limit,
+        "is_active":    r.is_active,
     }
 
 
@@ -244,6 +247,7 @@ async def create_master(
     master = CfgCustomMaster(
         master_code=code, master_name=payload.master_name.strip(),
         table_name=table, description=payload.description, module_code=payload.module_code,
+        lookup_limit=payload.lookup_limit,
     )
     db.add(master)
 
@@ -329,6 +333,7 @@ async def update_master(
     master.master_name = payload.master_name.strip()
     master.description = payload.description
     master.module_code = payload.module_code
+    master.lookup_limit = payload.lookup_limit
     await db.commit()
     await db.refresh(master)
     return _m(master)

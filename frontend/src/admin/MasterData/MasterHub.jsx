@@ -406,7 +406,7 @@ function ColumnBuilder({ columns, setColumns, customMasters }) {
 
 function NewMasterModal({ onClose, onCreated, customMasters }) {
   const qc = useQueryClient()
-  const [form, setForm]       = useState({ master_code: '', master_name: '', description: '', module_code: '' })
+  const [form, setForm]       = useState({ master_code: '', master_name: '', description: '', module_code: '', lookup_limit: null })
   const [columns, setColumns] = useState([])
   const set = (k, v) => setForm(p => ({ ...p, [k]: v }))
 
@@ -475,6 +475,16 @@ function NewMasterModal({ onClose, onCreated, customMasters }) {
                 <input className="input font-mono" value={form.module_code}
                   onChange={e => set('module_code', e.target.value.toUpperCase())}
                   placeholder="e.g. PROCUREMENT" />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="label">Dropdown Limit</label>
+                <input type="number" min="1" className="input"
+                  value={form.lookup_limit ?? ''}
+                  onChange={e => set('lookup_limit', e.target.value === '' ? null : parseInt(e.target.value, 10))}
+                  placeholder="Leave blank to show all records" />
+                <p className="text-[10px] text-slate-400 mt-1">Max records shown in dropdown lookups. Blank = no limit.</p>
               </div>
             </div>
             <div className="border-t border-slate-100 pt-5">

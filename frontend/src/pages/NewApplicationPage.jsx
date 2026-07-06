@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { FolderPlus, Loader2, ArrowRight, AlertCircle } from 'lucide-react'
+
 import client from '../core/api/client'
 
 export default function NewApplicationPage() {
@@ -19,7 +20,7 @@ export default function NewApplicationPage() {
   const inboxWorkflows = workflows.filter(w => w.inbox_mode)
 
   const createMutation = useMutation({
-    mutationFn: () => client.post('/applications', { workflow_code: selected }).then(r => r.data),
+    mutationFn: (code) => client.post('/applications', { workflow_code: code }).then(r => r.data),
     onSuccess: (app) => navigate(`/applications/${app.id}`),
     onError:   (e)   => setError(e.response?.data?.detail || 'Failed to create application'),
   })
@@ -64,7 +65,7 @@ export default function NewApplicationPage() {
 
           <button
             disabled={!selected || createMutation.isPending}
-            onClick={() => createMutation.mutate()}
+            onClick={() => createMutation.mutate(selected)}
             className={`mt-4 w-full btn-primary flex items-center justify-center gap-2 py-3
               ${(!selected || createMutation.isPending) ? 'opacity-40 cursor-not-allowed' : ''}`}>
             {createMutation.isPending

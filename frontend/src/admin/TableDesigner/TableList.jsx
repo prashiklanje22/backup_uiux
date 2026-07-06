@@ -7,7 +7,7 @@ import TourButton from '../TourButton'
 import {
   Plus, Edit2, Zap, Trash2, CheckCircle, Clock, Eye,
   Layout, ChevronDown, ChevronRight, Layers, Copy, EyeOff,
-  ListOrdered, AlignStartVertical, PanelTopOpen, Check, X, Search,
+  ListOrdered, AlignStartVertical, PanelTopOpen, LayoutGrid, Check, X, Search,
 } from 'lucide-react'
 
 // ─── Module colour palette ─────────────────────────────────────────────────────
@@ -25,11 +25,12 @@ function getPalette(code) { return MODULE_PALETTE[code?.toUpperCase()] || DEFAUL
 
 // ─── New Form Setup Modal ──────────────────────────────────────────────────────
 const MODAL_FORM_TYPES = [
-  { val: 'SINGLE',     icon: Layout,             color: '#6366f1', label: 'Single Form',         desc: 'All fields on one page, grouped by section' },
-  { val: 'HEAD_LINES', icon: Layers,             color: '#8b5cf6', label: 'Head + Lines',        desc: 'Header fields + dynamic line items grid' },
-  { val: 'WIZARD',     icon: ListOrdered,        color: '#0ea5e9', label: 'Wizard / Steps',      desc: 'Multi-step form — sections become sequential steps' },
-  { val: 'TABBED',     icon: PanelTopOpen,       color: '#10b981', label: 'Tabbed Form',         desc: 'Sections shown as horizontal tabs' },
-  { val: 'SHUTTLE',    icon: AlignStartVertical, color: '#f59e0b', label: 'Shuttle / Transfer', desc: 'Dual-listbox — move items between Available and Selected panels' },
+  { val: 'SINGLE',      icon: Layout,             color: '#6366f1', label: 'Single Form',         desc: 'All fields on one page, grouped by section' },
+  { val: 'HEAD_LINES',  icon: Layers,             color: '#8b5cf6', label: 'Head + Lines',        desc: 'Header fields + dynamic line items grid' },
+  { val: 'WIZARD',      icon: ListOrdered,        color: '#0ea5e9', label: 'Wizard / Steps',      desc: 'Multi-step form — sections become sequential steps' },
+  { val: 'TABBED',      icon: PanelTopOpen,       color: '#10b981', label: 'Tabbed Form',         desc: 'Sections shown as horizontal tabs' },
+  { val: 'SHUTTLE',     icon: AlignStartVertical, color: '#f59e0b', label: 'Shuttle / Transfer',  desc: 'Dual-listbox — move items between Available and Selected panels' },
+  { val: 'FILTER_GRID', icon: LayoutGrid,         color: '#ec4899', label: 'Filter Grid',         desc: 'Search filters + results table + add/edit in a modal' },
 ]
 
 function NewFormModal({ modules, presetModule, onClose, onNext }) {

@@ -22,7 +22,7 @@ class CfgGenTable(Base):
     workflow_code: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     number_prefix: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     active_stages: Mapped[Optional[str]] = mapped_column(String(150), nullable=True, default='MAKER,APPROVER')
-    form_type: Mapped[str] = mapped_column(String(20), default='SINGLE')             # SINGLE | HEAD_LINES | WIZARD | TABBED | SHUTTLE | VARIANT
+    form_type: Mapped[str] = mapped_column(String(20), default='SINGLE')             # SINGLE | HEAD_LINES | WIZARD | TABBED | SHUTTLE | VARIANT | FILTER_GRID
     lines_table_code: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)  # for HEAD_LINES
     base_table_code: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)   # for VARIANT — shares this table's DB schema
     fixed_filters: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)          # for VARIANT — e.g. {"transaction_type": "RECEIPT"}
@@ -54,6 +54,26 @@ class CfgGenTable(Base):
     list_show_ref:      Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)      # show Reference column in list
     list_show_status:   Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)      # show Status column in list
     list_show_date:     Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)      # show Date column in list
+    list_page_size:     Mapped[Optional[int]]  = mapped_column(Integer,  nullable=True)     # rows per page (null = 100)
+    list_show_sr_no:    Mapped[Optional[bool]] = mapped_column(Boolean,  nullable=True)     # show Sr No column in list
+    # ── FILTER_GRID layout config ─────────────────────────────────────────────
+    grid_query_mode:  Mapped[Optional[str]]  = mapped_column(String(20), nullable=True)   # STRUCTURED | RAW_SQL
+    grid_raw_sql:     Mapped[Optional[str]]  = mapped_column(Text,       nullable=True)   # SELECT with :named params (RAW_SQL mode)
+    grid_empty_state: Mapped[Optional[str]]  = mapped_column(String(20), nullable=True)   # SHOW_ALL | BLANK | PROMPT
+    grid_apply_mode:  Mapped[Optional[str]]  = mapped_column(String(20), nullable=True)   # LIVE | BUTTON
+    grid_add_visible: Mapped[Optional[bool]] = mapped_column(Boolean,    nullable=True)   # Add button always visible (default true)
+    grid_page_size:   Mapped[Optional[int]]  = mapped_column(Integer,    nullable=True)   # rows per page (default 25)
+    # ── FILTER_GRID: linked-grid (Add writes to a table, seeded from filters) ──
+    grid_insert_mode:   Mapped[Optional[str]] = mapped_column(String(12),  nullable=True)  # SELF | TARGET (default SELF)
+    grid_insert_target: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)  # target table_code when mode=TARGET
+    grid_add_position:  Mapped[Optional[str]] = mapped_column(String(16),  nullable=True)  # HEADER|FILTER_RIGHT|FILTER_LEFT|ABOVE_TABLE (default HEADER)
+    # ── FILTER_GRID: Search/Clear button config ───────────────────────────────
+    grid_search_label:    Mapped[Optional[str]] = mapped_column(String(50), nullable=True)  # default "Search"
+    grid_clear_label:     Mapped[Optional[str]] = mapped_column(String(50), nullable=True)  # default "Clear"; empty = hide button
+    grid_search_color:    Mapped[Optional[str]] = mapped_column(String(20), nullable=True)  # hex; null = primary_color
+    grid_search_style:    Mapped[Optional[str]] = mapped_column(String(20), nullable=True)  # filled | outline (default filled)
+    # ── FILTER_GRID: Custom display columns for results table ─────────────────
+    grid_display_columns: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)      # [{key,label}] — overrides show_in_list cols
     t_code_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     doc_series_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     order_index: Mapped[int] = mapped_column(Integer, default=0)
@@ -81,6 +101,12 @@ class CfgGenColumn(Base):
     show_in_list: Mapped[bool] = mapped_column(Boolean, default=False)
     show_in_form: Mapped[bool] = mapped_column(Boolean, default=True)
     is_list_filter: Mapped[bool] = mapped_column(Boolean, default=False)
+    filter_operator: Mapped[Optional[str]] = mapped_column(String(12), nullable=True)  # EQ|LIKE|BETWEEN|IN|GTE|LTE — null=EQ
+    # ── FILTER_GRID: query-driven filter dropdown + seed-from-filter ───────────
+    filter_option_source: Mapped[Optional[str]] = mapped_column(String(12), nullable=True)  # MASTER|STATIC|QUERY — null=derive from ref_type
+    filter_option_sql:    Mapped[Optional[str]] = mapped_column(Text,       nullable=True)   # SELECT for QUERY-source filter options (returns value,label)
+    filter_seeds:         Mapped[Optional[bool]] = mapped_column(Boolean,   nullable=True)   # selected filter value seeds this field in the Add modal
+    filter_seed_lock:     Mapped[Optional[bool]] = mapped_column(Boolean,   nullable=True)   # seeded field is read-only in the Add modal
     order_index: Mapped[int] = mapped_column(Integer, default=0)
     section_name: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     help_text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -345,6 +371,7 @@ class CfgCustomMaster(Base):
     table_name: Mapped[str] = mapped_column(String(100), nullable=False)   # actual DB table e.g. master_vendors
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     module_code: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    lookup_limit: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[DateTime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

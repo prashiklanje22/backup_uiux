@@ -515,13 +515,9 @@ export default function FieldRenderer({
 
 // ─── Label + help + error wrapper ────────────────────────────────────────────
 function FieldWrap({ config, error, inline = false, labelPosition = 'top', iconEl = null, disabled = false, children }) {
-  const roWrap = disabled
-    ? 'rounded-lg bg-slate-50 border border-slate-200/80 px-2.5 pt-1.5 pb-1'
-    : ''
-
   if (labelPosition === 'left' && !inline) {
     return (
-      <div className={roWrap} style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem' }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem' }}>
         <label className="label flex-shrink-0" style={{ width: '8rem', paddingTop: '0.375rem', textAlign: 'right', marginBottom: 0 }}>
           {iconEl && React.createElement(iconEl, { className: 'h-3.5 w-3.5 text-indigo-400 inline-block mr-1 align-middle' })}
           <span className={disabled ? 'text-slate-400' : ''}>{config.label}</span>
@@ -538,7 +534,7 @@ function FieldWrap({ config, error, inline = false, labelPosition = 'top', iconE
     )
   }
   return (
-    <div className={roWrap}>
+    <div>
       <label className={`label ${inline ? 'flex items-center gap-2 cursor-pointer' : ''}`}>
         {inline ? (
           <>

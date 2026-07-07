@@ -343,6 +343,12 @@
     border-color: var(--input-focus-border, #818cf8);
     box-shadow: 0 0 0 3px var(--input-focus-ring, rgba(99,102,241,0.12));
   }
+  .input:disabled {
+    background: #f1f5f9;
+    color: #94a3b8;
+    border-color: #e2e8f0;
+    cursor: default;
+  }
   .label {
     @apply block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5;
   }

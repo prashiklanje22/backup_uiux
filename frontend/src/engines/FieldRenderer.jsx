@@ -1,4 +1,5 @@
 import React from 'react'
+import { Lock } from 'lucide-react'
 import SearchableDropdown from './SearchableDropdown'
 import MultiSelectDropdown from './MultiSelectDropdown'
 import LovGridDropdown from './LovGridDropdown'
@@ -94,7 +95,7 @@ export default function FieldRenderer({
 
     if (isMultiSelect) {
       return (
-        <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon}>
+        <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
           <MultiSelectDropdown
             value={value}
             onChange={onChange}
@@ -107,7 +108,7 @@ export default function FieldRenderer({
       )
     }
     return (
-      <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon}>
+      <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
         <SearchableDropdown
           value={value}
           onChange={onChange}
@@ -139,7 +140,7 @@ export default function FieldRenderer({
 
     if (isMultiSelect) {
       return (
-        <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon}>
+        <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
           <MultiSelectDropdown
             value={value}
             onChange={onChange}
@@ -153,7 +154,7 @@ export default function FieldRenderer({
       )
     }
     return (
-      <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon}>
+      <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
         <SearchableDropdown
           value={value}
           onChange={onChange}
@@ -188,7 +189,7 @@ export default function FieldRenderer({
 
     if (isMultiSelect) {
       return (
-        <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon}>
+        <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
           <MultiSelectDropdown
             value={value}
             onChange={onChange}
@@ -202,7 +203,7 @@ export default function FieldRenderer({
       )
     }
     return (
-      <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon}>
+      <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
         <SearchableDropdown
           value={value}
           onChange={onChange}
@@ -237,7 +238,7 @@ export default function FieldRenderer({
 
     if (isMultiSelect) {
       return (
-        <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon}>
+        <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
           <MultiSelectDropdown
             value={value}
             onChange={onChange}
@@ -262,7 +263,7 @@ export default function FieldRenderer({
     }
 
     return (
-      <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon}>
+      <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
         <SearchableDropdown
           value={value}
           onChange={handleSelect}
@@ -296,7 +297,7 @@ export default function FieldRenderer({
     // Grid panel mode — when admin configured display columns
     if (displayFields.length > 0) {
       return (
-        <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon}>
+        <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
           <LovGridDropdown
             value={value}
             onChange={onChange}
@@ -316,7 +317,7 @@ export default function FieldRenderer({
 
     if (isMultiSelect) {
       return (
-        <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon}>
+        <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
           <MultiSelectDropdown
             value={value}
             onChange={onChange}
@@ -329,7 +330,7 @@ export default function FieldRenderer({
       )
     }
     return (
-      <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon}>
+      <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
         <SearchableDropdown
           value={value}
           onChange={onChange}
@@ -353,7 +354,7 @@ export default function FieldRenderer({
 
     if (isMultiSelect) {
       return (
-        <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon}>
+        <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
           <MultiSelectDropdown
             value={value}
             onChange={onChange}
@@ -367,7 +368,7 @@ export default function FieldRenderer({
       )
     }
     return (
-      <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon}>
+      <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
         <SearchableDropdown
           value={value}
           onChange={onChange}
@@ -386,7 +387,7 @@ export default function FieldRenderer({
   if ((refType === 'STATIC' || !refType) && Array.isArray(staticOptions) && staticOptions.length > 0) {
     if (isMultiSelect) {
       return (
-        <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon}>
+        <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
           <MultiSelectDropdown
             value={value}
             onChange={onChange}
@@ -398,7 +399,7 @@ export default function FieldRenderer({
       )
     }
     return (
-      <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon}>
+      <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
         <select
           value={value ?? ''}
           onChange={e => onChange(e.target.value || null)}
@@ -417,7 +418,7 @@ export default function FieldRenderer({
   // ── TEXT / large string ───────────────────────────────────────────────────
   if (dataType === 'TEXT') {
     return (
-      <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon}>
+      <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
         <textarea
           value={value ?? ''}
           onChange={e => onChange(applyCase(e.target.value))}
@@ -434,7 +435,7 @@ export default function FieldRenderer({
   // ── BOOLEAN ───────────────────────────────────────────────────────────────
   if (dataType === 'BOOLEAN') {
     return (
-      <FieldWrap config={config} error={error} inline labelPosition={labelPosition} iconEl={icon}>
+      <FieldWrap config={config} error={error} inline labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
         <input
           type="checkbox"
           checked={!!value}
@@ -449,7 +450,7 @@ export default function FieldRenderer({
   // ── DATE ──────────────────────────────────────────────────────────────────
   if (dataType === 'DATE') {
     return (
-      <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon}>
+      <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
         <input
           type="date"
           value={value ?? ''}
@@ -466,7 +467,7 @@ export default function FieldRenderer({
   // ── NUMERIC ───────────────────────────────────────────────────────────────
   if (dataType === 'NUMERIC') {
     return (
-      <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon}>
+      <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
         <input
           type="number"
           step="0.01"
@@ -483,7 +484,7 @@ export default function FieldRenderer({
   // ── INTEGER (non-reference) ───────────────────────────────────────────────
   if (dataType === 'INTEGER') {
     return (
-      <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon}>
+      <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
         <input
           type="number"
           step="1"
@@ -499,7 +500,7 @@ export default function FieldRenderer({
 
   // ── Default: text input ───────────────────────────────────────────────────
   return (
-    <FieldWrap config={config} error={error}>
+    <FieldWrap config={config} error={error} disabled={disabled}>
       <input
         type="text"
         value={value ?? ''}
@@ -514,12 +515,19 @@ export default function FieldRenderer({
 }
 
 // ─── Label + help + error wrapper ────────────────────────────────────────────
-function FieldWrap({ config, error, inline = false, labelPosition = 'top', iconEl = null, children }) {
+function FieldWrap({ config, error, inline = false, labelPosition = 'top', iconEl = null, disabled = false, children }) {
+  const roWrap = disabled
+    ? 'rounded-lg bg-slate-50 border border-slate-200/80 px-2.5 pt-1.5 pb-1'
+    : ''
+
   if (labelPosition === 'left' && !inline) {
     return (
-      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem' }}>
+      <div className={roWrap} style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem' }}>
         <label className="label flex-shrink-0" style={{ width: '8rem', paddingTop: '0.375rem', textAlign: 'right', marginBottom: 0 }}>
-          {iconEl && React.createElement(iconEl, { className: 'h-3.5 w-3.5 text-indigo-400 inline-block mr-1 align-middle' })}{config.label}{config.required && <span className="text-red-500 ml-0.5">*</span>}
+          {iconEl && React.createElement(iconEl, { className: 'h-3.5 w-3.5 text-indigo-400 inline-block mr-1 align-middle' })}
+          <span className={disabled ? 'text-slate-400' : ''}>{config.label}</span>
+          {config.required && <span className="text-red-500 ml-0.5">*</span>}
+          {disabled && <Lock className="h-3 w-3 text-slate-400 inline-block ml-1 align-middle" />}
         </label>
         <div style={{ flex: 1, minWidth: 0 }}>
           {children}
@@ -532,12 +540,23 @@ function FieldWrap({ config, error, inline = false, labelPosition = 'top', iconE
     )
   }
   return (
-    <div>
+    <div className={roWrap}>
       <label className={`label ${inline ? 'flex items-center gap-2 cursor-pointer' : ''}`}>
         {inline ? (
-          <>{children}{iconEl && React.createElement(iconEl, { className: 'h-3.5 w-3.5 text-indigo-400 inline-block mr-1 align-middle' })}{config.label}{config.required && <span className="text-red-500">*</span>}</>
+          <>
+            {children}
+            {iconEl && React.createElement(iconEl, { className: 'h-3.5 w-3.5 text-indigo-400 inline-block mr-1 align-middle' })}
+            <span className={disabled ? 'text-slate-400' : ''}>{config.label}</span>
+            {config.required && <span className="text-red-500">*</span>}
+            {disabled && <Lock className="h-3 w-3 text-slate-400 inline-block ml-1 align-middle" />}
+          </>
         ) : (
-          <>{iconEl && React.createElement(iconEl, { className: 'h-3.5 w-3.5 text-indigo-400 inline-block mr-1 align-middle' })}{config.label}{config.required && <span className="text-red-500 ml-0.5">*</span>}</>
+          <>
+            {iconEl && React.createElement(iconEl, { className: 'h-3.5 w-3.5 text-indigo-400 inline-block mr-1 align-middle' })}
+            <span className={disabled ? 'text-slate-400' : ''}>{config.label}</span>
+            {config.required && <span className="text-red-500 ml-0.5">*</span>}
+            {disabled && <Lock className="h-3 w-3 text-slate-400 inline-block ml-1 align-middle" />}
+          </>
         )}
       </label>
       {!inline && children}

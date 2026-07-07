@@ -403,15 +403,29 @@ function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formTy
       </div>
 
       {/* Default Value — pre-filled when creating a new record */}
-      <FieldRow label="Default Value">
+      <div className="rounded-xl border border-slate-200 p-3 bg-slate-50">
+        <div className="flex items-center justify-between mb-2">
+          <p className="text-xs font-semibold text-slate-600">
+            Default Value
+            <span className="font-normal text-slate-400 ml-1">(new record only)</span>
+          </p>
+          {form.default_value && (
+            <span className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md font-mono truncate max-w-[8rem]">
+              {form.default_value}
+            </span>
+          )}
+        </div>
         <input
           type="text"
           value={form.default_value || ''}
           onChange={e => set('default_value', e.target.value)}
-          placeholder="Pre-filled value on new record…"
-          className="input-base text-sm"
+          placeholder="e.g. General, Active, 0…"
+          className="input-base text-sm w-full"
         />
-      </FieldRow>
+        <p className="text-xs text-slate-400 mt-1.5 leading-relaxed">
+          Pre-fills this field when opening a new record. Ignored on edit.
+        </p>
+      </div>
 
       {/* Character case — only for free-text fields */}
       {['VARCHAR', 'TEXT'].includes(col.data_type) && !col.ref_type && (

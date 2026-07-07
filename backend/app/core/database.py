@@ -222,6 +222,7 @@ async def run_migrations():
         # ── Display extras ────────────────────────────────────────────────────
         "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS exclude_from_save BOOLEAN DEFAULT FALSE",
         "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS field_icon VARCHAR(50) DEFAULT NULL",
+        "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS default_value VARCHAR(200) DEFAULT NULL",
     ]
     async with engine.begin() as conn:
         for sql in migrations:

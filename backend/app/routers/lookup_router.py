@@ -333,6 +333,34 @@ async def run_lookup(
         raise HTTPException(status_code=400, detail=f"Query error: {str(e)[:300]}")
 
 
+# ─── Resolve a single FK id → display name ────────────────────────────────────
+
+@router.get("/lookups/{lookup_code}/resolve")
+async def resolve_lookup_item(
+    lookup_code: str,
+    id: int,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """Return {id, display} for a single id from a named lookup (used by list-page cells)."""
+    result = await db.execute(
+        text("SELECT sql_template FROM cfg_gen_lookups WHERE lookup_code = :code AND is_active = TRUE"),
+        {"code": lookup_code}
+    )
+    row = result.fetchone()
+    if not row:
+        return {"id": id, "display": str(id)}
+    sql = row[0]
+    wrapped = f"SELECT * FROM ({sql}) _sub WHERE _sub.id = :_resolve_id"
+    try:
+        rows = await _run_sql(db, wrapped, {"_resolve_id": id}, limit=1)
+        if rows:
+            return {"id": id, "display": rows[0].get("display", str(id))}
+        return {"id": id, "display": str(id)}
+    except Exception:
+        return {"id": id, "display": str(id)}
+
+
 # ─── AI Lookup Generator ──────────────────────────────────────────────────────
 
 class LookupAskIn(BaseModel):

@@ -19,6 +19,10 @@ export default function LookupLabel({ refType, refTarget, id, displayFields, fal
     queryKey: ['lookup-label', refType, refTarget, id, displayFields],
     queryFn: async () => {
       if (!id && id !== 0) return null
+      if (refType === 'LOOKUP') {
+        const res = await client.get(`/lookups/${refTarget}/resolve?id=${id}`)
+        return res.data?.display ?? null
+      }
       const url = refType === 'MASTER'
         ? `/masters/${refTarget}/lookup?id=${id}${displayFields ? '&display_fields=' + encodeURIComponent(displayFields) : ''}`
         : `/forms/${refTarget.replace(/_/g, '-')}/lookup?id=${id}`

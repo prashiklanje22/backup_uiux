@@ -75,6 +75,12 @@ export function {{ class_name }}ListPageBase({ extraFilters, extraActions, extra
     queryFn:  () => client.get('/forms/{{ col.ref_target | replace("_", "-") }}/lookup', { params: { status: '{{ col.ref_filter or "APPROVED" }}', limit: 200 } }).then(r => r.data),
     staleTime: 5 * 60 * 1000,
   })
+{% elif col.ref_type == 'LOOKUP' and col.ref_target %}
+  const { data: {{ col.column_code }}_opts = [] } = useQuery({
+    queryKey: ['filter-opts-{{ col.column_code }}'],
+    queryFn:  () => client.get('/lookups/{{ col.ref_target }}', { params: { limit: 500 } }).then(r => r.data),
+    staleTime: 5 * 60 * 1000,
+  })
 {% endif %}
 {% endfor %}
 
@@ -172,6 +178,18 @@ export function {{ class_name }}ListPageBase({ extraFilters, extraActions, extra
           ))}
         </select>
 {% elif col.ref_type == 'FORM' and col.ref_target %}
+        {/* {{ col.column_label }} filter */}
+        <select
+          value={activeFilters['{{ col.column_code }}'] ?? ''}
+          onChange={e => setFilter('{{ col.column_code }}', e.target.value ? Number(e.target.value) : '')}
+          className="input sm:w-48"
+        >
+          <option value="">All {{ col.column_label }}</option>
+          {({{ col.column_code }}_opts || []).map(opt => (
+            <option key={opt.id} value={opt.id}>{opt.display}</option>
+          ))}
+        </select>
+{% elif col.ref_type == 'LOOKUP' and col.ref_target %}
         {/* {{ col.column_label }} filter */}
         <select
           value={activeFilters['{{ col.column_code }}'] ?? ''}
@@ -285,6 +303,8 @@ export function {{ class_name }}ListPageBase({ extraFilters, extraActions, extra
                     <LookupLabel refType="MASTER" refTarget="{{ col.ref_target }}" id={row.{{ col.column_code }}}{{ ' displayFields="' + col.ref_display + '"' if col.ref_display else '' }} />
 {% elif col.ref_type == 'FORM' and col.ref_target %}
                     <LookupLabel refType="FORM" refTarget="{{ col.ref_target }}" id={row.{{ col.column_code }}} />
+{% elif col.ref_type == 'LOOKUP' and col.ref_target %}
+                    <LookupLabel refType="LOOKUP" refTarget="{{ col.ref_target }}" id={row.{{ col.column_code }}} />
 {% elif col.data_type == 'DATE' or col.data_type == 'TIMESTAMP' %}
                     {row.{{ col.column_code }} ? new Date(row.{{ col.column_code }}).toLocaleDateString('en-IN') : '—'}
 {% elif col.data_type == 'NUMERIC' %}

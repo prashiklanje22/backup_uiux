@@ -203,6 +203,25 @@ async def run_migrations():
         "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS list_show_sr_no BOOLEAN DEFAULT NULL",
         # ── Custom master: configurable dropdown limit ─────────────────────────
         "ALTER TABLE cfg_custom_masters ADD COLUMN IF NOT EXISTS lookup_limit INTEGER DEFAULT NULL",
+        # ── List page extra toggles ───────────────────────────────────────────
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS list_show_ref BOOLEAN DEFAULT NULL",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS list_show_status BOOLEAN DEFAULT NULL",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS list_show_date BOOLEAN DEFAULT NULL",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS section_order JSONB DEFAULT NULL",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS t_code_id BIGINT DEFAULT NULL",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS doc_series_id BIGINT DEFAULT NULL",
+        # ── Column-level field behaviour ──────────────────────────────────────
+        "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS is_encrypted BOOLEAN DEFAULT FALSE",
+        "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS is_readonly BOOLEAN DEFAULT FALSE",
+        "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS char_case VARCHAR(10) DEFAULT NULL",
+        "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS lov_mapping JSONB DEFAULT NULL",
+        # ── Composite / grouped sub-field ─────────────────────────────────────
+        "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS group_code VARCHAR(50) DEFAULT NULL",
+        "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS group_label VARCHAR(200) DEFAULT NULL",
+        "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS sub_width VARCHAR(30) DEFAULT NULL",
+        # ── Display extras ────────────────────────────────────────────────────
+        "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS exclude_from_save BOOLEAN DEFAULT FALSE",
+        "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS field_icon VARCHAR(50) DEFAULT NULL",
     ]
     async with engine.begin() as conn:
         for sql in migrations:

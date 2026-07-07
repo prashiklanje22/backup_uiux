@@ -53,6 +53,7 @@ const FIELD_CONFIG = {
     subWidth:         '{{ col.sub_width or "flex-1" }}',
     excludeFromSave:  {{ 'true' if col.exclude_from_save else 'false' }},
     fieldIcon:        {{ ('\''+col.field_icon+'\'') if col.field_icon else 'null' }},
+    defaultValue:     {{ col.default_value | tojson if col.default_value else 'null' }},
   },
 {% endfor %}
 }
@@ -328,6 +329,16 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
 
   // ── Validation ──────────────────────────────────────────────────────────
   const { validateAll, getDateConstraints, getDateDefault, rules } = useFormValidation('{{ table.table_code }}', FIELD_CONFIG)
+
+  // Apply static defaultValue fields when creating a new record
+  useEffect(() => {
+    if (!isNew) return
+    const defaults = {}
+    Object.values(FIELD_CONFIG).forEach(cfg => {
+      if (cfg.defaultValue != null && form[cfg.code] == null) defaults[cfg.code] = cfg.defaultValue
+    })
+    if (Object.keys(defaults).length) setForm(f => ({ ...f, ...defaults }))
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Apply DEFAULT_DATE values when creating a new record (runs once when rules load)
   useEffect(() => {

@@ -127,7 +127,7 @@ function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formTy
                          'is_required','show_in_form','show_in_list','is_list_filter','filter_operator',
                          'filter_option_source','filter_option_sql','filter_seeds','filter_seed_lock',
                          'is_readonly','char_case','section_name','is_encrypted',
-                         'exclude_from_save','field_icon']
+                         'exclude_from_save','field_icon','default_value']
   const [filterTest, setFilterTest] = useState(null)   // {loading, error, columns, rows}
   const runFilterTest = async () => {
     setFilterTest({ loading: true })
@@ -402,6 +402,17 @@ function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formTy
         </div>
       </div>
 
+      {/* Default Value — pre-filled when creating a new record */}
+      <FieldRow label="Default Value">
+        <input
+          type="text"
+          value={form.default_value || ''}
+          onChange={e => set('default_value', e.target.value)}
+          placeholder="Pre-filled value on new record…"
+          className="input-base text-sm"
+        />
+      </FieldRow>
+
       {/* Character case — only for free-text fields */}
       {['VARCHAR', 'TEXT'].includes(col.data_type) && !col.ref_type && (
         <FieldRow label="Character Case">
@@ -473,6 +484,7 @@ function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formTy
             is_readonly: form.is_readonly,
             exclude_from_save: !!form.exclude_from_save,
             field_icon: form.field_icon || null,
+            default_value: form.default_value || null,
             char_case: form.char_case === 'any' ? null : form.char_case,
             section_name: form.section_name, is_encrypted: form.is_encrypted,
           })
@@ -1866,6 +1878,9 @@ export default function FieldConfigPanel({ col, tableCode, allColumns, onSave, i
     char_case:      col.char_case     || 'any',
     section_name:   col.section_name || 'Details',
     is_encrypted:   col.is_encrypted || false,
+    exclude_from_save: col.exclude_from_save || false,
+    field_icon:     col.field_icon    || null,
+    default_value:  col.default_value || '',
   })
 
   useEffect(() => {
@@ -1887,6 +1902,9 @@ export default function FieldConfigPanel({ col, tableCode, allColumns, onSave, i
       char_case:      col.char_case     || 'any',
       section_name:   col.section_name || 'Details',
       is_encrypted:   col.is_encrypted || false,
+      exclude_from_save: col.exclude_from_save || false,
+      field_icon:     col.field_icon    || null,
+      default_value:  col.default_value || '',
     })
   }, [col.id])
 

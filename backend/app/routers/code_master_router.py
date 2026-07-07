@@ -324,6 +324,22 @@ async def delete_code(
     await db.commit()
 
 
+# ─── Resolve a single code_mst_id → display name (used by list-page cells) ──
+
+@router.get("/resolve/{code_mst_id}")
+async def resolve_code(
+    code_mst_id: int,
+    db:  AsyncSession = Depends(get_db),
+    _cu: AuthUser     = Depends(get_current_user),
+):
+    result = await db.execute(select(CodeMaster).where(CodeMaster.code_mst_id == code_mst_id))
+    c = result.scalars().first()
+    if not c:
+        return {"id": code_mst_id, "display": str(code_mst_id)}
+    display = f"{c.code_desc} ({c.display_code})" if c.display_code else c.code_desc
+    return {"id": code_mst_id, "display": display}
+
+
 # ─── Public — fetch by group_id (used by forms for dropdowns) ────────────────
 
 @router.get("/by-group/{group_id}")

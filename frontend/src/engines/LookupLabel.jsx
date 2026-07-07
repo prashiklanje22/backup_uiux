@@ -23,6 +23,10 @@ export default function LookupLabel({ refType, refTarget, id, displayFields, fal
         const res = await client.get(`/lookups/${refTarget}/resolve?id=${id}`)
         return res.data?.display ?? null
       }
+      if (refType === 'CODE_MASTER') {
+        const res = await client.get(`/code-master/resolve/${id}`)
+        return res.data?.display ?? null
+      }
       const url = refType === 'MASTER'
         ? `/masters/${refTarget}/lookup?id=${id}${displayFields ? '&display_fields=' + encodeURIComponent(displayFields) : ''}`
         : `/forms/${refTarget.replace(/_/g, '-')}/lookup?id=${id}`

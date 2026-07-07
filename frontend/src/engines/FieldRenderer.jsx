@@ -1,5 +1,4 @@
 import React from 'react'
-import { Lock } from 'lucide-react'
 import SearchableDropdown from './SearchableDropdown'
 import MultiSelectDropdown from './MultiSelectDropdown'
 import LovGridDropdown from './LovGridDropdown'
@@ -527,7 +526,6 @@ function FieldWrap({ config, error, inline = false, labelPosition = 'top', iconE
           {iconEl && React.createElement(iconEl, { className: 'h-3.5 w-3.5 text-indigo-400 inline-block mr-1 align-middle' })}
           <span className={disabled ? 'text-slate-400' : ''}>{config.label}</span>
           {config.required && <span className="text-red-500 ml-0.5">*</span>}
-          {disabled && <Lock className="h-3 w-3 text-slate-400 inline-block ml-1 align-middle" />}
         </label>
         <div style={{ flex: 1, minWidth: 0 }}>
           {children}
@@ -548,14 +546,12 @@ function FieldWrap({ config, error, inline = false, labelPosition = 'top', iconE
             {iconEl && React.createElement(iconEl, { className: 'h-3.5 w-3.5 text-indigo-400 inline-block mr-1 align-middle' })}
             <span className={disabled ? 'text-slate-400' : ''}>{config.label}</span>
             {config.required && <span className="text-red-500">*</span>}
-            {disabled && <Lock className="h-3 w-3 text-slate-400 inline-block ml-1 align-middle" />}
           </>
         ) : (
           <>
             {iconEl && React.createElement(iconEl, { className: 'h-3.5 w-3.5 text-indigo-400 inline-block mr-1 align-middle' })}
             <span className={disabled ? 'text-slate-400' : ''}>{config.label}</span>
             {config.required && <span className="text-red-500 ml-0.5">*</span>}
-            {disabled && <Lock className="h-3 w-3 text-slate-400 inline-block ml-1 align-middle" />}
           </>
         )}
       </label>

@@ -25,6 +25,28 @@ const STATUS_COLORS = {
 // SELF insert mode they are this form's own columns; in TARGET mode they are the
 // target table's columns (records save there, seeded from the filters).
 const FIELD_CONFIG = {
+  los_addr_type: {
+    code:             'los_addr_type',
+    label:            'Address Type',
+    dataType:         'VARCHAR',
+    refType:          null,
+    refTarget:        null,
+    refFilter:        null,
+    refDisplayFields: null,
+    staticOptions:    null,
+    refConfig:        null,
+    required:         true,
+    readonly:         false,
+    charCase:         'any',
+    helpText:         null,
+    section:          'Details',
+    colSpan:          2,
+    placeholder:      null,
+    isMultiSelect:    false,
+    lookupLimit:      null,
+    codeSnippet:      null,
+    lovMapping:       {},
+  },
   customer_id: {
     code:             'customer_id',
     label:            'Customer',
@@ -123,6 +145,14 @@ const _ADD_VISIBLE = true
 const _PAGE_SIZE   = 25
 const _LABEL_POS   = 'top'
 
+// ─── Search / Clear button config ────────────────────────────────────────────
+const _SEARCH_LABEL = 'Search'
+const _CLEAR_LABEL  = 'Clear'
+const _SEARCH_COLOR = ''
+const _SEARCH_STYLE = 'filled'
+// ─── Custom display columns — overrides show_in_list cols in results table ──
+const _DISPLAY_COLS = null
+
 // ─── Linked-grid config — where Add writes, and which filters seed it ─────────
 const _INSERT_MODE  = 'SELF'      // SELF | TARGET
 const _INSERT_KEBAB = 'cust-address'           // form whose /records endpoint handles CRUD
@@ -154,6 +184,9 @@ const _HEADER_STYLE = _HS === 'solid'
   ? { background: 'transparent' }
   : { background: `linear-gradient(135deg, ${_GRAD_FROM} 0%, ${_PRIMARY} 100%)`, boxShadow: `0 2px 14px ${_PRIMARY}55` }
 const _HEADER_LIGHT = _HS === 'minimal' || _HS === 'none'
+const _searchBtnStyle = _SEARCH_STYLE === 'outline'
+  ? { borderColor: _SEARCH_COLOR || _PRIMARY, color: _SEARCH_COLOR || _PRIMARY }
+  : { background: _SEARCH_COLOR || _PRIMARY }
 
 // ─── Toast ────────────────────────────────────────────────────────────────────
 function useToast() {
@@ -263,6 +296,17 @@ export function CustAddressListPageBase({ extraFilters, extraActions }) {
       ? String(va).localeCompare(String(vb), 'en', { numeric: true })
       : String(vb).localeCompare(String(va), 'en', { numeric: true })
   }) : items
+
+  // In RAW_SQL mode, auto-derive grid columns from the query result's column names
+  // (alias names in the SELECT become the headers). Falls back to JSON _DISPLAY_COLS
+  // if explicitly configured, or to the Jinja2-rendered list_columns otherwise.
+  const effectiveCols = _DISPLAY_COLS
+    ?? (_QUERY_MODE === 'RAW_SQL' && sortedItems.length > 0
+        ? Object.keys(sortedItems[0]).map(k => ({
+            key:   k,
+            label: k.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
+          }))
+        : null)
 
   // ── Cascade-filter dependency rules (for FieldRenderer in modal) ──────────
   const { data: cascadeRules = [] } = useQuery({
@@ -459,13 +503,19 @@ export function CustAddressListPageBase({ extraFilters, extraActions }) {
 
             {extraFilters}
 
-            {_APPLY_MODE === 'BUTTON' && (
-              <button onClick={applyNow} className="px-4 py-2 rounded-lg text-sm font-semibold text-white flex items-center gap-1.5" style={{ background: _PRIMARY }}>
-                <Search className="h-4 w-4" /> Search
-              </button>
-            )}
-            <button onClick={clearFilters} className="px-3 py-2 rounded-lg text-sm font-medium text-slate-500 hover:bg-slate-100 transition-colors">Clear</button>
-            {_ADD_POS === 'FILTER_RIGHT' && <div className="sm:ml-auto">{addBtn}</div>}
+            <div className="sm:ml-auto flex items-center gap-2">
+              {_APPLY_MODE === 'BUTTON' && (
+                <button onClick={applyNow}
+                  className={`px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5 transition-colors ${_SEARCH_STYLE === 'outline' ? 'border-2 bg-transparent' : 'text-white'}`}
+                  style={_searchBtnStyle}>
+                  <Search className="h-4 w-4" /> {_SEARCH_LABEL}
+                </button>
+              )}
+              {_CLEAR_LABEL && (
+                <button onClick={clearFilters} className="px-3 py-2 rounded-lg text-sm font-medium text-slate-500 hover:bg-slate-100 transition-colors">{_CLEAR_LABEL}</button>
+              )}
+              {_ADD_POS === 'FILTER_RIGHT' && addBtn}
+            </div>
           </div>
         </div>
 
@@ -505,22 +555,33 @@ export function CustAddressListPageBase({ extraFilters, extraActions }) {
             <table className="min-w-full">
               <thead>
                 <tr className="bg-slate-100/80 border-b border-slate-200">
-                  <th onClick={() => toggleSort('id')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
-                    <div className="flex items-center gap-1">Reference <SortIcon col="id" /></div>
-                  </th>
-                  <th onClick={() => toggleSort('customer_id')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
-                    <div className="flex items-center gap-1">Customer <SortIcon col="customer_id" /></div>
-                  </th>
-                  <th onClick={() => toggleSort('line1')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
-                    <div className="flex items-center gap-1">Address Line 1 <SortIcon col="line1" /></div>
-                  </th>
-                  <th onClick={() => toggleSort('city')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
-                    <div className="flex items-center gap-1">City <SortIcon col="city" /></div>
-                  </th>
-                  <th onClick={() => toggleSort('pincode')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
-                    <div className="flex items-center gap-1">Pincode <SortIcon col="pincode" /></div>
-                  </th>
-                  <th className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left">Status</th>
+                  {effectiveCols ? (
+                    effectiveCols.map(dc => (
+                      <th key={dc.key} onClick={() => toggleSort(dc.key)} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
+                        <div className="flex items-center gap-1">{dc.label} <SortIcon col={dc.key} /></div>
+                      </th>
+                    ))
+                  ) : (<>
+                    <th onClick={() => toggleSort('id')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
+                      <div className="flex items-center gap-1">Reference <SortIcon col="id" /></div>
+                    </th>
+                    <th onClick={() => toggleSort('los_addr_type')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
+                      <div className="flex items-center gap-1">Address Type <SortIcon col="los_addr_type" /></div>
+                    </th>
+                    <th onClick={() => toggleSort('customer_id')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
+                      <div className="flex items-center gap-1">Customer <SortIcon col="customer_id" /></div>
+                    </th>
+                    <th onClick={() => toggleSort('line1')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
+                      <div className="flex items-center gap-1">Address Line 1 <SortIcon col="line1" /></div>
+                    </th>
+                    <th onClick={() => toggleSort('city')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
+                      <div className="flex items-center gap-1">City <SortIcon col="city" /></div>
+                    </th>
+                    <th onClick={() => toggleSort('pincode')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
+                      <div className="flex items-center gap-1">Pincode <SortIcon col="pincode" /></div>
+                    </th>
+                    <th className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left">Status</th>
+                  </>)}
                   <th className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-right">Actions</th>
                 </tr>
               </thead>
@@ -531,7 +592,15 @@ export function CustAddressListPageBase({ extraFilters, extraActions }) {
                     className="cursor-pointer transition-colors"
                     style={{ background: _ZEBRA && _idx % 2 === 1 ? '#f8fafc' : undefined }}                    onMouseEnter={e => e.currentTarget.style.background = `${_PRIMARY}12`}
                     onMouseLeave={e => e.currentTarget.style.background = _ZEBRA && _idx % 2 === 1 ? '#f8fafc' : ''}>
+                  {effectiveCols ? (
+                    effectiveCols.map(dc => (
+                      <td key={dc.key} className="px-4 py-2.5 text-sm text-slate-700">{row[dc.key] ?? '—'}</td>
+                    ))
+                  ) : (<>
                     <td className="px-4 py-2.5 text-sm font-semibold text-indigo-600">{row.record_number || `#${row.id}`}</td>
+                    <td className="px-4 py-2.5 text-sm text-slate-700">
+                      {row.los_addr_type ?? '—'}
+                    </td>
                     <td className="px-4 py-2.5 text-sm text-slate-700">
                       {row.customer_id ?? '—'}
                     </td>
@@ -547,6 +616,7 @@ export function CustAddressListPageBase({ extraFilters, extraActions }) {
                     <td className="px-4 py-2.5">
                       <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${STATUS_COLORS[row.status] || 'bg-slate-100 text-slate-600'}`}>{row.status}</span>
                     </td>
+                  </>)}
                     <td className="px-4 py-2.5 text-right whitespace-nowrap" onClick={e => e.stopPropagation()}>
                       <button onClick={() => openEdit(row)} className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium text-slate-600 hover:bg-slate-100 transition-colors" title="Edit">
                         <Pencil className="h-3.5 w-3.5" />
@@ -592,6 +662,27 @@ export function CustAddressListPageBase({ extraFilters, extraActions }) {
 
             {/* Modal body */}
             <div className="flex-1 overflow-y-auto p-6">
+              <div className="mb-6 last:mb-0">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Details</h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="">
+                    <FieldRenderer
+                      config={FIELD_CONFIG['los_addr_type']}
+                      value={form['los_addr_type'] ?? null}
+                      onChange={v => set('los_addr_type', v)}
+                      error={errors['los_addr_type']}
+                      disabled={saving || lockedFields.has('los_addr_type') || FIELD_CONFIG['los_addr_type'].readonly}
+                      onFormRefSelected={handleFormRefSelected}
+                      onLovSelect={handleLovSelect}
+                      formValues={form}
+                      cascadeRules={cascadeRules}
+                      fieldConfigs={FIELD_CONFIG}
+                      labelPosition={_LABEL_POS}
+                      {...(FIELD_CONFIG['los_addr_type'].dataType === 'DATE' ? getDateConstraints('los_addr_type') : {})}
+                    />
+                  </div>
+                </div>
+              </div>
               <div className="mb-6 last:mb-0">
                 <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">Address</h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

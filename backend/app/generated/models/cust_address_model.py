@@ -16,6 +16,7 @@ class FormCustAddress(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     record_number: Mapped[Optional[str]] = mapped_column(String(50), unique=True, nullable=True)
+    los_addr_type: Mapped[str] = mapped_column(String(255), nullable=False)
     customer_id: Mapped[int] = mapped_column(Integer, nullable=False)
     line1: Mapped[str] = mapped_column(String(255), nullable=False)
     city: Mapped[Optional[str]] = mapped_column(String(255))

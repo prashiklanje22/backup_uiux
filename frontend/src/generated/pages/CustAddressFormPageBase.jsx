@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Save, Send, CheckCircle, RotateCcw, XCircle, Loader2, X, AlertCircle, ChevronDown, Users, FileText, DollarSign, MapPin, Phone, Calendar, Briefcase, Settings2, Star, Info, CreditCard, Building2 } from 'lucide-react'
+import { ArrowLeft, Save, Send, CheckCircle, RotateCcw, XCircle, Loader2, X, AlertCircle, ChevronDown, Users, FileText, DollarSign, MapPin, Phone, Calendar, Briefcase, Settings2, Star, Info, CreditCard, Building2, Tag, UserCircle, Hash, Globe, Clock, Layers, Award, Bookmark, ShieldCheck, Package, Zap, BadgeCheck, Fingerprint } from 'lucide-react'
 import FieldRenderer from '../../engines/FieldRenderer'
 import { useFormValidation } from '../../engines/useFormValidation'
 import WorkflowTimeline from '../../engines/WorkflowTimeline'
@@ -16,6 +16,34 @@ const VARIANT_FIXED = {}
 
 // ─── Column metadata (used by FieldRenderer) ─────────────────────────────────
 const FIELD_CONFIG = {
+  los_addr_type: {
+    code:             'los_addr_type',
+    label:            'Address Type',
+    dataType:         'VARCHAR',
+    refType:          null,
+    refTarget:        null,
+    refFilter:        null,
+    refDisplayFields: null,
+    staticOptions:    null,
+    refConfig:        null,
+    required:         true,
+    readonly:         false,
+    charCase:         'any',
+    helpText:         null,
+    section:          'Details',
+    colSpan:          2,
+    placeholder:      null,
+    isMultiSelect:    false,
+    lookupLimit:      null,
+    codeSnippet:      null,
+    lovMapping:       {},
+    groupCode:        null,
+    groupLabel:       null,
+    subWidth:         'flex-1',
+    excludeFromSave:  false,
+    fieldIcon:        null,
+    defaultValue:     null,
+  },
   customer_id: {
     code:             'customer_id',
     label:            'Customer',
@@ -37,6 +65,12 @@ const FIELD_CONFIG = {
     lookupLimit:      null,
     codeSnippet:      null,
     lovMapping:       {},
+    groupCode:        null,
+    groupLabel:       null,
+    subWidth:         'flex-1',
+    excludeFromSave:  false,
+    fieldIcon:        null,
+    defaultValue:     null,
   },
   line1: {
     code:             'line1',
@@ -59,6 +93,12 @@ const FIELD_CONFIG = {
     lookupLimit:      null,
     codeSnippet:      null,
     lovMapping:       {},
+    groupCode:        null,
+    groupLabel:       null,
+    subWidth:         'flex-1',
+    excludeFromSave:  false,
+    fieldIcon:        null,
+    defaultValue:     null,
   },
   city: {
     code:             'city',
@@ -81,6 +121,12 @@ const FIELD_CONFIG = {
     lookupLimit:      null,
     codeSnippet:      null,
     lovMapping:       {},
+    groupCode:        null,
+    groupLabel:       null,
+    subWidth:         'flex-1',
+    excludeFromSave:  false,
+    fieldIcon:        null,
+    defaultValue:     null,
   },
   pincode: {
     code:             'pincode',
@@ -103,11 +149,38 @@ const FIELD_CONFIG = {
     lookupLimit:      null,
     codeSnippet:      null,
     lovMapping:       {},
+    groupCode:        null,
+    groupLabel:       null,
+    subWidth:         'flex-1',
+    excludeFromSave:  false,
+    fieldIcon:        null,
+    defaultValue:     null,
   },
 }
 
 // ─── Sections in designer-specified order ────────────────────────────────────
-const SECTIONS = ["Address"]
+const SECTIONS = ["Details", "Address"]
+
+// ─── Composite group slot builder ─────────────────────────────────────────────
+// Groups columns that share a group_code into a single row-slot; ungrouped
+// columns get their own slot. Preserves the column order_index ordering.
+const _buildSlots = (fields) => {
+  const slots = [], seen = {}
+  fields.forEach(f => {
+    if (!f.groupCode) { slots.push({ isGroup: false, cfg: f }); return }
+    if (!seen[f.groupCode]) {
+      seen[f.groupCode] = { isGroup: true, groupCode: f.groupCode, groupLabel: f.groupLabel, colSpan: f.colSpan || 1, fields: [] }
+      slots.push(seen[f.groupCode])
+    }
+    const g = seen[f.groupCode]
+    if (f.groupLabel && !g.groupLabel) g.groupLabel = f.groupLabel
+    if ((f.colSpan || 1) > g.colSpan) g.colSpan = f.colSpan || 1
+    g.fields.push(f)
+  })
+  return slots
+}
+const _ICON_MAP = { Tag, UserCircle, Hash, Globe, Clock, Layers, Award, Bookmark, ShieldCheck, Package, Zap, BadgeCheck, Fingerprint, Users, FileText, DollarSign, MapPin, Phone, Calendar, Briefcase, Settings2, Star, Info, CreditCard, Building2 }
+const _FIcon = (name) => name && _ICON_MAP[name] || null
 
 // ─── UI Theme — baked in at generation time ───────────────────────────────────
 const FORM_THEME = {
@@ -357,6 +430,16 @@ export function CustAddressFormPageBase({ extraFields, onAfterSave }) {
   // ── Validation ──────────────────────────────────────────────────────────
   const { validateAll, getDateConstraints, getDateDefault, rules } = useFormValidation('cust_address', FIELD_CONFIG)
 
+  // Apply static defaultValue fields when creating a new record
+  useEffect(() => {
+    if (!isNew) return
+    const defaults = {}
+    Object.values(FIELD_CONFIG).forEach(cfg => {
+      if (cfg.defaultValue != null && form[cfg.code] == null) defaults[cfg.code] = cfg.defaultValue
+    })
+    if (Object.keys(defaults).length) setForm(f => ({ ...f, ...defaults }))
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
   // Apply DEFAULT_DATE values when creating a new record (runs once when rules load)
   useEffect(() => {
     if (!isNew || !rules.length) return
@@ -470,7 +553,7 @@ export function CustAddressFormPageBase({ extraFields, onAfterSave }) {
 
           <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
             {SAVE_BTN_POS !== 'BOTTOM' && !_isReadonly && (isNew || (hasWorkflow ? ['DRAFT', 'RETURNED'].includes(record?.status) : !READONLY_STATUSES.includes(record?.status))) && (
-              <button onClick={() => { if (validate()) saveMutation.mutate(form) }}
+              <button onClick={() => { if (validate()) saveMutation.mutate(Object.fromEntries(Object.entries(form).filter(([k]) => !FIELD_CONFIG[k]?.excludeFromSave))) }}
                 disabled={saveMutation.isPending}
                 className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-all hover:opacity-90 disabled:opacity-50"
                 style={_SAVE_BTN_STYLE}>
@@ -529,29 +612,63 @@ export function CustAddressFormPageBase({ extraFields, onAfterSave }) {
               </div>
               {!_isCollapsed && (
                 <div style={{ display: 'grid', gridTemplateColumns: `repeat(${FORM_THEME.formColumns}, minmax(0, 1fr))`, gap: '1.25rem' }}>
-                  {sectionFields.map(cfg => (
-                    <div key={cfg.code} style={{ gridColumn: `span ${Math.min(cfg.colSpan || 1, FORM_THEME.formColumns)} / span ${Math.min(cfg.colSpan || 1, FORM_THEME.formColumns)}` }}>
-                      <FieldRenderer
-                        config={cfg}
-                        value={form[cfg.code] ?? null}
-                        onChange={v => set(cfg.code, v)}
-                        error={errors[cfg.code]}
-                        disabled={isReadonly || lockedFields.has(cfg.code) || cfg.readonly}
-                        onFormRefSelected={handleFormRefSelected}
-                        onLovSelect={handleLovSelect}
-                        formValues={form}
-                        cascadeRules={cascadeRules}
-                        fieldConfigs={FIELD_CONFIG}
-                        labelPosition={FORM_THEME.labelPosition}
-                        {...(cfg.dataType === 'DATE' ? getDateConstraints(cfg.code) : {})}
-                      />
-                      {lockedFields.has(cfg.code) && !isReadonly && (
-                        <p className="text-xs mt-0.5 flex items-center gap-1" style={{ color: FORM_THEME.primaryColor }}>
-                          🔒 Auto-filled from parent record
-                        </p>
-                      )}
-                    </div>
-                  ))}
+                  {_buildSlots(sectionFields).map((slot, _si) => {
+                    if (!slot.isGroup) {
+                      const cfg = slot.cfg
+                      return (
+                        <div key={cfg.code} style={{ gridColumn: `span ${Math.min(cfg.colSpan || 1, FORM_THEME.formColumns)} / span ${Math.min(cfg.colSpan || 1, FORM_THEME.formColumns)}` }}>
+                          <FieldRenderer
+                            config={cfg}
+                            value={form[cfg.code] ?? null}
+                            onChange={v => set(cfg.code, v)}
+                            error={errors[cfg.code]}
+                            disabled={isReadonly || lockedFields.has(cfg.code) || cfg.readonly}
+                            onFormRefSelected={handleFormRefSelected}
+                            onLovSelect={handleLovSelect}
+                            formValues={form}
+                            cascadeRules={cascadeRules}
+                            fieldConfigs={FIELD_CONFIG}
+                            labelPosition={FORM_THEME.labelPosition}
+                            {...(cfg.dataType === 'DATE' ? getDateConstraints(cfg.code) : {})}
+                          />
+                          {lockedFields.has(cfg.code) && !isReadonly && (
+                            <p className="text-xs mt-0.5 flex items-center gap-1" style={{ color: FORM_THEME.primaryColor }}>
+                              🔒 Auto-filled from parent record
+                            </p>
+                          )}
+                        </div>
+                      )
+                    }
+                    // ── Composite group: sub-fields rendered side-by-side ──
+                    return (
+                      <div key={slot.groupCode} style={{ gridColumn: `span ${Math.min(slot.colSpan, FORM_THEME.formColumns)} / span ${Math.min(slot.colSpan, FORM_THEME.formColumns)}` }}>
+                        {slot.groupLabel && <p className="text-xs font-medium text-slate-700 mb-1.5">{slot.groupLabel}{slot.fields.some(s => s.required) && <span className="text-red-500 ml-0.5">*</span>}</p>}
+                        <div className="flex gap-2 items-start flex-wrap">
+                          {slot.fields.map(sub => (
+                            <div key={sub.code}
+                              className={sub.subWidth === 'flex-1' ? 'flex-1 min-w-0' : 'flex-shrink-0'}
+                              style={sub.subWidth && sub.subWidth !== 'flex-1' ? { width: sub.subWidth } : {}}>
+                              <FieldRenderer
+                                config={sub}
+                                value={form[sub.code] ?? null}
+                                onChange={v => set(sub.code, v)}
+                                error={errors[sub.code]}
+                                disabled={isReadonly || lockedFields.has(sub.code) || sub.readonly}
+                                onFormRefSelected={handleFormRefSelected}
+                                onLovSelect={handleLovSelect}
+                                formValues={form}
+                                cascadeRules={cascadeRules}
+                                fieldConfigs={FIELD_CONFIG}
+                                labelPosition="top"
+                                icon={_FIcon(sub.fieldIcon)}
+                                {...(sub.dataType === 'DATE' ? getDateConstraints(sub.code) : {})}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )
+                  })}
                 </div>
               )}
             </div>
@@ -567,7 +684,7 @@ export function CustAddressFormPageBase({ extraFields, onAfterSave }) {
       {/* ── Bottom Save Button ─────────────────────────────────────────── */}
       {SAVE_BTN_POS !== 'HEADER' && !_isReadonly && (isNew || (hasWorkflow ? ['DRAFT', 'RETURNED'].includes(record?.status) : !READONLY_STATUSES.includes(record?.status))) && (
         <div className="mt-5 flex justify-end">
-          <button onClick={() => { if (validate()) saveMutation.mutate(form) }}
+          <button onClick={() => { if (validate()) saveMutation.mutate(Object.fromEntries(Object.entries(form).filter(([k]) => !FIELD_CONFIG[k]?.excludeFromSave))) }}
             disabled={saveMutation.isPending}
             className="flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-semibold transition-all hover:opacity-90 disabled:opacity-50"
             style={_SAVE_BTN_STYLE}>

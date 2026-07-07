@@ -28,6 +28,7 @@ def _model():
 
 # ─── Schemas ─────────────────────────────────────────────────────────────────
 class CustAddressCreate(BaseModel):
+    los_addr_type: Optional[str] = None
     customer_id: Optional[float] = None
     line1: Optional[str] = None
     city: Optional[str] = None

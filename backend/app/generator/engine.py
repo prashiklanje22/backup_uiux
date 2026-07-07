@@ -94,7 +94,9 @@ def build_column_context(col: CfgGenColumn) -> dict:
         "fk_ref":        fk_ref,
         "fk_sa_ref":     fk_sa_ref,
         "ref_type":      col.ref_type,
-        "ref_target":    col.ref_target,
+        "ref_target":    (col.ref_config or {}).get('lookup_code') or col.ref_target
+                         if col.ref_type == 'LOOKUP'
+                         else col.ref_target,
         "ref_filter":    col.ref_filter,
         "ref_display":   col.ref_display_fields,
         "static_options": col.static_options,

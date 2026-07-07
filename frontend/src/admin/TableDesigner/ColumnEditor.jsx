@@ -82,6 +82,7 @@ const EMPTY = {
   is_shuttle_field: false,
   lookup_limit: null,
   is_readonly: false,
+  exclude_from_save: false,
   group_code: '', group_label: '', sub_width: 'flex-1',
 }
 
@@ -628,6 +629,10 @@ export default function ColumnEditor({ column, tableCode, formType, existingColu
             <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
               <input type="checkbox" checked={!!form.is_readonly} onChange={e => set('is_readonly', e.target.checked)} className="h-4 w-4 text-amber-500" />
               <span className={form.is_readonly ? 'text-amber-700 font-medium' : ''}>Read Only</span>
+            </label>
+            <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer" title="Value is excluded from the save payload — field is display-only and nothing is written to the database">
+              <input type="checkbox" checked={!!form.exclude_from_save} onChange={e => set('exclude_from_save', e.target.checked)} className="h-4 w-4 text-rose-500" />
+              <span className={form.exclude_from_save ? 'text-rose-700 font-medium' : ''}>Exclude from Save</span>
             </label>
             <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
               <input type="checkbox" checked={form.show_in_list} onChange={e => set('show_in_list', e.target.checked)} className="h-4 w-4 text-indigo-600" />

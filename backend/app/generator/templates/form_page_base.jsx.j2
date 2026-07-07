@@ -51,6 +51,7 @@ const FIELD_CONFIG = {
     groupCode:        {{ ('\''+col.group_code+'\'') if col.group_code else 'null' }},
     groupLabel:       {{ ('\''+col.group_label+'\'') if col.group_label and col.group_label != 'None' else 'null' }},
     subWidth:         '{{ col.sub_width or "flex-1" }}',
+    excludeFromSave:  {{ 'true' if col.exclude_from_save else 'false' }},
   },
 {% endfor %}
 }
@@ -438,7 +439,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
 
           <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
             {SAVE_BTN_POS !== 'BOTTOM' && !_isReadonly && (isNew || (hasWorkflow ? ['DRAFT', 'RETURNED'].includes(record?.status) : !READONLY_STATUSES.includes(record?.status))) && (
-              <button onClick={() => { if (validate()) saveMutation.mutate(form) }}
+              <button onClick={() => { if (validate()) saveMutation.mutate(Object.fromEntries(Object.entries(form).filter(([k]) => !FIELD_CONFIG[k]?.excludeFromSave))) }}
                 disabled={saveMutation.isPending}
                 className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-all hover:opacity-90 disabled:opacity-50"
                 style={_SAVE_BTN_STYLE}>
@@ -584,7 +585,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
       {/* ── Bottom Save Button ─────────────────────────────────────────── */}
       {SAVE_BTN_POS !== 'HEADER' && !_isReadonly && (isNew || (hasWorkflow ? ['DRAFT', 'RETURNED'].includes(record?.status) : !READONLY_STATUSES.includes(record?.status))) && (
         <div className="mt-5 flex justify-end">
-          <button onClick={() => { if (validate()) saveMutation.mutate(form) }}
+          <button onClick={() => { if (validate()) saveMutation.mutate(Object.fromEntries(Object.entries(form).filter(([k]) => !FIELD_CONFIG[k]?.excludeFromSave))) }}
             disabled={saveMutation.isPending}
             className="flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-semibold transition-all hover:opacity-90 disabled:opacity-50"
             style={_SAVE_BTN_STYLE}>

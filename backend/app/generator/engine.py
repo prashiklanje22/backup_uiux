@@ -119,9 +119,10 @@ def build_column_context(col: CfgGenColumn) -> dict:
         "is_readonly":     getattr(col, 'is_readonly',  False) or False,
         "char_case":       getattr(col, 'char_case', None) or None,
         "lov_mapping":     col.lov_mapping or {},
-        "group_code":      getattr(col, 'group_code',  None) or None,
-        "group_label":     getattr(col, 'group_label', None) or None,
-        "sub_width":       getattr(col, 'sub_width',   None) or 'flex-1',
+        "group_code":        getattr(col, 'group_code',        None)  or None,
+        "group_label":       getattr(col, 'group_label',       None)  or None,
+        "sub_width":         getattr(col, 'sub_width',         None)  or 'flex-1',
+        "exclude_from_save": getattr(col, 'exclude_from_save', False) or False,
     }
 
 

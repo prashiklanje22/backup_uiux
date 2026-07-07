@@ -125,6 +125,7 @@ class CfgGenColumn(Base):
     group_code:  Mapped[Optional[str]] = mapped_column(String(50),  nullable=True)  # columns sharing a code render side-by-side
     group_label: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)  # shared label above the group row
     sub_width:   Mapped[Optional[str]] = mapped_column(String(30),  nullable=True)  # CSS width of this sub-field (e.g. "80px", "flex-1")
+    exclude_from_save: Mapped[bool] = mapped_column(Boolean, default=False)         # strip this field from the submit payload (display-only)
     created_at: Mapped[DateTime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

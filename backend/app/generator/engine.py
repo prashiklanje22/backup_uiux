@@ -123,6 +123,7 @@ def build_column_context(col: CfgGenColumn) -> dict:
         "group_label":       getattr(col, 'group_label',       None)  or None,
         "sub_width":         getattr(col, 'sub_width',         None)  or 'flex-1',
         "exclude_from_save": getattr(col, 'exclude_from_save', False) or False,
+        "field_icon":        getattr(col, 'field_icon', None) or None,
     }
 
 

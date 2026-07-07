@@ -118,6 +118,7 @@ class ColumnCreate(BaseModel):
     group_label:         Optional[str]   = None   # shared label shown above the group row
     sub_width:           Optional[str]   = None   # CSS width of this sub-field ("80px", "flex-1", …)
     exclude_from_save:   bool            = False  # strip this field from the submit payload (display-only)
+    field_icon:          Optional[str]   = None   # Lucide icon name shown in the field label (e.g. "Tag", "UserCircle")
 
 
 # ─── Lookup endpoints ──────────────────────────────────────────────────────────
@@ -838,6 +839,7 @@ def _col_to_dict(c: CfgGenColumn) -> dict:
         "group_label":       getattr(c, 'group_label', None) or None,
         "sub_width":         getattr(c, 'sub_width',   None) or None,
         "exclude_from_save": getattr(c, 'exclude_from_save', False) or False,
+        "field_icon":        getattr(c, 'field_icon', None) or None,
         "created_at":        c.created_at.isoformat() if c.created_at else None,
     }
 

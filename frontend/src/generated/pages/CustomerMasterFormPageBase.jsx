@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Save, Send, CheckCircle, RotateCcw, XCircle, Loader2, X, AlertCircle, ChevronDown, Users, FileText, DollarSign, MapPin, Phone, Calendar, Briefcase, Settings2, Star, Info, CreditCard, Building2 } from 'lucide-react'
+import { ArrowLeft, Save, Send, CheckCircle, RotateCcw, XCircle, Loader2, X, AlertCircle, ChevronDown, Users, FileText, DollarSign, MapPin, Phone, Calendar, Briefcase, Settings2, Star, Info, CreditCard, Building2, Tag, UserCircle, Hash, Globe, Clock, Layers, Award, Bookmark, ShieldCheck, Package, Zap, BadgeCheck, Fingerprint } from 'lucide-react'
 import FieldRenderer from '../../engines/FieldRenderer'
 import { useFormValidation } from '../../engines/useFormValidation'
 import WorkflowTimeline from '../../engines/WorkflowTimeline'
@@ -40,6 +40,8 @@ const FIELD_CONFIG = {
     groupCode:        null,
     groupLabel:       null,
     subWidth:         'flex-1',
+    excludeFromSave:  false,
+    fieldIcon:        null,
   },
   phone: {
     code:             'phone',
@@ -65,6 +67,8 @@ const FIELD_CONFIG = {
     groupCode:        null,
     groupLabel:       null,
     subWidth:         'flex-1',
+    excludeFromSave:  false,
+    fieldIcon:        null,
   },
   email: {
     code:             'email',
@@ -90,6 +94,8 @@ const FIELD_CONFIG = {
     groupCode:        null,
     groupLabel:       null,
     subWidth:         'flex-1',
+    excludeFromSave:  false,
+    fieldIcon:        null,
   },
   city: {
     code:             'city',
@@ -115,6 +121,8 @@ const FIELD_CONFIG = {
     groupCode:        null,
     groupLabel:       null,
     subWidth:         'flex-1',
+    excludeFromSave:  false,
+    fieldIcon:        null,
   },
   customer_type: {
     code:             'customer_type',
@@ -140,6 +148,8 @@ const FIELD_CONFIG = {
     groupCode:        null,
     groupLabel:       null,
     subWidth:         'flex-1',
+    excludeFromSave:  false,
+    fieldIcon:        null,
   },
   profile_type_lbl: {
     code:             'profile_type_lbl',
@@ -156,7 +166,7 @@ const FIELD_CONFIG = {
     charCase:         'any',
     helpText:         'Auto-derived from Customer Type — display only, not saved',
     section:          'Details',
-    colSpan:          4,
+    colSpan:          1,
     placeholder:      null,
     isMultiSelect:    false,
     lookupLimit:      null,
@@ -165,6 +175,8 @@ const FIELD_CONFIG = {
     groupCode:        'profile_display',
     groupLabel:       'Customer Profile',
     subWidth:         '200px',
+    excludeFromSave:  true,
+    fieldIcon:        'Tag',
   },
   account_tier_lbl: {
     code:             'account_tier_lbl',
@@ -190,6 +202,8 @@ const FIELD_CONFIG = {
     groupCode:        'profile_display',
     groupLabel:       null,
     subWidth:         'flex-1',
+    excludeFromSave:  true,
+    fieldIcon:        null,
   },
   zone_id: {
     code:             'zone_id',
@@ -215,6 +229,8 @@ const FIELD_CONFIG = {
     groupCode:        'zone_ref',
     groupLabel:       'Zone Assignment',
     subWidth:         '240px',
+    excludeFromSave:  false,
+    fieldIcon:        null,
   },
   zone_contact_person: {
     code:             'zone_contact_person',
@@ -240,6 +256,8 @@ const FIELD_CONFIG = {
     groupCode:        'zone_ref',
     groupLabel:       null,
     subWidth:         'flex-1',
+    excludeFromSave:  false,
+    fieldIcon:        null,
   },
   vendor_id: {
     code:             'vendor_id',
@@ -265,6 +283,8 @@ const FIELD_CONFIG = {
     groupCode:        'vendor_link',
     groupLabel:       'Associated Vendor',
     subWidth:         'flex-1',
+    excludeFromSave:  false,
+    fieldIcon:        null,
   },
   vendor_phone: {
     code:             'vendor_phone',
@@ -290,6 +310,8 @@ const FIELD_CONFIG = {
     groupCode:        'vendor_link',
     groupLabel:       null,
     subWidth:         '160px',
+    excludeFromSave:  false,
+    fieldIcon:        null,
   },
 }
 
@@ -314,6 +336,8 @@ const _buildSlots = (fields) => {
   })
   return slots
 }
+const _ICON_MAP = { Tag, UserCircle, Hash, Globe, Clock, Layers, Award, Bookmark, ShieldCheck, Package, Zap, BadgeCheck, Fingerprint, Users, FileText, DollarSign, MapPin, Phone, Calendar, Briefcase, Settings2, Star, Info, CreditCard, Building2 }
+const _FIcon = (name) => name && _ICON_MAP[name] || null
 
 // ─── UI Theme — baked in at generation time ───────────────────────────────────
 const FORM_THEME = {
@@ -676,7 +700,7 @@ export function CustomerMasterFormPageBase({ extraFields, onAfterSave }) {
 
           <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto">
             {SAVE_BTN_POS !== 'BOTTOM' && !_isReadonly && (isNew || (hasWorkflow ? ['DRAFT', 'RETURNED'].includes(record?.status) : !READONLY_STATUSES.includes(record?.status))) && (
-              <button onClick={() => { if (validate()) saveMutation.mutate(form) }}
+              <button onClick={() => { if (validate()) saveMutation.mutate(Object.fromEntries(Object.entries(form).filter(([k]) => !FIELD_CONFIG[k]?.excludeFromSave))) }}
                 disabled={saveMutation.isPending}
                 className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-all hover:opacity-90 disabled:opacity-50"
                 style={_SAVE_BTN_STYLE}>
@@ -783,6 +807,7 @@ export function CustomerMasterFormPageBase({ extraFields, onAfterSave }) {
                                 cascadeRules={cascadeRules}
                                 fieldConfigs={FIELD_CONFIG}
                                 labelPosition="top"
+                                icon={_FIcon(sub.fieldIcon)}
                                 {...(sub.dataType === 'DATE' ? getDateConstraints(sub.code) : {})}
                               />
                             </div>
@@ -806,7 +831,7 @@ export function CustomerMasterFormPageBase({ extraFields, onAfterSave }) {
       {/* ── Bottom Save Button ─────────────────────────────────────────── */}
       {SAVE_BTN_POS !== 'HEADER' && !_isReadonly && (isNew || (hasWorkflow ? ['DRAFT', 'RETURNED'].includes(record?.status) : !READONLY_STATUSES.includes(record?.status))) && (
         <div className="mt-5 flex justify-end">
-          <button onClick={() => { if (validate()) saveMutation.mutate(form) }}
+          <button onClick={() => { if (validate()) saveMutation.mutate(Object.fromEntries(Object.entries(form).filter(([k]) => !FIELD_CONFIG[k]?.excludeFromSave))) }}
             disabled={saveMutation.isPending}
             className="flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-semibold transition-all hover:opacity-90 disabled:opacity-50"
             style={_SAVE_BTN_STYLE}>

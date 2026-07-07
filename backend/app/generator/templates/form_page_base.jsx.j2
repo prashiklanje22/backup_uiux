@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Save, Send, CheckCircle, RotateCcw, XCircle, Loader2, X, AlertCircle, ChevronDown, Users, FileText, DollarSign, MapPin, Phone, Calendar, Briefcase, Settings2, Star, Info, CreditCard, Building2 } from 'lucide-react'
+import { ArrowLeft, Save, Send, CheckCircle, RotateCcw, XCircle, Loader2, X, AlertCircle, ChevronDown, Users, FileText, DollarSign, MapPin, Phone, Calendar, Briefcase, Settings2, Star, Info, CreditCard, Building2, Tag, UserCircle, Hash, Globe, Clock, Layers, Award, Bookmark, ShieldCheck, Package, Zap, BadgeCheck, Fingerprint } from 'lucide-react'
 import FieldRenderer from '../../engines/FieldRenderer'
 import { useFormValidation } from '../../engines/useFormValidation'
 import WorkflowTimeline from '../../engines/WorkflowTimeline'
@@ -52,6 +52,7 @@ const FIELD_CONFIG = {
     groupLabel:       {{ ('\''+col.group_label+'\'') if col.group_label and col.group_label != 'None' else 'null' }},
     subWidth:         '{{ col.sub_width or "flex-1" }}',
     excludeFromSave:  {{ 'true' if col.exclude_from_save else 'false' }},
+    fieldIcon:        {{ ('\''+col.field_icon+'\'') if col.field_icon else 'null' }},
   },
 {% endfor %}
 }
@@ -77,6 +78,8 @@ const _buildSlots = (fields) => {
   })
   return slots
 }
+const _ICON_MAP = { Tag, UserCircle, Hash, Globe, Clock, Layers, Award, Bookmark, ShieldCheck, Package, Zap, BadgeCheck, Fingerprint, Users, FileText, DollarSign, MapPin, Phone, Calendar, Briefcase, Settings2, Star, Info, CreditCard, Building2 }
+const _FIcon = (name) => name && _ICON_MAP[name] || null
 
 // ─── UI Theme — baked in at generation time ───────────────────────────────────
 const FORM_THEME = {
@@ -562,6 +565,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
                                 cascadeRules={cascadeRules}
                                 fieldConfigs={FIELD_CONFIG}
                                 labelPosition="top"
+                                icon={_FIcon(sub.fieldIcon)}
                                 {...(sub.dataType === 'DATE' ? getDateConstraints(sub.code) : {})}
                               />
                             </div>

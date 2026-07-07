@@ -126,7 +126,8 @@ function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formTy
   const DISPLAY_DIRTY = ['column_label','help_text','placeholder','col_span',
                          'is_required','show_in_form','show_in_list','is_list_filter','filter_operator',
                          'filter_option_source','filter_option_sql','filter_seeds','filter_seed_lock',
-                         'is_readonly','char_case','section_name','is_encrypted']
+                         'is_readonly','char_case','section_name','is_encrypted',
+                         'exclude_from_save','field_icon']
   const [filterTest, setFilterTest] = useState(null)   // {loading, error, columns, rows}
   const runFilterTest = async () => {
     setFilterTest({ loading: true })
@@ -349,6 +350,56 @@ function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formTy
             Read Only
           </span>
         </label>
+        <label className="flex items-center gap-2 cursor-pointer" title="Value is excluded from the save payload — shown in form but never written to the database">
+          <input
+            type="checkbox"
+            checked={!!form.exclude_from_save}
+            onChange={e => set('exclude_from_save', e.target.checked)}
+            className="h-4 w-4 rounded border-slate-300 text-rose-500"
+          />
+          <span className={`text-sm ${form.exclude_from_save ? 'text-rose-700 font-medium' : 'text-slate-700'}`}>
+            Exclude from Save
+          </span>
+        </label>
+      </div>
+
+      {/* Field Icon — Lucide icon shown next to the field label */}
+      <div className="rounded-xl border border-slate-200 p-3 bg-slate-50">
+        <p className="text-xs font-semibold text-slate-600 mb-2">Field Icon <span className="font-normal text-slate-400">(optional — shown in field label)</span></p>
+        <div className="flex gap-2 items-center">
+          <select
+            value={form.field_icon || ''}
+            onChange={e => set('field_icon', e.target.value || null)}
+            className="flex-1 text-sm border border-slate-200 rounded-lg px-2 py-1.5 bg-white"
+          >
+            <option value="">None</option>
+            <option value="Tag">Tag</option>
+            <option value="UserCircle">User Circle</option>
+            <option value="Hash">Hash (#)</option>
+            <option value="Globe">Globe</option>
+            <option value="Clock">Clock</option>
+            <option value="Layers">Layers</option>
+            <option value="Award">Award</option>
+            <option value="Bookmark">Bookmark</option>
+            <option value="ShieldCheck">Shield Check</option>
+            <option value="Package">Package</option>
+            <option value="Zap">Zap</option>
+            <option value="BadgeCheck">Badge Check</option>
+            <option value="Fingerprint">Fingerprint</option>
+            <option value="Phone">Phone</option>
+            <option value="MapPin">Map Pin</option>
+            <option value="Calendar">Calendar</option>
+            <option value="Star">Star</option>
+            <option value="Info">Info</option>
+            <option value="CreditCard">Credit Card</option>
+            <option value="Building2">Building</option>
+            <option value="DollarSign">Dollar</option>
+            <option value="Briefcase">Briefcase</option>
+          </select>
+          {form.field_icon && (
+            <span className="text-xs text-indigo-600 bg-indigo-50 px-2 py-1 rounded-md font-mono">{form.field_icon}</span>
+          )}
+        </div>
       </div>
 
       {/* Character case — only for free-text fields */}
@@ -420,6 +471,8 @@ function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formTy
             filter_seeds: !!form.filter_seeds,
             filter_seed_lock: !!form.filter_seed_lock,
             is_readonly: form.is_readonly,
+            exclude_from_save: !!form.exclude_from_save,
+            field_icon: form.field_icon || null,
             char_case: form.char_case === 'any' ? null : form.char_case,
             section_name: form.section_name, is_encrypted: form.is_encrypted,
           })

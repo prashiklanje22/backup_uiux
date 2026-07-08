@@ -28,8 +28,15 @@ export default function LoginPage() {
     setError('')
     setLoading(true)
     try {
-      await login(loginId, password)
-      navigate('/')
+      const userData = await login(loginId, password)
+      // Route based on who logged in
+      if (userData.is_superuser || userData.user_type === 'DEVELOPER') {
+        navigate('/admin')
+      } else if (userData.user_type === 'ENTITY_ADMIN' || userData.is_portal_user) {
+        navigate('/')
+      } else {
+        navigate('/')
+      }
     } catch (err) {
       setError(err.response?.data?.detail || 'Login failed. Check credentials.')
     } finally {

@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import {
   LayoutDashboard, Settings, ChevronDown, ChevronRight, ChevronLeft, FileText,
   BarChart2, Inbox, FolderPlus, FolderOpen,
-  Sparkles, LogOut, FileCode2,
+  Sparkles, LogOut, FileCode2, Shield,
 } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext'
 import { adminApi } from '../api/adminApi'
@@ -247,7 +247,7 @@ function ThemeSwitcher() {
 
 // ── Main sidebar ───────────────────────────────────────────────────────────────
 export default function Sidebar({ open = false }) {
-  const { user, logout } = useAuth()
+  const { user, logout, isEntityAdmin, isPortalUser, userType } = useAuth()
   const navigate = useNavigate()
 
   const [collapsed, setCollapsed] = useState(
@@ -497,8 +497,18 @@ export default function Sidebar({ open = false }) {
           </>
         )}
 
-        {/* Admin */}
-        {user?.is_superuser && (
+        {/* Entity admin: Access Control link */}
+        {isEntityAdmin && (
+          <>
+            <SectionLabel collapsed={collapsed}>Management</SectionLabel>
+            <div className="space-y-0.5">
+              <NavItem to="/portal-access" icon={Shield} label="Access Control" collapsed={collapsed} />
+            </div>
+          </>
+        )}
+
+        {/* Admin panel — superusers and developers */}
+        {(user?.is_superuser || userType === 'DEVELOPER') && (
           <>
             <SectionLabel collapsed={collapsed}>Admin</SectionLabel>
             <div className="space-y-0.5">
@@ -544,7 +554,7 @@ export default function Sidebar({ open = false }) {
               <div className="flex items-center gap-2 mt-0.5">
                 <p className="text-[10px] font-medium leading-tight"
                   style={{ color: 'var(--footer-role)' }}>
-                  {user?.is_superuser ? 'Superuser' : (user?.role ?? 'User')}
+                  {user?.is_superuser ? 'Superuser' : isPortalUser ? 'Portal User' : isEntityAdmin ? 'Entity Admin' : userType === 'DEVELOPER' ? 'Developer' : (user?.role ?? 'User')}
                 </p>
                 <ThemeSwitcher />
               </div>

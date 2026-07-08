@@ -58,6 +58,8 @@ import DocumentSeries from './admin/DocumentSeries/DocumentSeries'
 import DeployPage from './admin/Deploy/DeployPage'
 import CodeMaster from './admin/CodeMaster/CodeMaster'
 import AuditTrailAdmin from './admin/AuditTrail/AuditTrailAdmin'
+import EntityAccessControl from './portal/EntityAccessControl'
+import PlatformAdmin from './admin/Platform/PlatformAdmin'
 import { CUSTOM_PAGE_ROUTES } from './custom-pages/_routes.js'
 import InboxPage          from './pages/InboxPage'
 import NewApplicationPage from './pages/NewApplicationPage'
@@ -85,9 +87,18 @@ function ProtectedRoute({ children }) {
 }
 
 function AdminRoute({ children }) {
-  const { user, isLoading } = useAuth()
+  const { user, isLoading, userType } = useAuth()
   if (isLoading) return null
-  if (!user?.is_superuser) return <Navigate to="/" replace />
+  // Super admins and developer users can access the admin panel
+  if (!user?.is_superuser && userType !== 'DEVELOPER') return <Navigate to="/" replace />
+  return <>{children}</>
+}
+
+function PortalBlockedRoute({ children }) {
+  // Portal users and entity admins cannot access the admin panel — redirect home
+  const { user, isLoading, isPortalUser, isEntityAdmin } = useAuth()
+  if (isLoading) return null
+  if (isPortalUser || isEntityAdmin) return <Navigate to="/" replace />
   return <>{children}</>
 }
 
@@ -132,7 +143,8 @@ const ADMIN_MODULES = [
   {
     label: 'Access & Security',
     items: [
-      { href: '/admin/access', icon: KeyRound, color: '#ef4444', title: 'Access Control', desc: 'Users, roles and form-level permissions in one place' },
+      { href: '/admin/access',    icon: KeyRound,    color: '#ef4444', title: 'Access Control', desc: 'Users, roles and form-level permissions in one place' },
+      { href: '/admin/platform',  icon: ShieldCheck, color: '#7c3aed', title: 'Platform',       desc: 'Manage entities, entity admins and developer tool access' },
     ],
   },
   {
@@ -289,6 +301,7 @@ export default function App() {
             <Route path="code-master"     element={<CodeMaster />} />
             <Route path="audit-trail"     element={<AuditTrailAdmin />} />
             <Route path="deploy"          element={<DeployPage />} />
+            <Route path="platform"        element={<PlatformAdmin />} />
           </Route>
 
           {/* ── App ───────────────────────────────────────────────────────── */}
@@ -301,6 +314,9 @@ export default function App() {
             }
           >
             <Route index element={<Dashboard />} />
+
+            {/* ── Entity admin: portal user & role management ─────────────── */}
+            <Route path="portal-access" element={<EntityAccessControl />} />
 
             {/* ── Inbox + Applications ────────────────────────────────────── */}
             <Route path="inbox"                       element={<InboxPage />} />

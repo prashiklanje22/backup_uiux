@@ -716,6 +716,12 @@ app.include_router(deploy_router,    prefix="/api")
 app.include_router(audit_admin_router, prefix="/api")
 from app.routers.grid_query_router import router as grid_query_router
 app.include_router(grid_query_router, prefix="/api")
+from app.routers.portal_users_router import router as portal_users_router
+app.include_router(portal_users_router, prefix="/api")
+from app.routers.portal_roles_router import router as portal_roles_router
+app.include_router(portal_roles_router, prefix="/api")
+from app.routers.platform_admin_router import router as platform_admin_router
+app.include_router(platform_admin_router, prefix="/api")
 
 # ─── Auto-register generated routers ─────────────────────────────────────────
 # Wrapped in try/except per router so a single bad generated file cannot crash

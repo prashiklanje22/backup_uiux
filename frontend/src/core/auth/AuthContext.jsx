@@ -21,11 +21,12 @@ export function AuthProvider({ children }) {
     const { access_token, user: userData } = res.data
     localStorage.setItem('access_token', access_token)
     localStorage.setItem('user', JSON.stringify(userData))
-    // tenant/entity/branch context lives inside the user object
-    if (userData.tenant_id  != null) localStorage.setItem('tenant_id',  String(userData.tenant_id))
-    if (userData.entity_id  != null) localStorage.setItem('entity_id',  String(userData.entity_id))
-    if (userData.branch_id  != null) localStorage.setItem('branch_id',  String(userData.branch_id))
-    if (userData.user_scope != null) localStorage.setItem('user_scope', userData.user_scope)
+    if (userData.tenant_id      != null) localStorage.setItem('tenant_id',      String(userData.tenant_id))
+    if (userData.entity_id      != null) localStorage.setItem('entity_id',      String(userData.entity_id))
+    if (userData.branch_id      != null) localStorage.setItem('branch_id',      String(userData.branch_id))
+    if (userData.user_scope     != null) localStorage.setItem('user_scope',     userData.user_scope)
+    if (userData.user_type      != null) localStorage.setItem('user_type',      userData.user_type)
+    if (userData.is_portal_user != null) localStorage.setItem('is_portal_user', String(userData.is_portal_user))
     setUser(userData)
     return userData
   }
@@ -37,6 +38,8 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('entity_id')
     localStorage.removeItem('branch_id')
     localStorage.removeItem('user_scope')
+    localStorage.removeItem('user_type')
+    localStorage.removeItem('is_portal_user')
     setUser(null)
   }
 
@@ -46,14 +49,20 @@ export function AuthProvider({ children }) {
     return user.roles?.includes(role)
   }
 
-  // Expose tenant/entity/branch context read from localStorage (set on login)
-  const tenantId  = localStorage.getItem('tenant_id')  ? parseInt(localStorage.getItem('tenant_id'))  : null
-  const entityId  = localStorage.getItem('entity_id')  ? parseInt(localStorage.getItem('entity_id'))  : null
-  const branchId  = localStorage.getItem('branch_id')  ? parseInt(localStorage.getItem('branch_id'))  : null
-  const userScope = localStorage.getItem('user_scope') ?? null
+  const tenantId      = localStorage.getItem('tenant_id')      ? parseInt(localStorage.getItem('tenant_id'))  : null
+  const entityId      = localStorage.getItem('entity_id')      ? parseInt(localStorage.getItem('entity_id'))  : null
+  const branchId      = localStorage.getItem('branch_id')      ? parseInt(localStorage.getItem('branch_id'))  : null
+  const userScope     = localStorage.getItem('user_scope')     ?? null
+  const userType      = localStorage.getItem('user_type')      ?? user?.user_type ?? 'DEVELOPER'
+  const isPortalUser  = localStorage.getItem('is_portal_user') === 'true'
+  const isEntityAdmin = userType === 'ENTITY_ADMIN'
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, logout, hasRole, tenantId, entityId, branchId, userScope }}>
+    <AuthContext.Provider value={{
+      user, isLoading, login, logout, hasRole,
+      tenantId, entityId, branchId, userScope,
+      userType, isPortalUser, isEntityAdmin,
+    }}>
       {children}
     </AuthContext.Provider>
   )

@@ -226,6 +226,61 @@ async def run_migrations():
         # ── Widget style (ui rendering override per field) ─────────────────────
         "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS ui_widget VARCHAR(30) DEFAULT NULL",
         "ALTER TABLE cfg_field_library ADD COLUMN IF NOT EXISTS ui_widget VARCHAR(30) DEFAULT NULL",
+        # ── Multi-tier user system ─────────────────────────────────────────────
+        # user_type on app_users: DEVELOPER (default) | ENTITY_ADMIN
+        # is_superuser=True users are implicitly SUPER_ADMIN regardless of user_type
+        "ALTER TABLE app_users ADD COLUMN IF NOT EXISTS user_type VARCHAR(20) DEFAULT 'DEVELOPER'",
+        """CREATE TABLE IF NOT EXISTS portal_users (
+            id BIGSERIAL PRIMARY KEY,
+            tenant_id BIGINT,
+            entity_id BIGINT NOT NULL REFERENCES entity_master(entity_id),
+            branch_id BIGINT REFERENCES branch_master(branch_id),
+            login_id VARCHAR(50) UNIQUE NOT NULL,
+            full_name VARCHAR(100) NOT NULL,
+            email VARCHAR(150),
+            mobile VARCHAR(15),
+            password_hash TEXT NOT NULL,
+            is_active BOOLEAN DEFAULT TRUE,
+            last_login TIMESTAMP WITH TIME ZONE,
+            created_by INTEGER REFERENCES app_users(id),
+            created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+            updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+        )""",
+        """CREATE TABLE IF NOT EXISTS portal_roles (
+            id BIGSERIAL PRIMARY KEY,
+            entity_id BIGINT NOT NULL REFERENCES entity_master(entity_id),
+            role_code VARCHAR(50) NOT NULL,
+            role_name VARCHAR(100) NOT NULL,
+            description TEXT,
+            is_active BOOLEAN DEFAULT TRUE,
+            created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+            CONSTRAINT uq_portal_role_entity UNIQUE (entity_id, role_code)
+        )""",
+        """CREATE TABLE IF NOT EXISTS portal_user_roles (
+            id BIGSERIAL PRIMARY KEY,
+            user_id BIGINT NOT NULL REFERENCES portal_users(id) ON DELETE CASCADE,
+            role_id BIGINT NOT NULL REFERENCES portal_roles(id) ON DELETE CASCADE,
+            assigned_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+            CONSTRAINT uq_portal_user_role UNIQUE (user_id, role_id)
+        )""",
+        """CREATE TABLE IF NOT EXISTS portal_role_permissions (
+            id BIGSERIAL PRIMARY KEY,
+            role_id BIGINT NOT NULL REFERENCES portal_roles(id) ON DELETE CASCADE,
+            module_code VARCHAR(50),
+            form_table_code VARCHAR(100) NOT NULL,
+            can_view BOOLEAN DEFAULT TRUE,
+            can_create BOOLEAN DEFAULT FALSE,
+            can_edit BOOLEAN DEFAULT FALSE,
+            can_delete BOOLEAN DEFAULT FALSE,
+            can_approve BOOLEAN DEFAULT FALSE,
+            CONSTRAINT uq_portal_role_form UNIQUE (role_id, form_table_code)
+        )""",
+        """CREATE TABLE IF NOT EXISTS tool_permissions (
+            id BIGSERIAL PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+            tool_code VARCHAR(50) NOT NULL,
+            CONSTRAINT uq_tool_permission UNIQUE (user_id, tool_code)
+        )""",
     ]
     async with engine.begin() as conn:
         for sql in migrations:

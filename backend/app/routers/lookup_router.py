@@ -321,13 +321,26 @@ async def run_lookup(
     sql = row[0]
 
     # Build params dict — only pass params the SQL actually uses
-    # limit is a framework-level param, not a SQL template placeholder
+    # limit and q are framework-level params, not SQL template placeholders
     query_params = dict(request.query_params)
     req_limit = _coerce_param(query_params.pop('limit', None))
-    limit = int(req_limit) if isinstance(req_limit, (int, float)) and req_limit > 0 else 50
-    params = {p: _coerce_param(query_params.get(p)) for p in _extract_params(sql)}
+    limit = int(req_limit) if isinstance(req_limit, (int, float)) and req_limit > 0 else 200
+    q_value = str(query_params.pop('q', '') or '').strip()
+    sql_params = _extract_params(sql)
+    params = {p: _coerce_param(query_params.get(p)) for p in sql_params}
+
+    # If the caller passes ?q= for searching:
+    #   • SQL has :q placeholder → pass it normally (SQL handles filtering)
+    #   • SQL has no :q          → fetch all rows then post-filter by display name
+    if q_value and 'q' in sql_params:
+        params['q'] = q_value
 
     try:
+        if q_value and 'q' not in sql_params:
+            # SQL has no :q — fetch a large batch then post-filter by display name
+            all_rows = await _run_sql(db, sql, params, limit=2000)
+            q_lower = q_value.lower()
+            return [r for r in all_rows if q_lower in str(r.get('display', '')).lower()][:limit]
         return await _run_sql(db, sql, params, limit=min(limit, 1000))
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Query error: {str(e)[:300]}")

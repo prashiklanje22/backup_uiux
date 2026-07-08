@@ -23,7 +23,7 @@ export default function SearchableDropdown({
   disabled = false,
   normaliseItems,   // optional: (rawItems) => [{id, display}]
   onSelectFull,     // optional: called with the full item object on selection (for LOV auto-fill)
-  limit = 100,
+  limit = 200,
 }) {
   const [open, setOpen]           = useState(false)
   const [query, setQuery]         = useState('')

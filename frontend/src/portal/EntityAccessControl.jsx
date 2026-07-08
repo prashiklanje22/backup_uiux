@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Plus, Edit2, Trash2, X, Loader2, CheckCircle, XCircle,
   Search, AlertCircle, Save, Users, Shield, Eye, EyeOff,
-  Key, ChevronRight,
+  Key, ChevronRight, GitBranch, Building2,
 } from 'lucide-react'
 import client from '../core/api/client'
 import { useAuth } from '../core/auth/AuthContext'
@@ -637,11 +637,294 @@ function PortalRolesTab() {
   )
 }
 
+// ─── Branches Tab ────────────────────────────────────────────────────────────
+
+const BRANCH_TYPES = ['BRANCH', 'HO', 'REGIONAL', 'ZONAL']
+
+function BranchModal({ existing, entityId, branches, onClose }) {
+  const toast  = useToast()
+  const qc     = useQueryClient()
+  const isEdit = !!existing
+
+  const blank = {
+    entity_id:         entityId,
+    branch_code:       '',
+    branch_name:       '',
+    branch_short_name: '',
+    branch_type:       'BRANCH',
+    parent_branch_id:  '',
+    is_head_office:    false,
+    phone_no:          '',
+    email_id:          '',
+    addr_line1:        '',
+    city_name:         '',
+    state_name:        '',
+    pin_code:          '',
+    manager_name:      '',
+  }
+
+  const [form, setForm] = useState(isEdit ? {
+    entity_id:         existing.entity_id,
+    branch_code:       existing.branch_code       ?? '',
+    branch_name:       existing.branch_name       ?? '',
+    branch_short_name: existing.branch_short_name ?? '',
+    branch_type:       existing.branch_type       ?? 'BRANCH',
+    parent_branch_id:  existing.parent_branch_id  ?? '',
+    is_head_office:    existing.is_head_office    ?? false,
+    phone_no:          existing.phone_no          ?? '',
+    email_id:          existing.email_id          ?? '',
+    addr_line1:        existing.addr_line1         ?? '',
+    city_name:         existing.city_name         ?? '',
+    state_name:        existing.state_name        ?? '',
+    pin_code:          existing.pin_code          ?? '',
+    manager_name:      existing.manager_name      ?? '',
+  } : blank)
+
+  const set = (k, v) => setForm(p => ({ ...p, [k]: v }))
+
+  const save = useMutation({
+    mutationFn: () => {
+      const payload = {
+        ...form,
+        entity_id:        entityId,
+        parent_branch_id: form.parent_branch_id ? Number(form.parent_branch_id) : null,
+      }
+      return isEdit
+        ? client.put(`/branch/${existing.branch_id}`, payload).then(r => r.data)
+        : client.post('/branch/', payload).then(r => r.data)
+    },
+    onSuccess: () => {
+      qc.invalidateQueries(['entity-branches'])
+      toast(isEdit ? 'Branch updated' : 'Branch created', 'success')
+      onClose()
+    },
+    onError: e => toast(e.response?.data?.detail || 'Save failed', 'error'),
+  })
+
+  const otherBranches = branches.filter(b => !isEdit || b.branch_id !== existing.branch_id)
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-xl max-h-[90vh] flex flex-col">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 flex-shrink-0">
+          <h2 className="text-base font-bold text-slate-800">{isEdit ? 'Edit Branch' : 'New Branch'}</h2>
+          <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-slate-100 transition-colors"><X className="h-4 w-4 text-slate-500" /></button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Branch Code" required hint="UPPERCASE" disabled={isEdit}>
+              <input value={form.branch_code} onChange={e => set('branch_code', e.target.value.toUpperCase())}
+                disabled={isEdit} className="form-input" placeholder="HO, BR01…" />
+            </Field>
+            <Field label="Branch Type">
+              <select value={form.branch_type} onChange={e => set('branch_type', e.target.value)} className="form-input">
+                {BRANCH_TYPES.map(t => <option key={t}>{t}</option>)}
+              </select>
+            </Field>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Branch Name" required>
+              <input value={form.branch_name} onChange={e => set('branch_name', e.target.value)}
+                className="form-input" placeholder="Head Office" />
+            </Field>
+            <Field label="Short Name">
+              <input value={form.branch_short_name} onChange={e => set('branch_short_name', e.target.value)}
+                className="form-input" placeholder="HO" />
+            </Field>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Parent Branch">
+              <select value={form.parent_branch_id} onChange={e => set('parent_branch_id', e.target.value)} className="form-input">
+                <option value="">— None —</option>
+                {otherBranches.map(b => (
+                  <option key={b.branch_id} value={b.branch_id}>{b.branch_name}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Manager Name">
+              <input value={form.manager_name} onChange={e => set('manager_name', e.target.value)}
+                className="form-input" placeholder="Manager name" />
+            </Field>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="Phone">
+              <input value={form.phone_no} onChange={e => set('phone_no', e.target.value)}
+                className="form-input" placeholder="Phone number" />
+            </Field>
+            <Field label="Email">
+              <input type="email" value={form.email_id} onChange={e => set('email_id', e.target.value)}
+                className="form-input" placeholder="branch@example.com" />
+            </Field>
+          </div>
+
+          <Field label="Address">
+            <input value={form.addr_line1} onChange={e => set('addr_line1', e.target.value)}
+              className="form-input" placeholder="Street address" />
+          </Field>
+
+          <div className="grid grid-cols-3 gap-4">
+            <Field label="City">
+              <input value={form.city_name} onChange={e => set('city_name', e.target.value)}
+                className="form-input" placeholder="City" />
+            </Field>
+            <Field label="State">
+              <input value={form.state_name} onChange={e => set('state_name', e.target.value)}
+                className="form-input" placeholder="State" />
+            </Field>
+            <Field label="PIN Code">
+              <input value={form.pin_code} onChange={e => set('pin_code', e.target.value)}
+                className="form-input" placeholder="000000" />
+            </Field>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <input type="checkbox" id="is-ho" checked={form.is_head_office}
+              onChange={e => set('is_head_office', e.target.checked)}
+              className="w-4 h-4 rounded border-slate-300 text-indigo-600 cursor-pointer" />
+            <label htmlFor="is-ho" className="text-sm text-slate-700 cursor-pointer">This is the Head Office</label>
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-3 px-6 py-4 border-t border-slate-100 flex-shrink-0">
+          <button onClick={onClose} className="btn-ghost">Cancel</button>
+          <button onClick={() => save.mutate()} disabled={save.isPending}
+            className="btn-primary flex items-center gap-2">
+            {save.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+            <Save className="h-4 w-4" /> {isEdit ? 'Save Changes' : 'Create Branch'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function BranchesTab() {
+  const toast = useToast()
+  const qc    = useQueryClient()
+  const { entityId } = useAuth()
+
+  const [modal,      setModal]      = useState(null) // null | 'new' | branch object
+  const [deleteConf, setDeleteConf] = useState(null)
+
+  const { data: branches = [], isLoading } = useQuery({
+    queryKey: ['entity-branches'],
+    queryFn:  () => client.get('/branch/').then(r => r.data),
+  })
+
+  const deleteBranch = useMutation({
+    mutationFn: id => client.delete(`/branch/${id}`),
+    onSuccess: () => { qc.invalidateQueries(['entity-branches']); toast('Branch deleted', 'success'); setDeleteConf(null) },
+    onError: e => toast(e.response?.data?.detail || 'Delete failed', 'error'),
+  })
+
+  const TYPE_COLOR = { HO: '#7c3aed', REGIONAL: '#0891b2', ZONAL: '#059669', BRANCH: '#64748b' }
+
+  return (
+    <>
+      <div className="flex items-center gap-3 mb-5">
+        <div className="flex items-center gap-2 text-sm text-slate-500">
+          <GitBranch className="h-4 w-4" />
+          <span>{branches.length} branch{branches.length !== 1 ? 'es' : ''}</span>
+        </div>
+        <button onClick={() => setModal('new')} className="btn-primary flex items-center gap-2 ml-auto">
+          <Plus className="h-4 w-4" /> Add Branch
+        </button>
+      </div>
+
+      {isLoading ? (
+        <div className="flex items-center justify-center h-40"><Loader2 className="h-6 w-6 text-indigo-500 animate-spin" /></div>
+      ) : branches.length === 0 ? (
+        <div className="text-center py-16">
+          <Building2 className="h-10 w-10 text-slate-200 mx-auto mb-3" />
+          <p className="text-slate-400 text-sm">No branches yet. Add the first branch for your entity.</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {branches.map(b => {
+            const color = TYPE_COLOR[b.branch_type] || '#64748b'
+            const parent = branches.find(p => p.branch_id === b.parent_branch_id)
+            return (
+              <div key={b.branch_id}
+                className="bg-white border border-slate-200 rounded-xl overflow-hidden hover:border-slate-300 hover:shadow-md transition-all"
+                style={{ borderLeftWidth: 3, borderLeftColor: color }}>
+                <div className="p-4">
+                  <div className="flex items-start justify-between mb-2">
+                    <div className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
+                        style={{ background: `${color}18` }}>
+                        <GitBranch className="h-4 w-4" style={{ color }} />
+                      </div>
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded-full border"
+                        style={{ color, borderColor: `${color}44`, background: `${color}10` }}>
+                        {b.branch_type}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button onClick={() => setModal(b)}
+                        className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 transition-colors">
+                        <Edit2 className="h-3.5 w-3.5" />
+                      </button>
+                      <button onClick={() => setDeleteConf(b)}
+                        className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-600 transition-colors">
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <p className="font-semibold text-slate-800 text-sm leading-tight">{b.branch_name}</p>
+                  <p className="font-mono text-xs text-slate-400 mt-0.5">{b.branch_code}</p>
+                  {b.is_head_office && (
+                    <span className="mt-1.5 inline-flex text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-md">
+                      HEAD OFFICE
+                    </span>
+                  )}
+                  {parent && (
+                    <p className="text-[11px] text-slate-400 mt-1.5 flex items-center gap-1">
+                      <ChevronRight className="h-3 w-3" /> {parent.branch_name}
+                    </p>
+                  )}
+                </div>
+                {(b.city_name || b.manager_name) && (
+                  <div className="px-4 py-2.5 border-t border-slate-100 bg-slate-50 space-y-0.5">
+                    {b.manager_name && <p className="text-xs text-slate-500">👤 {b.manager_name}</p>}
+                    {b.city_name    && <p className="text-xs text-slate-400">📍 {b.city_name}{b.state_name ? `, ${b.state_name}` : ''}</p>}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
+
+      {modal && (
+        <BranchModal
+          existing={modal === 'new' ? null : modal}
+          entityId={entityId}
+          branches={branches}
+          onClose={() => setModal(null)}
+        />
+      )}
+      {deleteConf && (
+        <ConfirmDelete
+          name={deleteConf.branch_name}
+          loading={deleteBranch.isPending}
+          onConfirm={() => deleteBranch.mutate(deleteConf.branch_id)}
+          onClose={() => setDeleteConf(null)}
+        />
+      )}
+    </>
+  )
+}
+
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 const TABS = [
-  { key: 'users', label: 'Portal Users', icon: Users },
-  { key: 'roles', label: 'Roles & Permissions', icon: Shield },
+  { key: 'users',    label: 'Portal Users',       icon: Users },
+  { key: 'roles',    label: 'Roles & Permissions', icon: Shield },
+  { key: 'branches', label: 'Branches',            icon: GitBranch },
 ]
 
 export default function EntityAccessControl() {
@@ -682,7 +965,7 @@ export default function EntityAccessControl() {
             </div>
             <div>
               <h1 className="text-base font-bold text-slate-900">Access Control</h1>
-              <p className="text-xs text-slate-400">Manage portal users, roles and form-level permissions for your entity</p>
+              <p className="text-xs text-slate-400">Manage branches, portal users, roles and form-level permissions for your entity</p>
             </div>
           </div>
 
@@ -701,8 +984,9 @@ export default function EntityAccessControl() {
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-6">
-          {activeTab === 'users' && <PortalUsersTab />}
-          {activeTab === 'roles' && <PortalRolesTab />}
+          {activeTab === 'users'    && <PortalUsersTab />}
+          {activeTab === 'roles'    && <PortalRolesTab />}
+          {activeTab === 'branches' && <BranchesTab />}
         </div>
       </div>
     </ToastProvider>

@@ -5,7 +5,10 @@ import client from '../../core/api/client'
 import { X, BookOpen, Search, Plus, Trash2 } from 'lucide-react'
 import CodeGroupPicker from '../shared/CodeGroupPicker'
 
-const DATA_TYPES = ['VARCHAR', 'TEXT', 'INTEGER', 'NUMERIC', 'DATE', 'BOOLEAN', 'TIMESTAMP']
+const DATA_TYPES = [
+  'VARCHAR', 'TEXT', 'INTEGER', 'NUMERIC', 'DATE', 'BOOLEAN', 'TIMESTAMP',
+  'EMAIL', 'MOBILE', 'URL', 'PASSWORD', 'COLOR', 'TIME', 'DATETIME', 'RANGE', 'TOGGLE', 'RADIO',
+]
 const REF_TYPES  = [
   { value: '',            label: 'No Reference (plain input)' },
   { value: 'MASTER',      label: 'Master Table (financial_years, departments…)' },
@@ -673,29 +676,6 @@ export default function ColumnEditor({ column, tableCode, formType, existingColu
             </div>
           )}
 
-          {/* Widget Style */}
-          <div className="flex items-center gap-3">
-            <label className="label whitespace-nowrap mb-0">Widget Style</label>
-            <select
-              className="input"
-              value={form.ui_widget || ''}
-              onChange={e => set('ui_widget', e.target.value || null)}
-            >
-              <option value="">Auto (default for data type)</option>
-              {form.data_type === 'BOOLEAN' && <option value="TOGGLE">Toggle / Switch</option>}
-              {!form.ref_type && ['VARCHAR', 'TEXT'].includes(form.data_type) && <>
-                <option value="EMAIL">Email</option>
-                <option value="MOBILE">Mobile / Phone</option>
-                <option value="URL">URL</option>
-                <option value="PASSWORD">Password (masked)</option>
-                <option value="COLOR">Color Picker</option>
-                <option value="TIME">Time Picker</option>
-              </>}
-              {!form.ref_type && form.data_type === 'TIMESTAMP' && <option value="DATETIME">Date-Time Picker</option>}
-              {!form.ref_type && ['INTEGER', 'NUMERIC'].includes(form.data_type) && <option value="RANGE">Range / Slider</option>}
-              {form.ref_type === 'STATIC' && <option value="RADIO">Radio Group</option>}
-            </select>
-          </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>

@@ -56,6 +56,9 @@ export default function FieldRenderer({
 }) {
   const { user } = useAuth() || {}
   const { dataType, refType, refTarget, refFilter, refDisplayFields, staticOptions, isMultiSelect, lookupLimit, uiWidget } = config
+  // Widget types set directly as data_type take precedence; ui_widget is a legacy fallback
+  const WIDGET_TYPES = new Set(['EMAIL','MOBILE','URL','PASSWORD','COLOR','DATETIME','TIME','RANGE','TOGGLE','RADIO'])
+  const effectiveWidget = WIDGET_TYPES.has(dataType) ? dataType : (uiWidget || null)
 
   // Character-case helper — applies admin-configured case constraint to text input
   const charCase = config.charCase || 'any'
@@ -387,7 +390,7 @@ export default function FieldRenderer({
   }
 
   // ── RADIO widget — STATIC options rendered as radio buttons ──────────────
-  if (uiWidget === 'RADIO' && Array.isArray(staticOptions) && staticOptions.length > 0) {
+  if (effectiveWidget ==='RADIO' && Array.isArray(staticOptions) && staticOptions.length > 0) {
     return (
       <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
         <div className="flex flex-wrap gap-4 pt-1">
@@ -445,7 +448,7 @@ export default function FieldRenderer({
   }
 
   // ── Widget-specific renders (ui_widget overrides default type render) ─────
-  if (uiWidget === 'EMAIL') {
+  if (effectiveWidget ==='EMAIL') {
     return (
       <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
         <input type="email" value={value ?? ''} onChange={e => onChange(e.target.value)}
@@ -453,7 +456,7 @@ export default function FieldRenderer({
       </FieldWrap>
     )
   }
-  if (uiWidget === 'MOBILE') {
+  if (effectiveWidget ==='MOBILE') {
     return (
       <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
         <input type="tel" value={value ?? ''} onChange={e => onChange(e.target.value)}
@@ -461,7 +464,7 @@ export default function FieldRenderer({
       </FieldWrap>
     )
   }
-  if (uiWidget === 'URL') {
+  if (effectiveWidget ==='URL') {
     return (
       <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
         <input type="url" value={value ?? ''} onChange={e => onChange(e.target.value)}
@@ -469,7 +472,7 @@ export default function FieldRenderer({
       </FieldWrap>
     )
   }
-  if (uiWidget === 'PASSWORD') {
+  if (effectiveWidget ==='PASSWORD') {
     return (
       <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
         <input type="password" value={value ?? ''} onChange={e => onChange(e.target.value)}
@@ -477,7 +480,7 @@ export default function FieldRenderer({
       </FieldWrap>
     )
   }
-  if (uiWidget === 'COLOR') {
+  if (effectiveWidget ==='COLOR') {
     return (
       <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
         <div className="flex items-center gap-2">
@@ -489,7 +492,7 @@ export default function FieldRenderer({
       </FieldWrap>
     )
   }
-  if (uiWidget === 'DATETIME') {
+  if (effectiveWidget ==='DATETIME') {
     return (
       <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
         <input type="datetime-local" value={value ?? ''} onChange={e => onChange(e.target.value)}
@@ -497,7 +500,7 @@ export default function FieldRenderer({
       </FieldWrap>
     )
   }
-  if (uiWidget === 'TIME') {
+  if (effectiveWidget ==='TIME') {
     return (
       <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
         <input type="time" value={value ?? ''} onChange={e => onChange(e.target.value)}
@@ -505,7 +508,7 @@ export default function FieldRenderer({
       </FieldWrap>
     )
   }
-  if (uiWidget === 'RANGE') {
+  if (effectiveWidget ==='RANGE') {
     const rMin = config.uiWidgetConfig?.min ?? 0
     const rMax = config.uiWidgetConfig?.max ?? 100
     const rStep = config.uiWidgetConfig?.step ?? 1
@@ -520,7 +523,7 @@ export default function FieldRenderer({
       </FieldWrap>
     )
   }
-  if (uiWidget === 'TOGGLE') {
+  if (effectiveWidget ==='TOGGLE') {
     return (
       <FieldWrap config={config} error={error} inline labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
         <button

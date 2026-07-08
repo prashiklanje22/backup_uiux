@@ -603,6 +603,17 @@ async def update_column(
         "DATE":      "DATE",
         "BOOLEAN":   "BOOLEAN",
         "TIMESTAMP": "TIMESTAMP WITH TIME ZONE",
+        # widget data types → their underlying SQL type
+        "EMAIL":    "VARCHAR(500)",
+        "MOBILE":   "VARCHAR(50)",
+        "URL":      "VARCHAR(1000)",
+        "PASSWORD": "VARCHAR(255)",
+        "COLOR":    "VARCHAR(30)",
+        "TIME":     "VARCHAR(10)",
+        "DATETIME": "TIMESTAMP WITH TIME ZONE",
+        "RANGE":    "INTEGER",
+        "TOGGLE":   "BOOLEAN",
+        "RADIO":    "VARCHAR(255)",
     }
     print(f"[update_column] old={old_data_type!r} new={col.data_type!r} table={physical_table} col={col.column_code}", flush=True)
     if old_data_type != col.data_type and col.data_type in PG_TYPE_MAP:

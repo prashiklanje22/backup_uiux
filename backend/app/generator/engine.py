@@ -46,6 +46,17 @@ DATATYPE_MAP = {
     "DATE":      {"sql": "DATE",                 "sa": "Date",                 "mapped": "date",    "js": "string",  "nullable_mapped": "Optional[date]"},
     "BOOLEAN":   {"sql": "BOOLEAN",              "sa": "Boolean",              "mapped": "bool",    "js": "boolean", "nullable_mapped": "Optional[bool]"},
     "TIMESTAMP": {"sql": "TIMESTAMP WITH TIME ZONE", "sa": "DateTime(timezone=True)", "mapped": "datetime", "js": "string", "nullable_mapped": "Optional[datetime]"},
+    # ── Widget data types — stored as their underlying SQL type ───────────────
+    "EMAIL":    {"sql": "VARCHAR(500)",          "sa": "String(500)",          "mapped": "str",     "js": "string",  "nullable_mapped": "Optional[str]"},
+    "MOBILE":   {"sql": "VARCHAR(50)",           "sa": "String(50)",           "mapped": "str",     "js": "string",  "nullable_mapped": "Optional[str]"},
+    "URL":      {"sql": "VARCHAR(1000)",         "sa": "String(1000)",         "mapped": "str",     "js": "string",  "nullable_mapped": "Optional[str]"},
+    "PASSWORD": {"sql": "VARCHAR(255)",          "sa": "String(255)",          "mapped": "str",     "js": "string",  "nullable_mapped": "Optional[str]"},
+    "COLOR":    {"sql": "VARCHAR(30)",           "sa": "String(30)",           "mapped": "str",     "js": "string",  "nullable_mapped": "Optional[str]"},
+    "TIME":     {"sql": "VARCHAR(10)",           "sa": "String(10)",           "mapped": "str",     "js": "string",  "nullable_mapped": "Optional[str]"},
+    "DATETIME": {"sql": "TIMESTAMP WITH TIME ZONE", "sa": "DateTime(timezone=True)", "mapped": "datetime", "js": "string", "nullable_mapped": "Optional[datetime]"},
+    "RANGE":    {"sql": "INTEGER",               "sa": "Integer",              "mapped": "int",     "js": "number",  "nullable_mapped": "Optional[int]"},
+    "TOGGLE":   {"sql": "BOOLEAN",               "sa": "Boolean",              "mapped": "bool",    "js": "boolean", "nullable_mapped": "Optional[bool]"},
+    "RADIO":    {"sql": "VARCHAR(255)",          "sa": "String(255)",          "mapped": "str",     "js": "string",  "nullable_mapped": "Optional[str]"},
 }
 
 # ─── Helpers ─────────────────────────────────────────────────────────────────

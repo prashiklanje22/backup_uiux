@@ -454,47 +454,9 @@ function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formTy
             />
             <span className="text-xs text-slate-400">blank = 100</span>
           </div>
-          {col.ref_type === 'STATIC' && (
-            <div className="flex items-center gap-3">
-              <span className="text-xs font-medium text-slate-600 whitespace-nowrap">Widget Style</span>
-              <select
-                className="input text-sm"
-                value={form.ui_widget || ''}
-                onChange={e => set('ui_widget', e.target.value || null)}
-              >
-                <option value="">Dropdown (default)</option>
-                <option value="RADIO">Radio Group</option>
-              </select>
-            </div>
-          )}
         </div>
       )}
 
-      {/* Widget Style — for non-reference fields */}
-      {!col.ref_type && (
-        <div className="rounded-xl border border-slate-200 p-3 bg-slate-50 space-y-2">
-          <p className="text-xs font-semibold text-slate-600">Widget Style</p>
-          <select
-            className="input text-sm"
-            value={form.ui_widget || ''}
-            onChange={e => set('ui_widget', e.target.value || null)}
-          >
-            <option value="">Auto (default for data type)</option>
-            {col.data_type === 'BOOLEAN' && <option value="TOGGLE">Toggle / Switch</option>}
-            {['VARCHAR', 'TEXT'].includes(col.data_type) && <>
-              <option value="EMAIL">Email</option>
-              <option value="MOBILE">Mobile / Phone</option>
-              <option value="URL">URL</option>
-              <option value="PASSWORD">Password (masked)</option>
-              <option value="COLOR">Color Picker</option>
-              <option value="TIME">Time Picker</option>
-            </>}
-            {col.data_type === 'TIMESTAMP' && <option value="DATETIME">Date-Time Picker</option>}
-            {['INTEGER', 'NUMERIC'].includes(col.data_type) && <option value="RANGE">Range / Slider</option>}
-          </select>
-          <p className="text-[10px] text-slate-400">Changes how the field is rendered in the form</p>
-        </div>
-      )}
 
       {/* Character case — only for free-text fields */}
       {['VARCHAR', 'TEXT'].includes(col.data_type) && !col.ref_type && (

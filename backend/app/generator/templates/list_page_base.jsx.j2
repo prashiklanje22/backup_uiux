@@ -369,6 +369,14 @@ export function {{ class_name }}ListPageBase({ extraFilters, extraActions, extra
                         : row.{{ col.column_code }} === false
                         ? <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full ring-1 ring-slate-200"><span className="w-1.5 h-1.5 rounded-full bg-slate-400" />No</span>
                         : <span className="text-slate-300">—</span>}
+{% elif col.ui_widget == 'EMAIL' %}
+                      {row.{{ col.column_code }} ? <a href={`mailto:${row.{{ col.column_code }}}`} className="text-indigo-600 hover:underline text-sm" onClick={e => e.stopPropagation()}>{row.{{ col.column_code }}}</a> : <span className="text-slate-300">—</span>}
+{% elif col.ui_widget == 'URL' %}
+                      {row.{{ col.column_code }} ? <a href={row.{{ col.column_code }}} target="_blank" rel="noopener noreferrer" className="text-indigo-600 hover:underline text-xs font-mono truncate max-w-[14rem] inline-block" onClick={e => e.stopPropagation()}>{row.{{ col.column_code }}}</a> : <span className="text-slate-300">—</span>}
+{% elif col.ui_widget == 'PASSWORD' %}
+                      {row.{{ col.column_code }} ? <span className="tracking-widest text-slate-400">••••••</span> : <span className="text-slate-300">—</span>}
+{% elif col.ui_widget == 'COLOR' %}
+                      {row.{{ col.column_code }} ? <div className="flex items-center gap-2"><span className="w-4 h-4 rounded-full border border-slate-200 flex-shrink-0" style={% raw %}{{{% endraw %} background: row.{{ col.column_code }} {% raw %}}}{% endraw %} /><span className="font-mono text-xs text-slate-600">{row.{{ col.column_code }}}</span></div> : <span className="text-slate-300">—</span>}
 {% else %}
                       {row.{{ col.column_code }} ?? <span className="text-slate-300">—</span>}
 {% endif %}

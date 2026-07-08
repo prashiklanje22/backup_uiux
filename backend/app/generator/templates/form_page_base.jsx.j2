@@ -54,6 +54,7 @@ const FIELD_CONFIG = {
     excludeFromSave:  {{ 'true' if col.exclude_from_save else 'false' }},
     fieldIcon:        {{ ('\''+col.field_icon+'\'') if col.field_icon else 'null' }},
     defaultValue:     {{ col.default_value | tojson if col.default_value else 'null' }},
+    uiWidget:         {{ ("'" + col.ui_widget + "'") if col.ui_widget else 'null' }},
   },
 {% endfor %}
 }

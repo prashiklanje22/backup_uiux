@@ -55,7 +55,7 @@ export default function FieldRenderer({
   icon = null,
 }) {
   const { user } = useAuth() || {}
-  const { dataType, refType, refTarget, refFilter, refDisplayFields, staticOptions, isMultiSelect, lookupLimit } = config
+  const { dataType, refType, refTarget, refFilter, refDisplayFields, staticOptions, isMultiSelect, lookupLimit, uiWidget } = config
 
   // Character-case helper — applies admin-configured case constraint to text input
   const charCase = config.charCase || 'any'
@@ -386,6 +386,30 @@ export default function FieldRenderer({
     )
   }
 
+  // ── RADIO widget — STATIC options rendered as radio buttons ──────────────
+  if (uiWidget === 'RADIO' && Array.isArray(staticOptions) && staticOptions.length > 0) {
+    return (
+      <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
+        <div className="flex flex-wrap gap-4 pt-1">
+          {staticOptions.map(opt => (
+            <label key={opt.value} className="flex items-center gap-1.5 text-sm cursor-pointer">
+              <input
+                type="radio"
+                name={config.code}
+                value={opt.value}
+                checked={String(value) === String(opt.value)}
+                onChange={() => onChange(opt.value)}
+                disabled={disabled}
+                className="h-4 w-4 text-indigo-600 border-slate-300 focus:ring-indigo-500"
+              />
+              <span className={disabled ? 'text-slate-400' : 'text-slate-700'}>{opt.label}</span>
+            </label>
+          ))}
+        </div>
+      </FieldWrap>
+    )
+  }
+
   // ── STATIC dropdown ───────────────────────────────────────────────────────
   // Render a select whenever static options are configured, even if refType
   // was left blank (a field with a fixed option list is implicitly STATIC).
@@ -416,6 +440,100 @@ export default function FieldRenderer({
             <option key={opt.value} value={opt.value}>{opt.label}</option>
           ))}
         </select>
+      </FieldWrap>
+    )
+  }
+
+  // ── Widget-specific renders (ui_widget overrides default type render) ─────
+  if (uiWidget === 'EMAIL') {
+    return (
+      <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
+        <input type="email" value={value ?? ''} onChange={e => onChange(e.target.value)}
+          disabled={disabled} className="input" placeholder={config.placeholder || 'name@example.com'} />
+      </FieldWrap>
+    )
+  }
+  if (uiWidget === 'MOBILE') {
+    return (
+      <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
+        <input type="tel" value={value ?? ''} onChange={e => onChange(e.target.value)}
+          disabled={disabled} className="input" placeholder={config.placeholder || '+91 00000 00000'} />
+      </FieldWrap>
+    )
+  }
+  if (uiWidget === 'URL') {
+    return (
+      <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
+        <input type="url" value={value ?? ''} onChange={e => onChange(e.target.value)}
+          disabled={disabled} className="input" placeholder={config.placeholder || 'https://'} />
+      </FieldWrap>
+    )
+  }
+  if (uiWidget === 'PASSWORD') {
+    return (
+      <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
+        <input type="password" value={value ?? ''} onChange={e => onChange(e.target.value)}
+          disabled={disabled} className="input" placeholder={config.placeholder || '••••••••'} autoComplete="new-password" />
+      </FieldWrap>
+    )
+  }
+  if (uiWidget === 'COLOR') {
+    return (
+      <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
+        <div className="flex items-center gap-2">
+          <input type="color" value={value || '#6366f1'} onChange={e => onChange(e.target.value)}
+            disabled={disabled} className="h-9 w-14 rounded border border-slate-300 cursor-pointer p-0.5 bg-white" />
+          <input type="text" value={value ?? ''} onChange={e => onChange(e.target.value)}
+            disabled={disabled} className="input flex-1 font-mono text-sm" placeholder="#6366f1" />
+        </div>
+      </FieldWrap>
+    )
+  }
+  if (uiWidget === 'DATETIME') {
+    return (
+      <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
+        <input type="datetime-local" value={value ?? ''} onChange={e => onChange(e.target.value)}
+          disabled={disabled} className="input" />
+      </FieldWrap>
+    )
+  }
+  if (uiWidget === 'TIME') {
+    return (
+      <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
+        <input type="time" value={value ?? ''} onChange={e => onChange(e.target.value)}
+          disabled={disabled} className="input" />
+      </FieldWrap>
+    )
+  }
+  if (uiWidget === 'RANGE') {
+    const rMin = config.uiWidgetConfig?.min ?? 0
+    const rMax = config.uiWidgetConfig?.max ?? 100
+    const rStep = config.uiWidgetConfig?.step ?? 1
+    return (
+      <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
+        <div className="flex items-center gap-3">
+          <input type="range" min={rMin} max={rMax} step={rStep} value={value ?? rMin}
+            onChange={e => onChange(parseFloat(e.target.value))}
+            disabled={disabled} className="flex-1 h-2 accent-indigo-600" />
+          <span className="text-sm font-mono w-12 text-right text-slate-700 tabular-nums">{value ?? rMin}</span>
+        </div>
+      </FieldWrap>
+    )
+  }
+  if (uiWidget === 'TOGGLE') {
+    return (
+      <FieldWrap config={config} error={error} inline labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
+        <button
+          type="button"
+          onClick={() => !disabled && onChange(!value)}
+          className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors focus:outline-none ${
+            value ? 'bg-indigo-600' : 'bg-slate-300'
+          } ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+        >
+          <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+            value ? 'translate-x-[18px]' : 'translate-x-0.5'
+          }`} />
+        </button>
       </FieldWrap>
     )
   }

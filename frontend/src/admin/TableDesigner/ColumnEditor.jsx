@@ -81,6 +81,7 @@ const EMPTY = {
   is_multi_select: false,
   is_shuttle_field: false,
   lookup_limit: null,
+  ui_widget: null,
   is_readonly: false,
   exclude_from_save: false,
   group_code: '', group_label: '', sub_width: 'flex-1',
@@ -671,6 +672,30 @@ export default function ColumnEditor({ column, tableCode, formType, existingColu
               <span className="text-xs text-slate-400">max records shown in dropdown (blank = no limit)</span>
             </div>
           )}
+
+          {/* Widget Style */}
+          <div className="flex items-center gap-3">
+            <label className="label whitespace-nowrap mb-0">Widget Style</label>
+            <select
+              className="input"
+              value={form.ui_widget || ''}
+              onChange={e => set('ui_widget', e.target.value || null)}
+            >
+              <option value="">Auto (default for data type)</option>
+              {form.data_type === 'BOOLEAN' && <option value="TOGGLE">Toggle / Switch</option>}
+              {!form.ref_type && ['VARCHAR', 'TEXT'].includes(form.data_type) && <>
+                <option value="EMAIL">Email</option>
+                <option value="MOBILE">Mobile / Phone</option>
+                <option value="URL">URL</option>
+                <option value="PASSWORD">Password (masked)</option>
+                <option value="COLOR">Color Picker</option>
+                <option value="TIME">Time Picker</option>
+              </>}
+              {!form.ref_type && form.data_type === 'TIMESTAMP' && <option value="DATETIME">Date-Time Picker</option>}
+              {!form.ref_type && ['INTEGER', 'NUMERIC'].includes(form.data_type) && <option value="RANGE">Range / Slider</option>}
+              {form.ref_type === 'STATIC' && <option value="RADIO">Radio Group</option>}
+            </select>
+          </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>

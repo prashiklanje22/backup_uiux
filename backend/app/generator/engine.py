@@ -127,6 +127,7 @@ def build_column_context(col: CfgGenColumn) -> dict:
         "exclude_from_save": getattr(col, 'exclude_from_save', False) or False,
         "field_icon":        getattr(col, 'field_icon', None) or None,
         "default_value":     getattr(col, 'default_value', None) or None,
+        "ui_widget":         getattr(col, 'ui_widget', None) or None,
     }
 
 

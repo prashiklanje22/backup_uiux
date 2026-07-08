@@ -108,6 +108,7 @@ function FieldModal({ field, onClose }) {
     category:            field?.category            ?? '',
     help_text:           field?.help_text           ?? '',
     order_hint:          field?.order_hint          ?? 0,
+    ui_widget:           field?.ui_widget           ?? null,
   })
   const [staticRows, setStaticRows] = useState(
     Array.isArray(field?.static_options) ? field.static_options : []
@@ -484,6 +485,26 @@ function FieldModal({ field, onClose }) {
                 Show in Form
               </label>
             </div>
+          </div>
+
+          {/* Widget Style */}
+          <div>
+            <label className="label">Widget Style</label>
+            <select className="input" value={form.ui_widget || ''} onChange={e => set('ui_widget', e.target.value || null)}>
+              <option value="">Auto (default for data type)</option>
+              {form.data_type === 'BOOLEAN' && <option value="TOGGLE">Toggle / Switch</option>}
+              {!form.ref_type && ['VARCHAR', 'TEXT'].includes(form.data_type) && <>
+                <option value="EMAIL">Email</option>
+                <option value="MOBILE">Mobile / Phone</option>
+                <option value="URL">URL</option>
+                <option value="PASSWORD">Password (masked)</option>
+                <option value="COLOR">Color Picker</option>
+                <option value="TIME">Time Picker</option>
+              </>}
+              {!form.ref_type && form.data_type === 'TIMESTAMP' && <option value="DATETIME">Date-Time Picker</option>}
+              {!form.ref_type && ['INTEGER', 'NUMERIC'].includes(form.data_type) && <option value="RANGE">Range / Slider</option>}
+              {form.ref_type === 'STATIC' && <option value="RADIO">Radio Group</option>}
+            </select>
           </div>
 
           {/* Auto-add common flag */}

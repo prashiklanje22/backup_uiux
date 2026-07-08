@@ -128,7 +128,7 @@ function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formTy
                          'filter_option_source','filter_option_sql','filter_seeds','filter_seed_lock',
                          'is_readonly','char_case','section_name','is_encrypted',
                          'exclude_from_save','field_icon','default_value',
-                         'is_multi_select','lookup_limit']
+                         'is_multi_select','lookup_limit','ui_widget']
   const [filterTest, setFilterTest] = useState(null)   // {loading, error, columns, rows}
   const runFilterTest = async () => {
     setFilterTest({ loading: true })
@@ -454,6 +454,45 @@ function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formTy
             />
             <span className="text-xs text-slate-400">blank = 100</span>
           </div>
+          {col.ref_type === 'STATIC' && (
+            <div className="flex items-center gap-3">
+              <span className="text-xs font-medium text-slate-600 whitespace-nowrap">Widget Style</span>
+              <select
+                className="input text-sm"
+                value={form.ui_widget || ''}
+                onChange={e => set('ui_widget', e.target.value || null)}
+              >
+                <option value="">Dropdown (default)</option>
+                <option value="RADIO">Radio Group</option>
+              </select>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Widget Style — for non-reference fields */}
+      {!col.ref_type && (
+        <div className="rounded-xl border border-slate-200 p-3 bg-slate-50 space-y-2">
+          <p className="text-xs font-semibold text-slate-600">Widget Style</p>
+          <select
+            className="input text-sm"
+            value={form.ui_widget || ''}
+            onChange={e => set('ui_widget', e.target.value || null)}
+          >
+            <option value="">Auto (default for data type)</option>
+            {col.data_type === 'BOOLEAN' && <option value="TOGGLE">Toggle / Switch</option>}
+            {['VARCHAR', 'TEXT'].includes(col.data_type) && <>
+              <option value="EMAIL">Email</option>
+              <option value="MOBILE">Mobile / Phone</option>
+              <option value="URL">URL</option>
+              <option value="PASSWORD">Password (masked)</option>
+              <option value="COLOR">Color Picker</option>
+              <option value="TIME">Time Picker</option>
+            </>}
+            {col.data_type === 'TIMESTAMP' && <option value="DATETIME">Date-Time Picker</option>}
+            {['INTEGER', 'NUMERIC'].includes(col.data_type) && <option value="RANGE">Range / Slider</option>}
+          </select>
+          <p className="text-[10px] text-slate-400">Changes how the field is rendered in the form</p>
         </div>
       )}
 
@@ -533,6 +572,7 @@ function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formTy
             section_name: form.section_name, is_encrypted: form.is_encrypted,
             is_multi_select: !!form.is_multi_select,
             lookup_limit: form.lookup_limit || null,
+            ui_widget: form.ui_widget || null,
           })
           toast.success('Display settings saved')
         }} disabled={isSaving}
@@ -1927,6 +1967,9 @@ export default function FieldConfigPanel({ col, tableCode, allColumns, onSave, i
     exclude_from_save: col.exclude_from_save || false,
     field_icon:     col.field_icon    || null,
     default_value:  col.default_value || '',
+    is_multi_select: col.is_multi_select || false,
+    lookup_limit:   col.lookup_limit  || null,
+    ui_widget:      col.ui_widget     || null,
   })
 
   useEffect(() => {
@@ -1951,6 +1994,9 @@ export default function FieldConfigPanel({ col, tableCode, allColumns, onSave, i
       exclude_from_save: col.exclude_from_save || false,
       field_icon:     col.field_icon    || null,
       default_value:  col.default_value || '',
+      is_multi_select: col.is_multi_select || false,
+      lookup_limit:   col.lookup_limit  || null,
+      ui_widget:      col.ui_widget     || null,
     })
   }, [col.id])
 

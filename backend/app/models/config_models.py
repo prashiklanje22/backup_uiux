@@ -127,6 +127,7 @@ class CfgGenColumn(Base):
     sub_width:   Mapped[Optional[str]] = mapped_column(String(30),  nullable=True)  # CSS width of this sub-field (e.g. "80px", "flex-1")
     exclude_from_save: Mapped[bool] = mapped_column(Boolean, default=False)         # strip this field from the submit payload (display-only)
     field_icon:        Mapped[Optional[str]] = mapped_column(String(50), nullable=True)  # Lucide icon name shown in the field label (e.g. "Tag", "UserCircle")
+    ui_widget:         Mapped[Optional[str]] = mapped_column(String(30), nullable=True)  # EMAIL|MOBILE|URL|PASSWORD|COLOR|DATETIME|TIME|RANGE|TOGGLE|RADIO
     created_at: Mapped[DateTime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -304,6 +305,7 @@ class CfgFieldLibrary(Base):
     category: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
     order_hint: Mapped[int] = mapped_column(Integer, default=0)
     help_text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    ui_widget: Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
     created_at: Mapped[DateTime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

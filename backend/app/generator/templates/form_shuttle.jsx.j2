@@ -42,6 +42,7 @@ const FIELD_CONFIG = {
     placeholder:      {{ ('\''+col.placeholder+'\'') if col.placeholder and col.placeholder != 'None' else 'null' }},
     isMultiSelect:    {{ 'true' if col.is_multi_select else 'false' }},
     lookupLimit:      {{ col.lookup_limit if col.lookup_limit else 'null' }},
+    uiWidget:         {{ ("'" + col.ui_widget + "'") if col.ui_widget else 'null' }},
     codeSnippet:      {{ col.code_snippet | tojson if col.code_snippet else 'null' }},
     isShuttleField:   {{ 'true' if _shuttle_code.val and col.column_code == _shuttle_code.val else 'false' }},
   },

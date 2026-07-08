@@ -58,14 +58,17 @@ export default function SearchableDropdown({
 
   // Fetch options when dropdown opens or query changes
   const fetchOptions = useCallback(async (q) => {
-    // Local filter: if we already cached the full list, avoid the API call
+    // Local filter: if cached list has matches, use them without hitting the API.
+    // If nothing matches locally, fall through to API search (handles limit < total).
     if (hasFullListRef.current && q) {
       const lower = q.toLowerCase()
       const matched = allOptionsRef.current.filter(o =>
         String(o.display ?? '').toLowerCase().includes(lower)
       )
-      setOptions(matched)
-      return
+      if (matched.length > 0) {
+        setOptions(matched)
+        return
+      }
     }
 
     setLoading(true)

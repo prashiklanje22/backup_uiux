@@ -127,7 +127,8 @@ function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formTy
                          'is_required','show_in_form','show_in_list','is_list_filter','filter_operator',
                          'filter_option_source','filter_option_sql','filter_seeds','filter_seed_lock',
                          'is_readonly','char_case','section_name','is_encrypted',
-                         'exclude_from_save','field_icon','default_value']
+                         'exclude_from_save','field_icon','default_value',
+                         'is_multi_select','lookup_limit']
   const [filterTest, setFilterTest] = useState(null)   // {loading, error, columns, rows}
   const runFilterTest = async () => {
     setFilterTest({ loading: true })
@@ -427,6 +428,35 @@ function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formTy
         </p>
       </div>
 
+      {/* Dropdown options — multi-select and fetch limit for reference fields */}
+      {col.ref_type && (
+        <div className="rounded-xl border border-slate-200 p-3 bg-slate-50 space-y-3">
+          <p className="text-xs font-semibold text-slate-600">Dropdown Options</p>
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={!!form.is_multi_select}
+              onChange={e => set('is_multi_select', e.target.checked)}
+              className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+            />
+            <span className="text-sm text-slate-700">Multi-select</span>
+          </label>
+          <div className="flex items-center gap-3">
+            <span className="text-xs font-medium text-slate-600 whitespace-nowrap">Fetch limit</span>
+            <input
+              type="number"
+              min={1}
+              step={10}
+              placeholder="100 (default)"
+              className="input w-32 text-sm"
+              value={form.lookup_limit ?? ''}
+              onChange={e => set('lookup_limit', e.target.value === '' ? null : parseInt(e.target.value, 10))}
+            />
+            <span className="text-xs text-slate-400">blank = 100</span>
+          </div>
+        </div>
+      )}
+
       {/* Character case — only for free-text fields */}
       {['VARCHAR', 'TEXT'].includes(col.data_type) && !col.ref_type && (
         <FieldRow label="Character Case">
@@ -501,6 +531,8 @@ function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formTy
             default_value: form.default_value || null,
             char_case: form.char_case === 'any' ? null : form.char_case,
             section_name: form.section_name, is_encrypted: form.is_encrypted,
+            is_multi_select: !!form.is_multi_select,
+            lookup_limit: form.lookup_limit || null,
           })
           toast.success('Display settings saved')
         }} disabled={isSaving}

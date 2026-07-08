@@ -1244,7 +1244,7 @@ export default function FormBuilder() {
     list_show_status:   tableData?.list_show_status  ?? true,
     list_show_date:     tableData?.list_show_date    ?? true,
     list_page_size:     tableData?.list_page_size    ?? 100,
-    list_show_sr_no:    tableData?.list_show_sr_no   ?? false,
+    list_show_sr_no:    tableData?.list_show_sr_no   ?? true,
   })
   const [sectionEditKey, setSectionEditKey] = useState(null)
 
@@ -1271,7 +1271,7 @@ export default function FormBuilder() {
       list_show_status:   tableData.list_show_status  ?? true,
       list_show_date:     tableData.list_show_date    ?? true,
       list_page_size:     tableData.list_page_size    ?? 100,
-      list_show_sr_no:    tableData.list_show_sr_no   ?? false,
+      list_show_sr_no:    tableData.list_show_sr_no   ?? true,
     })
   }, [tableData])
 

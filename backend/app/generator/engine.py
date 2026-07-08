@@ -243,6 +243,7 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
             "header_color_2":    getattr(table, 'header_color_2',   None) or '',
             "border_radius":     getattr(table, 'border_radius',    None) or 'rounded',
             "list_zebra":        bool(getattr(table, 'list_zebra',  False)),
+            "list_show_sr_no":   getattr(table, 'list_show_sr_no',  None) is not False,
             "list_show_ref":     getattr(table, 'list_show_ref',    None) is not False,
             "list_show_status":  getattr(table, 'list_show_status', None) is not False,
             "list_show_date":    getattr(table, 'list_show_date',   None) is not False,

@@ -771,7 +771,7 @@ def _table_to_dict(t: CfgGenTable) -> dict:
         "list_show_status":   getattr(t, 'list_show_status', True)  if getattr(t, 'list_show_status', None) is not None else True,
         "list_show_date":     getattr(t, 'list_show_date',   True)  if getattr(t, 'list_show_date',   None) is not None else True,
         "list_page_size":     getattr(t, 'list_page_size',   None),
-        "list_show_sr_no":    getattr(t, 'list_show_sr_no',  False) or False,
+        "list_show_sr_no":    getattr(t, 'list_show_sr_no',  True)  if getattr(t, 'list_show_sr_no', None) is not None else True,
         "order_index":      t.order_index,
         "form_type":        t.form_type if t.form_type else 'SINGLE',
         "lines_table_code": t.lines_table_code,

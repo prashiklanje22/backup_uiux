@@ -57,7 +57,7 @@ export default function FieldRenderer({
   const { user } = useAuth() || {}
   const { dataType, refType, refTarget, refFilter, refDisplayFields, staticOptions, isMultiSelect, lookupLimit, uiWidget } = config
   // Widget types set directly as data_type take precedence; ui_widget is a legacy fallback
-  const WIDGET_TYPES = new Set(['EMAIL','MOBILE','URL','PASSWORD','COLOR','DATETIME','TIME','RANGE','TOGGLE','RADIO'])
+  const WIDGET_TYPES = new Set(['EMAIL','MOBILE','URL','PASSWORD','COLOR','DATETIME','TIME','RANGE','TOGGLE','RADIO','CHECKBOX'])
   const effectiveWidget = WIDGET_TYPES.has(dataType) ? dataType : (uiWidget || null)
 
   // Character-case helper — applies admin-configured case constraint to text input
@@ -537,6 +537,29 @@ export default function FieldRenderer({
             value ? 'translate-x-[18px]' : 'translate-x-0.5'
           }`} />
         </button>
+      </FieldWrap>
+    )
+  }
+
+  if (effectiveWidget === 'CHECKBOX') {
+    return (
+      <FieldWrap config={config} error={error} inline labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
+        <div
+          role="checkbox"
+          aria-checked={!!value}
+          tabIndex={disabled ? -1 : 0}
+          onClick={() => !disabled && onChange(!value)}
+          onKeyDown={e => (e.key === ' ' || e.key === 'Enter') && !disabled && onChange(!value)}
+          className={`flex h-5 w-5 items-center justify-center rounded border-2 transition-all cursor-pointer ${
+            value ? 'bg-indigo-600 border-indigo-600' : 'bg-white border-slate-300 hover:border-indigo-400'
+          } ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+        >
+          {!!value && (
+            <svg className="h-3 w-3 text-white" viewBox="0 0 12 12" fill="none">
+              <path d="M2 6l3 3 5-5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+            </svg>
+          )}
+        </div>
       </FieldWrap>
     )
   }

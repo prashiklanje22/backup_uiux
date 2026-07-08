@@ -7,7 +7,7 @@ import CodeGroupPicker from '../shared/CodeGroupPicker'
 
 const DATA_TYPES = [
   'VARCHAR', 'TEXT', 'INTEGER', 'NUMERIC', 'DATE', 'BOOLEAN', 'TIMESTAMP',
-  'EMAIL', 'MOBILE', 'URL', 'PASSWORD', 'COLOR', 'TIME', 'DATETIME', 'RANGE', 'TOGGLE', 'RADIO',
+  'EMAIL', 'MOBILE', 'URL', 'PASSWORD', 'COLOR', 'TIME', 'DATETIME', 'RANGE', 'TOGGLE', 'RADIO', 'CHECKBOX',
 ]
 const REF_TYPES  = [
   { value: '',            label: 'No Reference (plain input)' },
@@ -463,7 +463,7 @@ export default function ColumnEditor({ column, tableCode, formType, existingColu
             </div>
           )}
 
-          {form.ref_type === 'STATIC' && (() => {
+          {(form.ref_type === 'STATIC' || form.data_type === 'RADIO') && (() => {
             // Check if there's a matching library field with options we can sync from
             const libMatch = fieldLibrary.find(
               fl => fl.field_code === form.column_code && fl.ref_type === 'STATIC' && Array.isArray(fl.static_options) && fl.static_options.length > 0

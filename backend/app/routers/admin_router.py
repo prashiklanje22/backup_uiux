@@ -119,7 +119,7 @@ class ColumnCreate(BaseModel):
     sub_width:           Optional[str]   = None   # CSS width of this sub-field ("80px", "flex-1", …)
     exclude_from_save:   bool            = False  # strip this field from the submit payload (display-only)
     field_icon:          Optional[str]   = None   # Lucide icon name shown in the field label (e.g. "Tag", "UserCircle")
-    ui_widget:           Optional[str]   = None   # EMAIL|MOBILE|URL|PASSWORD|COLOR|DATETIME|TIME|RANGE|TOGGLE|RADIO
+    ui_widget:           Optional[str]   = None   # EMAIL|MOBILE|URL|PASSWORD|COLOR|DATETIME|TIME|RANGE|TOGGLE|RADIO|CHECKBOX
 
 
 # ─── Lookup endpoints ──────────────────────────────────────────────────────────
@@ -612,8 +612,9 @@ async def update_column(
         "TIME":     "VARCHAR(10)",
         "DATETIME": "TIMESTAMP WITH TIME ZONE",
         "RANGE":    "INTEGER",
-        "TOGGLE":   "BOOLEAN",
-        "RADIO":    "VARCHAR(255)",
+        "TOGGLE":    "BOOLEAN",
+        "RADIO":     "VARCHAR(255)",
+        "CHECKBOX":  "BOOLEAN",
     }
     print(f"[update_column] old={old_data_type!r} new={col.data_type!r} table={physical_table} col={col.column_code}", flush=True)
     if old_data_type != col.data_type and col.data_type in PG_TYPE_MAP:

@@ -10,7 +10,7 @@ import CodeGroupPicker from '../shared/CodeGroupPicker'
 
 const DATA_TYPES = [
   'VARCHAR', 'TEXT', 'INTEGER', 'NUMERIC', 'BOOLEAN', 'DATE', 'TIMESTAMP',
-  'EMAIL', 'MOBILE', 'URL', 'PASSWORD', 'COLOR', 'TIME', 'DATETIME', 'RANGE', 'TOGGLE', 'RADIO',
+  'EMAIL', 'MOBILE', 'URL', 'PASSWORD', 'COLOR', 'TIME', 'DATETIME', 'RANGE', 'TOGGLE', 'RADIO', 'CHECKBOX',
 ]
 
 const TYPE_COLORS = {

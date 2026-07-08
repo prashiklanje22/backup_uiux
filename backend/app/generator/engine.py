@@ -55,8 +55,9 @@ DATATYPE_MAP = {
     "TIME":     {"sql": "VARCHAR(10)",           "sa": "String(10)",           "mapped": "str",     "js": "string",  "nullable_mapped": "Optional[str]"},
     "DATETIME": {"sql": "TIMESTAMP WITH TIME ZONE", "sa": "DateTime(timezone=True)", "mapped": "datetime", "js": "string", "nullable_mapped": "Optional[datetime]"},
     "RANGE":    {"sql": "INTEGER",               "sa": "Integer",              "mapped": "int",     "js": "number",  "nullable_mapped": "Optional[int]"},
-    "TOGGLE":   {"sql": "BOOLEAN",               "sa": "Boolean",              "mapped": "bool",    "js": "boolean", "nullable_mapped": "Optional[bool]"},
-    "RADIO":    {"sql": "VARCHAR(255)",          "sa": "String(255)",          "mapped": "str",     "js": "string",  "nullable_mapped": "Optional[str]"},
+    "TOGGLE":    {"sql": "BOOLEAN",              "sa": "Boolean",              "mapped": "bool",    "js": "boolean", "nullable_mapped": "Optional[bool]"},
+    "RADIO":     {"sql": "VARCHAR(255)",         "sa": "String(255)",          "mapped": "str",     "js": "string",  "nullable_mapped": "Optional[str]"},
+    "CHECKBOX":  {"sql": "BOOLEAN",              "sa": "Boolean",              "mapped": "bool",    "js": "boolean", "nullable_mapped": "Optional[bool]"},
 }
 
 # ─── Helpers ─────────────────────────────────────────────────────────────────

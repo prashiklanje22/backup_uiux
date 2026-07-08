@@ -23,7 +23,7 @@ export default function SearchableDropdown({
   disabled = false,
   normaliseItems,   // optional: (rawItems) => [{id, display}]
   onSelectFull,     // optional: called with the full item object on selection (for LOV auto-fill)
-  limit = 200,
+  limit = null,
 }) {
   const [open, setOpen]           = useState(false)
   const [query, setQuery]         = useState('')
@@ -59,7 +59,8 @@ export default function SearchableDropdown({
     setLoading(true)
     try {
       const sep = fetchUrl.includes('?') ? '&' : '?'
-      const url = q ? `${fetchUrl}${sep}q=${encodeURIComponent(q)}&limit=${limit}` : `${fetchUrl}${sep}limit=${limit}`
+      const limitParam = limit ? `&limit=${limit}` : ''
+      const url = q ? `${fetchUrl}${sep}q=${encodeURIComponent(q)}${limitParam}` : `${fetchUrl}${sep}limit=${limit || 10000}`
       const res = await client.get(url)
       const raw = Array.isArray(res.data) ? res.data : res.data?.items || []
       setOptions(normaliseItems ? normaliseItems(raw) : raw)

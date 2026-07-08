@@ -324,7 +324,7 @@ async def run_lookup(
     # limit and q are framework-level params, not SQL template placeholders
     query_params = dict(request.query_params)
     req_limit = _coerce_param(query_params.pop('limit', None))
-    limit = int(req_limit) if isinstance(req_limit, (int, float)) and req_limit > 0 else 200
+    limit = int(req_limit) if isinstance(req_limit, (int, float)) and req_limit > 0 else 10000
     q_value = str(query_params.pop('q', '') or '').strip()
     sql_params = _extract_params(sql)
     params = {p: _coerce_param(query_params.get(p)) for p in sql_params}

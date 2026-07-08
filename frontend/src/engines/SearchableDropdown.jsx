@@ -33,6 +33,8 @@ export default function SearchableDropdown({
   const containerRef              = useRef(null)
   const inputRef                  = useRef(null)
   const debounceRef               = useRef(null)
+  const allOptionsRef             = useRef([])   // full unfiltered list cached after first open
+  const hasFullListRef            = useRef(false) // true once we've fetched without a q param
 
   // Resolve display text for a stored ID on mount / value change
   useEffect(() => {
@@ -56,6 +58,16 @@ export default function SearchableDropdown({
 
   // Fetch options when dropdown opens or query changes
   const fetchOptions = useCallback(async (q) => {
+    // Local filter: if we already cached the full list, avoid the API call
+    if (hasFullListRef.current && q) {
+      const lower = q.toLowerCase()
+      const matched = allOptionsRef.current.filter(o =>
+        String(o.display ?? '').toLowerCase().includes(lower)
+      )
+      setOptions(matched)
+      return
+    }
+
     setLoading(true)
     try {
       const sep = fetchUrl.includes('?') ? '&' : '?'
@@ -63,7 +75,13 @@ export default function SearchableDropdown({
       const url = q ? `${fetchUrl}${sep}q=${encodeURIComponent(q)}${limitParam}` : `${fetchUrl}${sep}limit=${limit || 10000}`
       const res = await client.get(url)
       const raw = Array.isArray(res.data) ? res.data : res.data?.items || []
-      setOptions(normaliseItems ? normaliseItems(raw) : raw)
+      const items = normaliseItems ? normaliseItems(raw) : raw
+      setOptions(items)
+      // Cache only the initial full load (no q) as the source of truth for local filtering
+      if (!q) {
+        allOptionsRef.current = items
+        hasFullListRef.current = true
+      }
     } catch {
       setOptions([])
     } finally {
@@ -73,6 +91,9 @@ export default function SearchableDropdown({
 
   // Re-fetch options when fetchUrl changes (e.g. a LOOKUP param value changed) if already open
   useEffect(() => {
+    // fetchUrl changed — the cached list is stale, reset it
+    allOptionsRef.current = []
+    hasFullListRef.current = false
     if (open) fetchOptions(query)
   }, [fetchUrl]) // eslint-disable-line react-hooks/exhaustive-deps
 

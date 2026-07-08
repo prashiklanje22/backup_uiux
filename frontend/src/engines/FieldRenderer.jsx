@@ -114,6 +114,7 @@ export default function FieldRenderer({
           fetchUrl={masterFetchUrl}
           placeholder={cascadeDisabled ? `Select ${fieldConfigs[cascadeRule?.source_column]?.label || 'parent'} first…` : `Select ${config.label}…`}
           disabled={disabled || cascadeDisabled}
+          limit={lookupLimit}
         />
       </FieldWrap>
     )
@@ -161,6 +162,7 @@ export default function FieldRenderer({
           placeholder={`Select ${config.label}…`}
           disabled={disabled}
           normaliseItems={normalise}
+          limit={lookupLimit}
         />
       </FieldWrap>
     )
@@ -210,6 +212,7 @@ export default function FieldRenderer({
           normaliseItems={normalise}
           placeholder={`Select ${config.label}…`}
           disabled={disabled}
+          limit={lookupLimit}
         />
       </FieldWrap>
     )
@@ -270,6 +273,7 @@ export default function FieldRenderer({
           placeholder={`Select ${config.label}…`}
           disabled={disabled}
           normaliseItems={normalise}
+          limit={lookupLimit}
         />
       </FieldWrap>
     )
@@ -337,6 +341,7 @@ export default function FieldRenderer({
           placeholder={`Select ${config.label}…`}
           disabled={disabled}
           onSelectFull={hasLov ? (item) => onLovSelect?.(config.code, item) : undefined}
+          limit={lookupLimit}
         />
       </FieldWrap>
     )
@@ -375,6 +380,7 @@ export default function FieldRenderer({
           normaliseItems={normalise}
           placeholder={`Select ${config.label}…`}
           disabled={disabled}
+          limit={lookupLimit}
         />
       </FieldWrap>
     )

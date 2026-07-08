@@ -53,8 +53,10 @@ export function AuthProvider({ children }) {
   const entityId      = localStorage.getItem('entity_id')      ? parseInt(localStorage.getItem('entity_id'))  : null
   const branchId      = localStorage.getItem('branch_id')      ? parseInt(localStorage.getItem('branch_id'))  : null
   const userScope     = localStorage.getItem('user_scope')     ?? null
-  const userType      = localStorage.getItem('user_type')      ?? user?.user_type ?? 'DEVELOPER'
-  const isPortalUser  = localStorage.getItem('is_portal_user') === 'true'
+  // Derive from user object first (most reliable), fall back to dedicated key
+  // Never default to DEVELOPER — entity/portal users must be explicit
+  const userType      = user?.user_type ?? localStorage.getItem('user_type') ?? null
+  const isPortalUser  = localStorage.getItem('is_portal_user') === 'true' || userType === 'PORTAL_USER'
   const isEntityAdmin = userType === 'ENTITY_ADMIN'
 
   return (

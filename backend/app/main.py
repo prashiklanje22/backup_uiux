@@ -405,11 +405,10 @@ ON CONFLICT DO NOTHING""",
             if not ex.scalar_one_or_none():
                 db.add(CfgStageCatalog(stage_code=code, stage_name=name, stage_color=color, is_system=True, order_index=order))
 
-        # ── 7b. Org hierarchy seed (Virtual Galaxy tenant / entity / branch) ──
-        vg_tenant_ex = await db.execute(
+        # ── 7b. Ensure default tenant exists (required FK for entity creation) ──
+        vg_tenant = (await db.execute(
             select(TenantMaster).where(TenantMaster.tenant_code == "VG")
-        )
-        vg_tenant = vg_tenant_ex.scalar_one_or_none()
+        )).scalar_one_or_none()
         if not vg_tenant:
             vg_tenant = TenantMaster(
                 tenant_code="VG",
@@ -419,97 +418,18 @@ ON CONFLICT DO NOTHING""",
             db.add(vg_tenant)
             await db.flush()
 
-        vg_entity_ex = await db.execute(
-            select(EntityMaster).where(
-                EntityMaster.tenant_id == vg_tenant.tenant_id,
-                EntityMaster.entity_code == "VG001",
-            )
-        )
-        vg_entity = vg_entity_ex.scalar_one_or_none()
-        if not vg_entity:
-            vg_entity = EntityMaster(
-                tenant_id=vg_tenant.tenant_id,
-                entity_code="VG001",
-                entity_name="Virtual Galaxy Infotech",
-                entity_type="COMPANY",
-                is_head_entity=True,
+        # ── 7c. Ensure default superuser exists ──────────────────────────────
+        ex_admin = await db.execute(select(AppUser).where(AppUser.login_id == "admin"))
+        if not ex_admin.scalar_one_or_none():
+            db.add(AppUser(
+                login_id="admin",
+                full_name="System Administrator",
+                email="admin@gfp.local",
+                password_hash=hash_password("admin@123"),
+                is_superuser=True,
                 is_active=True,
-                is_deleted=False,
-            )
-            db.add(vg_entity)
+            ))
             await db.flush()
-
-        vg_branch_ex = await db.execute(
-            select(BranchMaster).where(
-                BranchMaster.tenant_id == vg_tenant.tenant_id,
-                BranchMaster.entity_id == vg_entity.entity_id,
-                BranchMaster.branch_code == "HO",
-            )
-        )
-        vg_branch = vg_branch_ex.scalar_one_or_none()
-        if not vg_branch:
-            vg_branch = BranchMaster(
-                tenant_id=vg_tenant.tenant_id,
-                entity_id=vg_entity.entity_id,
-                branch_code="HO",
-                branch_name="Head Office",
-                branch_type="HO",
-                is_head_office=True,
-                is_active=True,
-                is_deleted=False,
-            )
-            db.add(vg_branch)
-            await db.flush()
-
-        # ── 7c. Clean-slate demo users ────────────────────────────────────
-        # Create only if they don't exist yet — preserves users added via admin UI.
-        demo_users = [
-            {
-                "login_id": "admin",     "full_name": "System Administrator",
-                "password": "admin@123", "is_superuser": True,
-                "tenant_id": None,                    "entity_id": None,                    "branch_id": None,
-                "role": None,
-            },
-            {
-                "login_id": "vg.entity", "full_name": "VG Entity Manager",
-                "password": "entity@123", "is_superuser": False,
-                "tenant_id": vg_tenant.tenant_id,     "entity_id": vg_entity.entity_id,    "branch_id": None,
-                "role": "role_MAKER",
-            },
-            {
-                "login_id": "ho.user1",  "full_name": "HO Branch User 1",
-                "password": "branch@123", "is_superuser": False,
-                "tenant_id": vg_tenant.tenant_id,     "entity_id": vg_entity.entity_id,    "branch_id": vg_branch.branch_id,
-                "role": "role_CHECKER",
-            },
-            {
-                "login_id": "ho.user2",  "full_name": "HO Branch User 2",
-                "password": "branch@123", "is_superuser": False,
-                "tenant_id": vg_tenant.tenant_id,     "entity_id": vg_entity.entity_id,    "branch_id": vg_branch.branch_id,
-                "role": "role_APPROVER",
-            },
-        ]
-        for ud in demo_users:
-            ex_u = await db.execute(select(AppUser).where(AppUser.login_id == ud["login_id"]))
-            if ex_u.scalar_one_or_none():
-                continue
-            u_obj = AppUser(
-                login_id=ud["login_id"],
-                full_name=ud["full_name"],
-                email=f"{ud['login_id'].replace('.','_')}@gfp.local",
-                password_hash=hash_password(ud["password"]),
-                is_superuser=ud["is_superuser"],
-                is_active=True,
-                tenant_id=ud["tenant_id"],
-                entity_id=ud["entity_id"],
-                branch_id=ud["branch_id"],
-            )
-            db.add(u_obj)
-            await db.flush()
-            if ud["role"]:
-                role_obj = role_map.get(ud["role"])
-                if role_obj:
-                    db.add(UserRole(user_id=u_obj.id, role_id=role_obj.id))
 
         # ── 8. Field Library ──────────────────────────────────────────────
         from app.models.config_models import CfgFieldLibrary
@@ -718,8 +638,7 @@ from app.routers.grid_query_router import router as grid_query_router
 app.include_router(grid_query_router, prefix="/api")
 from app.routers.portal_users_router import router as portal_users_router
 app.include_router(portal_users_router, prefix="/api")
-from app.routers.portal_roles_router import router as portal_roles_router
-app.include_router(portal_roles_router, prefix="/api")
+
 from app.routers.platform_admin_router import router as platform_admin_router
 app.include_router(platform_admin_router, prefix="/api")
 

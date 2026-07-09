@@ -686,16 +686,15 @@ export function SaleOrderFormPageBase({ extraFields, onAfterSave }) {
         </div>
       )}
 
-      {/* ── Document Checklist ─────────────────────────────────────────── */}
-      {!isNew && (
-        <div className="mt-4">
-          <DocChecklistPanel
-            tableCode="sale_order"
-            recordId={id}
-            currentStage={hasWorkflow ? record?.status : null}
-          />
-        </div>
-      )}
+      {/* ── Document Requirements ──────────────────────────────────────── */}
+      <div className="mt-6 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <DocChecklistPanel
+          tableCode="sale_order"
+          recordId={id}
+          currentStage={hasWorkflow ? record?.status : null}
+          readOnly={isNew}
+        />
+      </div>
 
       {/* ── Bottom Save Button ────────────────────────────────────────────── */}
       {SAVE_BTN_POS !== 'HEADER' && !_isReadonly && (isNew || (hasWorkflow ? ['DRAFT', 'RETURNED'].includes(record?.status) : !READONLY_STATUSES.includes(record?.status))) && (

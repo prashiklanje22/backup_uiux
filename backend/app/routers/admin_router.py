@@ -672,6 +672,24 @@ async def delete_column(
 
 # ─── Generate ─────────────────────────────────────────────────────────────────
 
+@router.post("/tables/regenerate-all")
+async def regenerate_all_tables(
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    from app.generator.engine import generate_table as gen
+    result = await db.execute(
+        select(CfgGenTable).where(CfgGenTable.is_generated == True)  # noqa: E712
+    )
+    tables = result.scalars().all()
+    results = []
+    for t in tables:
+        r = await gen(t.table_code, db)
+        results.append({"table_code": t.table_code, "success": r["success"], "error": r.get("error")})
+    failed = [r for r in results if not r["success"]]
+    return {"regenerated": len(results), "failed": len(failed), "details": results}
+
+
 @router.post("/tables/{table_code}/generate")
 async def generate_table(
     table_code: str,

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useRef, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { dbDesignerApi } from '../../core/api/dbDesignerApi'
 import {
@@ -79,6 +79,90 @@ function generateAlterDdl(tableName, columns) {
     .join('\n')
 }
 
+// ─── Searchable Category Dropdown ─────────────────────────────────────────────
+
+function CategoryDropdown({ categories, value, onChange }) {
+  const [open, setOpen]       = useState(false)
+  const [query, setQuery]     = useState('')
+  const containerRef          = useRef(null)
+  const inputRef              = useRef(null)
+
+  useEffect(() => {
+    if (open) { setQuery(''); setTimeout(() => inputRef.current?.focus(), 50) }
+  }, [open])
+
+  useEffect(() => {
+    const onDown = (e) => {
+      if (containerRef.current && !containerRef.current.contains(e.target)) setOpen(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [])
+
+  const visible = useMemo(() =>
+    categories.filter(c => !query || c.toLowerCase().includes(query.toLowerCase())),
+    [categories, query]
+  )
+
+  const select = (c) => { onChange(c); setOpen(false) }
+
+  return (
+    <div ref={containerRef} className="relative mt-2">
+      {/* Trigger */}
+      <button
+        type="button"
+        onClick={() => setOpen(v => !v)}
+        className="w-full flex items-center justify-between px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-slate-50 hover:border-emerald-400 transition-colors focus:outline-none"
+        style={open ? { borderColor: '#10b981', boxShadow: '0 0 0 2px rgba(16,185,129,0.12)' } : {}}
+      >
+        <span className={value === 'ALL' ? 'text-slate-400' : 'text-slate-700 font-semibold'}>
+          {value === 'ALL' ? 'All Categories' : value}
+        </span>
+        <svg className="h-3.5 w-3.5 text-slate-400 transition-transform" style={{ transform: open ? 'rotate(180deg)' : '' }}
+          viewBox="0 0 20 20" fill="currentColor">
+          <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" />
+        </svg>
+      </button>
+
+      {/* Panel */}
+      {open && (
+        <div className="absolute z-50 mt-1 w-full rounded-xl border border-slate-200 bg-white shadow-lg overflow-hidden"
+          style={{ boxShadow: '0 8px 24px rgba(0,0,0,0.1)' }}>
+          {/* Search */}
+          <div className="p-2 border-b border-slate-100">
+            <div className="relative">
+              <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3 w-3 text-slate-400" />
+              <input
+                ref={inputRef}
+                value={query}
+                onChange={e => setQuery(e.target.value)}
+                placeholder="Search categories…"
+                className="w-full pl-6 pr-2 py-1 text-[11px] rounded-md border border-slate-200 bg-slate-50 focus:outline-none focus:border-emerald-400"
+              />
+            </div>
+          </div>
+          {/* Options */}
+          <div className="max-h-48 overflow-y-auto py-1" style={{ scrollbarWidth: 'thin' }}>
+            {visible.length === 0 ? (
+              <p className="text-[11px] text-slate-400 text-center py-3">No match</p>
+            ) : visible.map(c => (
+              <button key={c} type="button" onClick={() => select(c)}
+                className="w-full text-left px-3 py-1.5 text-[11px] transition-colors hover:bg-emerald-50"
+                style={value === c
+                  ? { background: '#f0fdf4', color: '#059669', fontWeight: 600 }
+                  : { color: '#334155' }}
+              >
+                {c === 'ALL' ? 'All Categories' : c}
+                {value === c && <span className="float-right text-emerald-500">✓</span>}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 // ─── Field Library Picker ─────────────────────────────────────────────────────
 
 function FieldLibraryPicker({ fields, selectedCodes, onAdd }) {
@@ -111,16 +195,7 @@ function FieldLibraryPicker({ fields, selectedCodes, onAdd }) {
             className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-100"
           />
         </div>
-        {/* Category dropdown */}
-        <select
-          value={cat}
-          onChange={e => setCat(e.target.value)}
-          className="w-full mt-2 px-2 py-1.5 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-100"
-        >
-          {categories.map(c => (
-            <option key={c} value={c}>{c}</option>
-          ))}
-        </select>
+        <CategoryDropdown categories={categories} value={cat} onChange={setCat} />
       </div>
 
       {/* Field list */}

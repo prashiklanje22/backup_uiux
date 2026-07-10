@@ -276,11 +276,11 @@ async def available_tables(db: AsyncSession = Depends(get_db), user=Depends(get_
 @router.get("/field-library")
 async def get_field_library(db: AsyncSession = Depends(get_db), user=Depends(get_current_user)):
     result = await db.execute(text("""
-        SELECT id, field_code, field_label, field_type, data_type, category,
-               is_required, default_value, max_length, ui_widget
+        SELECT id, field_code, field_label, data_type, category,
+               is_required, default_value, ui_widget, help_text, order_hint
         FROM cfg_field_library
         WHERE show_in_form IS NOT FALSE
-        ORDER BY category NULLS LAST, field_label
+        ORDER BY category NULLS LAST, order_hint, field_label
     """))
     rows = [dict(r._mapping) for r in result.all()]
     for r in rows:

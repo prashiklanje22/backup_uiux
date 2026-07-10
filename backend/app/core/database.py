@@ -284,6 +284,21 @@ async def run_migrations():
             can_approve BOOLEAN DEFAULT FALSE,
             CONSTRAINT uq_portal_role_form UNIQUE (role_id, form_table_code)
         )""",
+        # Portal users assigned to system/workflow roles (role_MAKER, role_CHECKER, etc.)
+        # so the workflow engine can treat them like any other role holder.
+        """CREATE TABLE IF NOT EXISTS portal_user_system_roles (
+            id BIGSERIAL PRIMARY KEY,
+            portal_user_id BIGINT NOT NULL REFERENCES portal_users(id) ON DELETE CASCADE,
+            role_id INTEGER NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+            assigned_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+            CONSTRAINT uq_portal_user_system_role UNIQUE (portal_user_id, role_id)
+        )""",
+        "DROP TABLE IF EXISTS entity_form_permissions CASCADE",
+        # Drop obsolete portal role tables (portal_role_permissions depends on portal_roles,
+        # portal_user_roles depends on portal_roles, so drop them first)
+        "DROP TABLE IF EXISTS portal_role_permissions CASCADE",
+        "DROP TABLE IF EXISTS portal_user_roles CASCADE",
+        "DROP TABLE IF EXISTS portal_roles CASCADE",
         """CREATE TABLE IF NOT EXISTS tool_permissions (
             id BIGSERIAL PRIMARY KEY,
             user_id INTEGER NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,

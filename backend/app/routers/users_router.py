@@ -28,6 +28,7 @@ class UserCreate(BaseModel):
     entity_id:     Optional[int] = None
     branch_id:     Optional[int] = None
     is_superuser:  bool = False
+    user_type:     str = "DEVELOPER"
 
 
 class UserUpdate(BaseModel):
@@ -39,6 +40,7 @@ class UserUpdate(BaseModel):
     entity_id:     Optional[int] = None
     branch_id:     Optional[int] = None
     is_superuser:  bool = False
+    user_type:     str = "DEVELOPER"
 
 
 class PasswordReset(BaseModel):
@@ -93,6 +95,7 @@ async def create_user(
         entity_id     = payload.entity_id,
         branch_id     = payload.branch_id,
         is_superuser  = payload.is_superuser,
+        user_type     = payload.user_type,
         is_active     = True,
     )
     db.add(new_user)
@@ -137,6 +140,7 @@ async def update_user(
     u.entity_id     = payload.entity_id
     u.branch_id     = payload.branch_id
     u.is_superuser  = payload.is_superuser
+    u.user_type     = payload.user_type
     await db.commit()
     await db.refresh(u)
     return _user(u, roles)
@@ -243,6 +247,7 @@ def _user(u: AppUser, roles: list) -> dict:
         "user_scope":   scope,
         "is_active":    u.is_active,
         "is_superuser": u.is_superuser,
+        "user_type":    u.user_type or "DEVELOPER",
         "mfa_enabled":  u.mfa_enabled,
         "last_login":   u.last_login.isoformat() if u.last_login else None,
         "created_at":   u.created_at.isoformat() if u.created_at else None,

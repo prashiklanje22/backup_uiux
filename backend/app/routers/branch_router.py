@@ -6,6 +6,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from pydantic import BaseModel
 from app.core.database import get_db
 from app.core.dependencies import get_current_user, AuthUser
@@ -17,7 +18,7 @@ router = APIRouter(prefix="/branch", tags=["Branch Manager"])
 # ─── Schemas ──────────────────────────────────────────────────────────────────
 
 class BranchCreate(BaseModel):
-    entity_id:         int
+    entity_id:         Optional[int] = None  # omit to auto-fill from JWT for entity-scope users
     branch_code:       str
     branch_name:       str
     branch_short_name: Optional[str] = None
@@ -89,7 +90,12 @@ async def list_branches(
     q = select(BranchMaster).where(BranchMaster.is_deleted == False)  # noqa: E712
 
     if user.user_scope == "BRANCH":
-        q = q.where(BranchMaster.branch_id == user.branch_id)
+        # Allow the caller to request all branches for their own entity
+        # (e.g. the Access Control Branches tab needs to show sibling branches)
+        if entity_id and user.entity_id and entity_id == user.entity_id:
+            q = q.where(BranchMaster.entity_id == entity_id)
+        else:
+            q = q.where(BranchMaster.branch_id == user.branch_id)
     elif user.user_scope == "ENTITY":
         q = q.where(BranchMaster.entity_id == user.entity_id)
     else:
@@ -118,9 +124,13 @@ async def create_branch(
     user:    AuthUser     = Depends(get_current_user),
 ):
     tenant_id = _default_tenant_id(user)
+    # For ENTITY-scope users, derive entity_id from JWT; super admin must supply it
+    effective_entity_id = payload.entity_id or user.entity_id
+    if not effective_entity_id:
+        raise HTTPException(422, "entity_id is required")
     branch = BranchMaster(
         tenant_id         = tenant_id,
-        entity_id         = payload.entity_id,
+        entity_id         = effective_entity_id,
         branch_code       = payload.branch_code.upper(),
         branch_name       = payload.branch_name,
         branch_short_name = payload.branch_short_name,
@@ -138,7 +148,11 @@ async def create_branch(
         is_deleted        = False,
     )
     db.add(branch)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(400, f"Branch code '{payload.branch_code.upper()}' already exists for this entity")
     await db.refresh(branch)
     return _row(branch)
 
@@ -151,7 +165,8 @@ async def update_branch(
     user:      AuthUser     = Depends(get_current_user),
 ):
     b = await _get_branch(branch_id, db)
-    b.entity_id         = payload.entity_id
+    if payload.entity_id is not None:
+        b.entity_id = payload.entity_id
     b.branch_name       = payload.branch_name
     b.branch_short_name = payload.branch_short_name
     b.branch_type       = payload.branch_type

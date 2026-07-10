@@ -96,50 +96,18 @@ class PortalUser(Base):
     created_at: Mapped[DateTime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[DateTime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
-    user_roles: Mapped[list["PortalUserRole"]] = relationship("PortalUserRole", back_populates="user", cascade="all, delete-orphan")
 
 
-class PortalRole(Base):
-    __tablename__ = "portal_roles"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    entity_id: Mapped[int] = mapped_column(Integer, nullable=False)
-    role_code: Mapped[str] = mapped_column(String(50), nullable=False)
-    role_name: Mapped[str] = mapped_column(String(100), nullable=False)
-    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    created_at: Mapped[DateTime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-
-    user_roles: Mapped[list["PortalUserRole"]] = relationship("PortalUserRole", back_populates="role", cascade="all, delete-orphan")
-    permissions: Mapped[list["PortalRolePermission"]] = relationship("PortalRolePermission", back_populates="role", cascade="all, delete-orphan")
-
-
-class PortalUserRole(Base):
-    __tablename__ = "portal_user_roles"
+class PortalUserSystemRole(Base):
+    """Links a portal user to a platform system role (role_MAKER, role_CHECKER, etc.)
+    so the workflow engine can find them the same way it finds app_users."""
+    __tablename__ = "portal_user_system_roles"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("portal_users.id", ondelete="CASCADE"), nullable=False)
-    role_id: Mapped[int] = mapped_column(Integer, ForeignKey("portal_roles.id", ondelete="CASCADE"), nullable=False)
+    portal_user_id: Mapped[int] = mapped_column(Integer, ForeignKey("portal_users.id", ondelete="CASCADE"), nullable=False)
+    role_id: Mapped[int] = mapped_column(Integer, ForeignKey("roles.id", ondelete="CASCADE"), nullable=False)
     assigned_at: Mapped[DateTime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
-    user: Mapped["PortalUser"] = relationship("PortalUser", back_populates="user_roles")
-    role: Mapped["PortalRole"] = relationship("PortalRole", back_populates="user_roles")
-
-
-class PortalRolePermission(Base):
-    __tablename__ = "portal_role_permissions"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    role_id: Mapped[int] = mapped_column(Integer, ForeignKey("portal_roles.id", ondelete="CASCADE"), nullable=False)
-    module_code: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
-    form_table_code: Mapped[str] = mapped_column(String(100), nullable=False)
-    can_view: Mapped[bool] = mapped_column(Boolean, default=True)
-    can_create: Mapped[bool] = mapped_column(Boolean, default=False)
-    can_edit: Mapped[bool] = mapped_column(Boolean, default=False)
-    can_delete: Mapped[bool] = mapped_column(Boolean, default=False)
-    can_approve: Mapped[bool] = mapped_column(Boolean, default=False)
-
-    role: Mapped["PortalRole"] = relationship("PortalRole", back_populates="permissions")
 
 
 class ToolPermission(Base):

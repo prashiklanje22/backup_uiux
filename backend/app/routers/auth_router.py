@@ -7,7 +7,7 @@ from datetime import datetime, timezone, timedelta
 from app.core.database import get_db
 from app.core.security import verify_password, hash_password, create_access_token, create_refresh_token
 from app.core.dependencies import get_current_user
-from app.models.auth_models import AppUser, UserSession, UserRole, Role, PortalUser, PortalUserRole, PortalRole
+from app.models.auth_models import AppUser, UserSession, UserRole, Role, PortalUser, PortalUserSystemRole
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -101,11 +101,11 @@ async def login(payload: LoginRequest, request: Request, db: AsyncSession = Depe
     if not portal_user.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account disabled")
 
-    # Load portal roles
+    # Load system roles assigned to this portal user
     pr_result = await db.execute(
-        select(PortalRole.role_code)
-        .join(PortalUserRole, PortalRole.id == PortalUserRole.role_id)
-        .where(PortalUserRole.user_id == portal_user.id)
+        select(Role.role_code)
+        .join(PortalUserSystemRole, Role.id == PortalUserSystemRole.role_id)
+        .where(PortalUserSystemRole.portal_user_id == portal_user.id)
     )
     portal_roles = [r[0] for r in pr_result.all()]
 

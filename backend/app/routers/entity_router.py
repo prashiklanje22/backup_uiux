@@ -6,6 +6,7 @@ from typing import Optional, List
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from pydantic import BaseModel
 from app.core.database import get_db
 from app.core.dependencies import get_current_user, AuthUser
@@ -135,7 +136,11 @@ async def create_entity(
         is_deleted              = False,
     )
     db.add(entity)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(400, f"Entity code '{payload.entity_code.upper()}' already exists")
     await db.refresh(entity)
     return _row(entity)
 

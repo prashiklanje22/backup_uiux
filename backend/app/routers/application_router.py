@@ -12,7 +12,7 @@ from app.models.config_models import (
     CfgWorkflowTransition,
     AppApplication, AppFormRecord, AppStageTracking,
 )
-from app.models.auth_models import Role, UserRole
+from app.models.auth_models import Role, UserRole, PortalUser, PortalUserSystemRole
 
 router = APIRouter(prefix="/applications", tags=["Applications"])
 
@@ -174,13 +174,20 @@ async def _build_form_context(db: AsyncSession, app_id: int, form_code: str) -> 
         return {}
 
 
-async def _load_user_roles(db: AsyncSession, user_id: int) -> set:
+async def _load_user_roles(db: AsyncSession, user_id: int, is_portal_user: bool = False) -> set:
     """Load user's current role codes from DB (never from JWT which can be stale)."""
-    r = await db.execute(
-        select(Role.role_code)
-        .join(UserRole, UserRole.role_id == Role.id)
-        .where(UserRole.user_id == user_id)
-    )
+    if is_portal_user:
+        r = await db.execute(
+            select(Role.role_code)
+            .join(PortalUserSystemRole, PortalUserSystemRole.role_id == Role.id)
+            .where(PortalUserSystemRole.portal_user_id == user_id)
+        )
+    else:
+        r = await db.execute(
+            select(Role.role_code)
+            .join(UserRole, UserRole.role_id == Role.id)
+            .where(UserRole.user_id == user_id)
+        )
     return {row[0] for row in r.fetchall()}
 
 
@@ -268,7 +275,7 @@ async def _get_available_transitions(
         return [d for _, d in candidates]
 
     # Role filter — use fresh DB roles (JWT can be stale)
-    db_roles    = await _load_user_roles(db, user.id)
+    db_roles    = await _load_user_roles(db, user.id, is_portal_user=getattr(user, 'is_portal_user', False))
     is_assignee = (user.id == app.current_assignee_id)
 
     filtered = []
@@ -885,7 +892,7 @@ async def get_stage_users(
     user=Depends(get_current_user),
 ):
     """Return users who can handle the given stage (have the stage role)."""
-    from app.models.auth_models import AppUser, Role, UserRole
+    from app.models.auth_models import AppUser, Role, UserRole, PortalUser, PortalUserSystemRole
     from sqlalchemy import text as _text
 
     # Find roles associated with this stage via cfg_stage_role
@@ -899,7 +906,7 @@ async def get_stage_users(
         # Fallback: look for generic role_STAGECODE
         stage_role_codes = [f"role_{stage_code.upper()}"]
 
-    # Find users with any of these roles
+    # Find app_users with any of these roles
     users_r = await db.execute(
         select(AppUser)
         .join(UserRole, UserRole.user_id == AppUser.id)
@@ -911,7 +918,24 @@ async def get_stage_users(
         .distinct()
         .order_by(AppUser.full_name)
     )
-    return [
-        {"id": u.id, "full_name": u.full_name, "login_id": u.login_id}
+    result = [
+        {"id": u.id, "full_name": u.full_name, "login_id": u.login_id, "is_portal_user": False}
         for u in users_r.scalars().all()
     ]
+
+    # Also include portal_users with any of these roles via portal_user_system_roles
+    portal_r = await db.execute(
+        select(PortalUser)
+        .join(PortalUserSystemRole, PortalUserSystemRole.portal_user_id == PortalUser.id)
+        .join(Role, Role.id == PortalUserSystemRole.role_id)
+        .where(
+            Role.role_code.in_(stage_role_codes),
+            PortalUser.is_active == True,  # noqa: E712
+        )
+        .distinct()
+        .order_by(PortalUser.full_name)
+    )
+    for pu in portal_r.scalars().all():
+        result.append({"id": pu.id, "full_name": pu.full_name, "login_id": pu.login_id, "is_portal_user": True})
+
+    return sorted(result, key=lambda x: x["full_name"])

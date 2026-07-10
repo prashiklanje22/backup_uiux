@@ -6,15 +6,33 @@ const AuthContext = createContext(null)
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
+  const [toolCodes, setToolCodes] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('tool_codes') || '[]') } catch { return [] }
+  })
 
   useEffect(() => {
     const stored = localStorage.getItem('user')
     const token = localStorage.getItem('access_token')
     if (stored && token) {
-      setUser(JSON.parse(stored))
+      const userData = JSON.parse(stored)
+      setUser(userData)
+      if (!userData.is_superuser && userData.user_type === 'DEVELOPER') {
+        _fetchToolCodes(userData.id)
+      }
     }
     setIsLoading(false)
   }, [])
+
+  const _fetchToolCodes = async (userId) => {
+    try {
+      const res = await client.get(`/platform/users/${userId}/tools`)
+      const codes = res.data || []
+      localStorage.setItem('tool_codes', JSON.stringify(codes))
+      setToolCodes(codes)
+    } catch {
+      // non-critical — developer sees no tools if fetch fails
+    }
+  }
 
   const login = async (loginId, password) => {
     const res = await client.post('/auth/login', { login_id: loginId, password })
@@ -28,6 +46,12 @@ export function AuthProvider({ children }) {
     if (userData.user_type      != null) localStorage.setItem('user_type',      userData.user_type)
     if (userData.is_portal_user != null) localStorage.setItem('is_portal_user', String(userData.is_portal_user))
     setUser(userData)
+    if (!userData.is_superuser && userData.user_type === 'DEVELOPER') {
+      await _fetchToolCodes(userData.id)
+    } else {
+      localStorage.removeItem('tool_codes')
+      setToolCodes([])
+    }
     return userData
   }
 
@@ -40,6 +64,8 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('user_scope')
     localStorage.removeItem('user_type')
     localStorage.removeItem('is_portal_user')
+    localStorage.removeItem('tool_codes')
+    setToolCodes([])
     setUser(null)
   }
 
@@ -63,7 +89,7 @@ export function AuthProvider({ children }) {
     <AuthContext.Provider value={{
       user, isLoading, login, logout, hasRole,
       tenantId, entityId, branchId, userScope,
-      userType, isPortalUser, isEntityAdmin,
+      userType, isPortalUser, isEntityAdmin, toolCodes,
     }}>
       {children}
     </AuthContext.Provider>

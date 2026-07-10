@@ -122,46 +122,55 @@ const ADMIN_MODULES = [
   {
     label: 'Design',
     items: [
-      { href: '/admin/masters',        icon: Database,    color: '#10b981', title: 'Master Data',      desc: 'Financial years, departments, budget heads' },
-      { href: '/admin/field-library',  icon: BookOpen,    color: '#f59e0b', title: 'Field Library',    desc: 'Reusable field definitions across forms' },
-      { href: '/admin/table-designer', icon: Table2,      color: '#3b82f6', title: 'Form Designer',    desc: 'Define tables, columns and generate form code' },
-      { href: '/admin/lookups',        icon: List,        color: '#8b5cf6', title: 'Lookup Designer',  desc: 'Dropdown lists and reference data' },
-      { href: '/admin/procedures',     icon: Code2,       color: '#06b6d4', title: 'Procedures',       desc: 'Stored procedures and computed fields' },
-      { href: '/admin/form-rules',     icon: Zap,         color: '#f97316', title: 'Form Rules',       desc: 'Conditional visibility, validation, events' },
+      { href: '/admin/masters',        icon: Database,    color: '#10b981', title: 'Master Data',      desc: 'Financial years, departments, budget heads',           toolCode: 'MASTER_DATA'      },
+      { href: '/admin/field-library',  icon: BookOpen,    color: '#f59e0b', title: 'Field Library',    desc: 'Reusable field definitions across forms',              toolCode: 'FIELD_LIBRARY'    },
+      { href: '/admin/table-designer', icon: Table2,      color: '#3b82f6', title: 'Form Designer',    desc: 'Define tables, columns and generate form code',        toolCode: 'TABLE_DESIGNER'   },
+      { href: '/admin/lookups',        icon: List,        color: '#8b5cf6', title: 'Lookup Designer',  desc: 'Dropdown lists and reference data',                    toolCode: 'LOOKUPS'          },
+      { href: '/admin/procedures',     icon: Code2,       color: '#06b6d4', title: 'Procedures',       desc: 'Stored procedures and computed fields',                toolCode: 'PROCEDURES'       },
+      { href: '/admin/form-rules',     icon: Zap,         color: '#f97316', title: 'Form Rules',       desc: 'Conditional visibility, validation, events',           toolCode: 'FORM_RULES'       },
     ],
   },
   {
     label: 'Workflow & Approvals',
     items: [
-      { href: '/admin/modules',     icon: Box,         color: '#6366f1', title: 'Module Manager',    desc: 'Enable modules, assign forms and workflows' },
-      { href: '/admin/stages',      icon: Layers,      color: '#8b5cf6', title: 'Stage Catalog',     desc: 'Define approval stages and transitions' },
-      { href: '/admin/workflows',   icon: GitBranch,   color: '#10b981', title: 'Workflow Designer', desc: 'Configure multi-step approval workflows' },
-      { href: '/admin/stage-roles', icon: ShieldCheck, color: '#3b82f6', title: 'Stage Roles',       desc: 'Assign roles to approval stages' },
-      { href: '/admin/doc-types',   icon: FileText,    color: '#f59e0b', title: 'Doc Types',         desc: 'Document checklist types per stage' },
+      { href: '/admin/modules',     icon: Box,         color: '#6366f1', title: 'Module Manager',    desc: 'Enable modules, assign forms and workflows',   toolCode: 'MODULE_MANAGER'    },
+      { href: '/admin/stages',      icon: Layers,      color: '#8b5cf6', title: 'Stage Catalog',     desc: 'Define approval stages and transitions',       toolCode: 'WORKFLOW_DESIGNER' },
+      { href: '/admin/workflows',   icon: GitBranch,   color: '#10b981', title: 'Workflow Designer', desc: 'Configure multi-step approval workflows',      toolCode: 'WORKFLOW_DESIGNER' },
+      { href: '/admin/stage-roles', icon: ShieldCheck, color: '#3b82f6', title: 'Stage Roles',       desc: 'Assign roles to approval stages',              toolCode: 'WORKFLOW_DESIGNER' },
+      { href: '/admin/doc-types',   icon: FileText,    color: '#f59e0b', title: 'Doc Types',         desc: 'Document checklist types per stage',           toolCode: 'WORKFLOW_DESIGNER' },
     ],
   },
   {
     label: 'Access & Security',
     items: [
-      { href: '/admin/access',    icon: KeyRound,    color: '#ef4444', title: 'Access Control', desc: 'Users, roles and form-level permissions in one place' },
+      { href: '/admin/access',    icon: KeyRound,    color: '#ef4444', title: 'Access Control', desc: 'Users, roles and form-level permissions in one place',          toolCode: 'ACCESS_CONTROL' },
       { href: '/admin/platform',  icon: ShieldCheck, color: '#7c3aed', title: 'Platform',       desc: 'Manage entities, entity admins and developer tool access' },
     ],
   },
   {
     label: 'Tools & Output',
     items: [
-      { href: '/admin/dashboards',   icon: PanelTop,  color: '#ec4899', title: 'Dashboard Engine', desc: 'Build visual KPI dashboards' },
-      { href: '/admin/reports',      icon: BarChart2, color: '#f97316', title: 'Report Builder',   desc: 'SQL-powered reports on generated tables' },
-      { href: '/admin/integrations', icon: Plug,      color: '#06b6d4', title: 'Integrations',     desc: 'External API connections and webhooks' },
-      { href: '/admin/dev-tools',    icon: Wrench,    color: '#64748b', title: 'Dev Tools',        desc: 'Code generator, migration tools, diagnostics' },
-      { href: '/admin/custom-pages', icon: FileCode2, color: '#7c3aed', title: 'Custom Pages',     desc: 'Full JSX pages with Monaco editor + AI assist' },
-      { href: '/admin/doc-series',   icon: Hash,      color: '#0891b2', title: 'Document Series',  desc: 'Auto-generated record numbers per form, per scope' },
+      { href: '/admin/dashboards',   icon: PanelTop,  color: '#ec4899', title: 'Dashboard Engine', desc: 'Build visual KPI dashboards',                              toolCode: 'DASHBOARD_ENGINE' },
+      { href: '/admin/reports',      icon: BarChart2, color: '#f97316', title: 'Report Builder',   desc: 'SQL-powered reports on generated tables',                  toolCode: 'REPORT_BUILDER'   },
+      { href: '/admin/integrations', icon: Plug,      color: '#06b6d4', title: 'Integrations',     desc: 'External API connections and webhooks',                    toolCode: 'INTEGRATIONS'     },
+      { href: '/admin/dev-tools',    icon: Wrench,    color: '#64748b', title: 'Dev Tools',        desc: 'Code generator, migration tools, diagnostics',            toolCode: 'DEV_TOOLS'        },
+      { href: '/admin/custom-pages', icon: FileCode2, color: '#7c3aed', title: 'Custom Pages',     desc: 'Full JSX pages with Monaco editor + AI assist',           toolCode: 'CUSTOM_PAGES'     },
+      { href: '/admin/doc-series',   icon: Hash,      color: '#0891b2', title: 'Document Series',  desc: 'Auto-generated record numbers per form, per scope',       toolCode: 'DOC_SERIES'       },
     ],
   },
 ]
 
 function AdminOverview() {
-  const totalModules = ADMIN_MODULES.reduce((s, g) => s + g.items.length, 0)
+  const { user, toolCodes } = useAuth()
+  const isDeveloper = !user?.is_superuser && user?.user_type === 'DEVELOPER'
+  const allowed = new Set(toolCodes)
+
+  const visibleModules = ADMIN_MODULES.map(g => ({
+    ...g,
+    items: g.items.filter(item => !isDeveloper || !item.toolCode || allowed.has(item.toolCode)),
+  })).filter(g => g.items.length > 0)
+
+  const totalModules = visibleModules.reduce((s, g) => s + g.items.length, 0)
   return (
     <div className="min-h-full" style={{ background: '#f1f5f9' }}>
 
@@ -192,7 +201,7 @@ function AdminOverview() {
 
       {/* Module groups */}
       <div className="p-6 space-y-8">
-        {ADMIN_MODULES.map(group => (
+        {visibleModules.map(group => (
           <div key={group.label}>
             <div className="flex items-center gap-3 mb-4">
               <span className="text-xs font-bold uppercase tracking-[0.18em] text-slate-400">{group.label}</span>

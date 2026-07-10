@@ -26,66 +26,76 @@ const NAV_SECTIONS = [
   {
     label: 'Access',
     items: [
-      { to: '/admin/access', end: false, icon: KeyRound, label: 'Access Control', color: '#ef4444' },
+      { to: '/admin/access', end: false, icon: KeyRound, label: 'Access Control', color: '#ef4444', toolCode: 'ACCESS_CONTROL' },
     ],
   },
   {
     label: 'Design',
     items: [
-      { to: '/admin/masters',        end: false, icon: Database,    label: 'Master Data',      color: '#10b981' },
-      { to: '/admin/field-library',  end: false, icon: BookOpen,    label: 'Field Library',    color: '#f59e0b' },
-      { to: '/admin/table-designer', end: false, icon: Table2,      label: 'Form Designer',    color: '#3b82f6' },
-      { to: '/admin/lookups',        end: false, icon: List,        label: 'Lookup Designer',  color: '#8b5cf6' },
-      { to: '/admin/procedures',     end: false, icon: Code2,       label: 'Procedures',       color: '#06b6d4' },
-      { to: '/admin/form-rules',     end: false, icon: Zap,         label: 'Form Rules',       color: '#f97316' },
+      { to: '/admin/masters',        end: false, icon: Database,    label: 'Master Data',      color: '#10b981', toolCode: 'MASTER_DATA'      },
+      { to: '/admin/field-library',  end: false, icon: BookOpen,    label: 'Field Library',    color: '#f59e0b', toolCode: 'FIELD_LIBRARY'    },
+      { to: '/admin/table-designer', end: false, icon: Table2,      label: 'Form Designer',    color: '#3b82f6', toolCode: 'TABLE_DESIGNER'   },
+      { to: '/admin/lookups',        end: false, icon: List,        label: 'Lookup Designer',  color: '#8b5cf6', toolCode: 'LOOKUPS'          },
+      { to: '/admin/procedures',     end: false, icon: Code2,       label: 'Procedures',       color: '#06b6d4', toolCode: 'PROCEDURES'       },
+      { to: '/admin/form-rules',     end: false, icon: Zap,         label: 'Form Rules',       color: '#f97316', toolCode: 'FORM_RULES'       },
     ],
   },
   {
     label: 'Workflow',
     items: [
-      { to: '/admin/modules',     end: false, icon: Box,         label: 'Module Manager',    color: '#6366f1' },
-      { to: '/admin/stages',      end: false, icon: Layers,      label: 'Stage Catalog',     color: '#8b5cf6' },
-      { to: '/admin/workflows',   end: false, icon: GitBranch,   label: 'Workflow Designer', color: '#10b981' },
-      { to: '/admin/stage-roles', end: false, icon: ShieldCheck, label: 'Stage Roles',       color: '#3b82f6' },
-      { to: '/admin/doc-types',   end: false, icon: FileText,    label: 'Document Types',    color: '#f59e0b' },
+      { to: '/admin/modules',     end: false, icon: Box,         label: 'Module Manager',    color: '#6366f1', toolCode: 'MODULE_MANAGER'    },
+      { to: '/admin/stages',      end: false, icon: Layers,      label: 'Stage Catalog',     color: '#8b5cf6', toolCode: 'WORKFLOW_DESIGNER' },
+      { to: '/admin/workflows',   end: false, icon: GitBranch,   label: 'Workflow Designer', color: '#10b981', toolCode: 'WORKFLOW_DESIGNER' },
+      { to: '/admin/stage-roles', end: false, icon: ShieldCheck, label: 'Stage Roles',       color: '#3b82f6', toolCode: 'WORKFLOW_DESIGNER' },
+      { to: '/admin/doc-types',   end: false, icon: FileText,    label: 'Document Types',    color: '#f59e0b', toolCode: 'WORKFLOW_DESIGNER' },
     ],
   },
   {
     label: 'Tools',
     items: [
-      { to: '/admin/dashboards',   end: false, icon: PanelTop,  label: 'Dashboard Engine', color: '#ec4899' },
-      { to: '/admin/reports',      end: false, icon: BarChart2, label: 'Report Builder',   color: '#f97316' },
-      { to: '/admin/integrations', end: false, icon: Plug,      label: 'Integrations',     color: '#06b6d4' },
-      { to: '/admin/dev-tools',    end: false, icon: Wrench,    label: 'Dev Tools',        color: '#64748b' },
-      { to: '/admin/deploy',       end: false, icon: Rocket,    label: 'Deploy',            color: '#6366f1' },
-      { to: '/admin/audit-trail',  end: false, icon: Activity,  label: 'Audit Trail',       color: '#8b5cf6' },
+      { to: '/admin/dashboards',   end: false, icon: PanelTop,  label: 'Dashboard Engine', color: '#ec4899', toolCode: 'DASHBOARD_ENGINE' },
+      { to: '/admin/reports',      end: false, icon: BarChart2, label: 'Report Builder',   color: '#f97316', toolCode: 'REPORT_BUILDER'   },
+      { to: '/admin/integrations', end: false, icon: Plug,      label: 'Integrations',     color: '#06b6d4', toolCode: 'INTEGRATIONS'     },
+      { to: '/admin/dev-tools',    end: false, icon: Wrench,    label: 'Dev Tools',        color: '#64748b', toolCode: 'DEV_TOOLS'        },
+      { to: '/admin/deploy',       end: false, icon: Rocket,    label: 'Deploy',           color: '#6366f1', toolCode: 'DEPLOY'           },
+      { to: '/admin/audit-trail',  end: false, icon: Activity,  label: 'Audit Trail',      color: '#8b5cf6', toolCode: 'AUDIT_TRAIL'      },
     ],
   },
   {
     label: 'Numbering',
     items: [
-      { to: '/admin/doc-series', end: false, icon: Hash, label: 'Document Series', color: '#0891b2' },
+      { to: '/admin/doc-series', end: false, icon: Hash, label: 'Document Series', color: '#0891b2', toolCode: 'DOC_SERIES' },
     ],
   },
   {
     label: 'Custom',
     items: [
-      { to: '/admin/custom-pages', end: false, icon: FileCode2, label: 'Custom Pages', color: '#7c3aed' },
+      { to: '/admin/custom-pages', end: false, icon: FileCode2, label: 'Custom Pages', color: '#7c3aed', toolCode: 'CUSTOM_PAGES' },
     ],
   },
   {
     label: 'Reference Data',
     items: [
-      { to: '/admin/code-master', end: false, icon: BookOpen, label: 'Code Master', color: '#6366f1' },
+      { to: '/admin/code-master', end: false, icon: BookOpen, label: 'Code Master', color: '#6366f1', toolCode: 'CODE_MASTER' },
     ],
   },
 ]
 
 export default function AdminShell() {
   const navigate = useNavigate()
-  const { user } = useAuth()
+  const { user, toolCodes } = useAuth()
   const initials = user?.full_name
     ?.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() ?? 'A'
+
+  const isDeveloper = !user?.is_superuser && user?.user_type === 'DEVELOPER'
+  const allowedTools = new Set(toolCodes)
+
+  const visibleSections = NAV_SECTIONS.map(section => ({
+    ...section,
+    items: section.items.filter(item =>
+      !isDeveloper || !item.toolCode || allowedTools.has(item.toolCode)
+    ),
+  })).filter(section => section.items.length > 0)
 
   const [collapsed, setCollapsed] = useState(
     () => localStorage.getItem('admin_sidebar_collapsed') === 'true'
@@ -187,7 +197,7 @@ export default function AdminShell() {
 
           <div className="h-px bg-slate-100 mb-2 mx-1" />
 
-          {NAV_SECTIONS.map((section, si) => (
+          {visibleSections.map((section, si) => (
             <div key={si} className={si > 0 ? 'mt-1' : ''}>
 
               {/* Section label — hidden when collapsed */}

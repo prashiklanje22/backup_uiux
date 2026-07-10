@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
 from app.models.config_models import CfgGenTable, CfgReport, CfgCustomPage
-from app.models.auth_models import AppUser, Role, UserRole, RolePermission
+from app.models.auth_models import AppUser, Role, UserRole, RolePermission, PortalUserSystemRole
 
 router = APIRouter(tags=["Form Access"])
 
@@ -120,7 +120,27 @@ async def get_my_form_access(
         )
         return [r[0] for r in forms_res.all()] + [r[0] for r in pages_res.all()]
 
-    # Get user's role ids
+    # Portal users: same as app users — PortalUserSystemRole → RolePermission
+    if user.is_portal_user:
+        sr_result = await db.execute(
+            select(PortalUserSystemRole.role_id)
+            .where(PortalUserSystemRole.portal_user_id == user.id)
+        )
+        role_ids = [r[0] for r in sr_result.all()]
+        if not role_ids:
+            return []
+        rp_result = await db.execute(
+            select(RolePermission.form_code)
+            .where(
+                RolePermission.role_id.in_(role_ids),
+                RolePermission.can_view == True,  # noqa: E712
+                RolePermission.form_code.isnot(None),
+            )
+            .distinct()
+        )
+        return [r[0] for r in rp_result.all()]
+
+    # App users (non-portal, non-superuser): look up UserRole → RolePermission
     ur_result = await db.execute(
         select(UserRole.role_id)
         .where(UserRole.user_id == user.id)

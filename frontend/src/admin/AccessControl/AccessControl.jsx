@@ -4,7 +4,7 @@ import {
   Plus, Edit2, Key, X, Loader2, CheckCircle, XCircle,
   Search, UserX, UserCheck, Shield, Check, Users, Lock,
   ChevronRight, AlertCircle, Save,
-  Eye, FilePlus, Trash2, BadgeCheck, Download, BarChart2, FileCode2,
+  Eye, FilePlus, Trash2, BadgeCheck, Download, BarChart2, FileCode2, Wrench,
 } from 'lucide-react'
 import client from '../../core/api/client'
 import { usersApi } from '../../core/api/usersApi'
@@ -177,6 +177,7 @@ const TABS = [
   { key: 'users',  label: 'Users',       icon: Users  },
   { key: 'roles',  label: 'Roles',       icon: Shield },
   { key: 'access', label: 'Form Access', icon: Lock   },
+  { key: 'tools',  label: 'Dev Tools',   icon: Wrench },
 ]
 
 function TabBar({ active, onChange }) {
@@ -228,6 +229,7 @@ function UserModal({ user: existing, onClose }) {
     entity_id:     existing?.entity_id     ?? '',
     branch_id:     existing?.branch_id     ?? '',
     is_superuser:  existing?.is_superuser  ?? false,
+    user_type:     existing?.user_type     ?? 'DEVELOPER',
   })
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
 
@@ -265,6 +267,7 @@ function UserModal({ user: existing, onClose }) {
       entity_id:     form.entity_id     ? parseInt(form.entity_id)     : null,
       branch_id:     form.branch_id     ? parseInt(form.branch_id)     : null,
       is_superuser:  form.is_superuser,
+      user_type:     form.is_superuser ? 'DEVELOPER' : form.user_type,
     }
     if (isNew) { data.login_id = form.login_id; data.password = form.password }
     mutation.mutate(data)
@@ -358,6 +361,15 @@ function UserModal({ user: existing, onClose }) {
               {derivedScope === 'ENTITY' && ' — can see all branches of selected entity'}
               {derivedScope === 'BRANCH' && ' — can only see data of selected branch'}
             </p>
+          )}
+          {!form.is_superuser && (
+            <div>
+              <label className="label">User Type</label>
+              <select className="input" value={form.user_type} onChange={e => set('user_type', e.target.value)}>
+                <option value="DEVELOPER">Developer — can build and configure forms</option>
+                <option value="ENTITY_ADMIN">Entity Admin — can manage portal users for their entity</option>
+              </select>
+            </div>
           )}
           <label className="flex items-center gap-2 cursor-pointer text-sm text-slate-700">
             <input type="checkbox" checked={form.is_superuser}
@@ -531,9 +543,12 @@ function UsersTab() {
                   </td>
                   <td className="px-4 py-3">
                     <code className="text-xs bg-slate-100 px-2 py-0.5 rounded text-slate-600">{u.login_id}</code>
-                    {u.is_superuser && (
-                      <span className="ml-1.5 text-xs bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded-full">Admin</span>
-                    )}
+                    {u.is_superuser
+                      ? <span className="ml-1.5 text-xs bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded-full">Super Admin</span>
+                      : u.user_type === 'ENTITY_ADMIN'
+                        ? <span className="ml-1.5 text-xs bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded-full">Entity Admin</span>
+                        : <span className="ml-1.5 text-xs bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded-full">Developer</span>
+                    }
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex flex-wrap gap-1">
@@ -1846,6 +1861,231 @@ function ReportAccessTab() {
 // MAIN EXPORT
 // ══════════════════════════════════════════════════════════════════════════════
 
+// ─── Tool permissions ─────────────────────────────────────────────────────────
+
+const TOOL_GROUPS = [
+  {
+    label: 'Design',
+    tools: [
+      { code: 'TABLE_DESIGNER',    label: 'Form Designer' },
+      { code: 'FIELD_LIBRARY',     label: 'Field Library' },
+      { code: 'FORM_BUILDER',      label: 'Form Builder' },
+      { code: 'LOOKUPS',           label: 'Lookup Designer' },
+      { code: 'PROCEDURES',        label: 'Procedures' },
+      { code: 'FORM_RULES',        label: 'Form Rules' },
+    ],
+  },
+  {
+    label: 'Workflow & Approvals',
+    tools: [
+      { code: 'MODULE_MANAGER',    label: 'Module Manager' },
+      { code: 'WORKFLOW_DESIGNER', label: 'Workflow Designer' },
+    ],
+  },
+  {
+    label: 'Access & Security',
+    tools: [
+      { code: 'ACCESS_CONTROL',    label: 'Access Control' },
+    ],
+  },
+  {
+    label: 'Output & Tools',
+    tools: [
+      { code: 'DASHBOARD_ENGINE',  label: 'Dashboard Engine' },
+      { code: 'REPORT_BUILDER',    label: 'Report Builder' },
+      { code: 'INTEGRATIONS',      label: 'Integrations' },
+      { code: 'CUSTOM_PAGES',      label: 'Custom Pages' },
+      { code: 'DEV_TOOLS',         label: 'Dev Tools' },
+      { code: 'DEPLOY',            label: 'Deploy' },
+      { code: 'CODE_MASTER',       label: 'Code Master' },
+      { code: 'DOC_SERIES',        label: 'Document Series' },
+      { code: 'AUDIT_TRAIL',       label: 'Audit Trail' },
+      { code: 'MASTER_DATA',       label: 'Master Data' },
+    ],
+  },
+]
+
+const ALL_TOOLS = TOOL_GROUPS.flatMap(g => g.tools)
+
+function ToolsTab() {
+  const toast = useGlobalToast()
+  const qc    = useQueryClient()
+  const [selectedUser, setSelectedUser] = useState(null)
+  const [search, setSearch]             = useState('')
+  const [selected, setSelected]         = useState(new Set())
+  const [dirty, setDirty]               = useState(false)
+
+  const { data: users = [], isLoading } = useQuery({
+    queryKey: ['ac-users'],
+    queryFn:  usersApi.list,
+  })
+
+  const developers = useMemo(
+    () => users.filter(u => !u.is_superuser && u.user_type === 'DEVELOPER'),
+    [users]
+  )
+
+  const filtered = developers.filter(u =>
+    !search ||
+    u.full_name.toLowerCase().includes(search.toLowerCase()) ||
+    u.login_id.toLowerCase().includes(search.toLowerCase())
+  )
+
+  const { data: toolCodes = [], isLoading: toolsLoading } = useQuery({
+    queryKey: ['user-tools', selectedUser?.id],
+    queryFn:  () => client.get(`/platform/users/${selectedUser.id}/tools`).then(r => r.data),
+    enabled:  !!selectedUser,
+  })
+
+  useEffect(() => {
+    setSelected(new Set(toolCodes))
+    setDirty(false)
+  }, [toolCodes, selectedUser?.id])
+
+  const toggle = code => {
+    setSelected(prev => {
+      const next = new Set(prev)
+      next.has(code) ? next.delete(code) : next.add(code)
+      return next
+    })
+    setDirty(true)
+  }
+
+  const toggleGroup = tools => {
+    const codes = tools.map(t => t.code)
+    const allOn = codes.every(c => selected.has(c))
+    setSelected(prev => {
+      const next = new Set(prev)
+      codes.forEach(c => allOn ? next.delete(c) : next.add(c))
+      return next
+    })
+    setDirty(true)
+  }
+
+  const saveMut = useMutation({
+    mutationFn: () => client.put(`/platform/users/${selectedUser.id}/tools`, [...selected]).then(r => r.data),
+    onSuccess: () => {
+      qc.invalidateQueries(['ac-users'])
+      qc.invalidateQueries(['user-tools', selectedUser.id])
+      toast('Tool permissions saved', 'success')
+      setDirty(false)
+    },
+    onError: e => toast(e.response?.data?.detail || 'Save failed', 'error'),
+  })
+
+  const initials = name => name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
+
+  return (
+    <div className="flex h-full gap-0 rounded-xl overflow-hidden border border-slate-200 shadow-sm">
+      {/* Left — developer user list */}
+      <div className="w-72 flex-shrink-0 flex flex-col border-r border-slate-200 bg-white">
+        <div className="px-4 py-3 border-b border-slate-100 flex-shrink-0">
+          <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Developers</p>
+          <div className="relative">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search developers…"
+              className="w-full pl-8 pr-3 h-8 text-xs bg-slate-50 border border-slate-200 rounded-lg outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100" />
+          </div>
+        </div>
+        <div className="flex-1 overflow-y-auto">
+          {isLoading ? (
+            <div className="flex justify-center items-center h-24"><Loader2 className="h-5 w-5 text-indigo-400 animate-spin" /></div>
+          ) : filtered.length === 0 ? (
+            <p className="text-xs text-slate-400 text-center py-10">No developer users found</p>
+          ) : filtered.map(u => {
+            const isActive = selectedUser?.id === u.id
+            return (
+              <button key={u.id} onClick={() => { setSelectedUser(u); setDirty(false) }}
+                className={`w-full flex items-center gap-3 px-4 py-3 text-left transition-colors border-b border-slate-50
+                  ${isActive ? 'bg-indigo-50 border-l-2 border-l-indigo-500' : 'hover:bg-slate-50'}`}>
+                <div className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 text-white text-xs font-bold"
+                  style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
+                  {initials(u.full_name)}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className={`text-sm font-medium truncate ${isActive ? 'text-indigo-700' : 'text-slate-800'}`}>{u.full_name}</p>
+                  <p className="text-[11px] text-slate-400 truncate">{u.login_id}</p>
+                </div>
+                <span className="text-[10px] font-semibold text-slate-400 flex-shrink-0">
+                  {u.user_type === 'DEVELOPER' && (u.roles?.length > 0 || true)
+                    ? <span className="bg-slate-100 px-1.5 py-0.5 rounded-full">{(toolCodes.length && selectedUser?.id === u.id) ? `${selected.size}t` : ''}</span>
+                    : null}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      {/* Right — tool permission grid */}
+      <div className="flex-1 flex flex-col overflow-hidden bg-slate-50">
+        {!selectedUser ? (
+          <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
+            <Wrench className="h-12 w-12 text-slate-200 mb-3 stroke-1" />
+            <p className="text-slate-400 text-sm font-medium">Select a developer</p>
+            <p className="text-slate-300 text-xs mt-1">to configure their admin tool access</p>
+          </div>
+        ) : (
+          <>
+            {/* Header */}
+            <div className="px-6 py-4 border-b border-slate-200 bg-white flex items-center justify-between flex-shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-full flex items-center justify-center text-white text-sm font-bold flex-shrink-0"
+                  style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
+                  {initials(selectedUser.full_name)}
+                </div>
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900">{selectedUser.full_name}</h2>
+                  <p className="text-xs text-slate-400">{selectedUser.login_id} · {selected.size} of {ALL_TOOLS.length} tools enabled</p>
+                </div>
+              </div>
+              <button onClick={() => saveMut.mutate()} disabled={!dirty || saveMut.isPending}
+                className={`flex items-center gap-1.5 px-4 h-8 text-xs font-semibold rounded-lg transition-colors
+                  ${dirty ? 'bg-indigo-600 text-white hover:bg-indigo-700' : 'bg-slate-100 text-slate-400 cursor-not-allowed'}`}>
+                {saveMut.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+                Save
+              </button>
+            </div>
+
+            {/* Tool grid */}
+            <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
+              {toolsLoading ? (
+                <div className="flex justify-center items-center h-24"><Loader2 className="h-5 w-5 text-indigo-400 animate-spin" /></div>
+              ) : TOOL_GROUPS.map(g => {
+                const allOn = g.tools.every(t => selected.has(t.code))
+                return (
+                  <div key={g.label}>
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-[11px] font-bold text-slate-400 uppercase tracking-[0.15em]">{g.label}</span>
+                      <button onClick={() => toggleGroup(g.tools)}
+                        className="text-[11px] text-indigo-600 hover:text-indigo-800 font-medium">
+                        {allOn ? 'Remove all' : 'Select all'}
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {g.tools.map(t => (
+                        <label key={t.code}
+                          className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg border cursor-pointer transition-all
+                            ${selected.has(t.code)
+                              ? 'bg-indigo-50 border-indigo-300 text-indigo-800'
+                              : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'}`}>
+                          <input type="checkbox" checked={selected.has(t.code)} onChange={() => toggle(t.code)}
+                            className="w-3.5 h-3.5 rounded border-slate-300 text-indigo-600 cursor-pointer" />
+                          <span className="text-xs font-medium">{t.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
 export default function AccessControl() {
   const [tab, setTab] = useState('users')
 
@@ -1869,10 +2109,11 @@ export default function AccessControl() {
         </div>
 
         {/* Tab content — fills all remaining vertical space */}
-        <div className="flex-1 min-h-0 px-6 py-4 bg-slate-50">
+        <div className={`flex-1 min-h-0 bg-slate-50 ${tab === 'tools' ? 'p-4' : 'px-6 py-4'}`}>
           {tab === 'users'  && <UsersTab />}
           {tab === 'roles'  && <RolesTab />}
           {tab === 'access' && <FormAccessTab />}
+          {tab === 'tools'  && <div className="h-full"><ToolsTab /></div>}
         </div>
       </div>
     </ToastProvider>

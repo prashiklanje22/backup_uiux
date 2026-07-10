@@ -101,13 +101,19 @@ function UserModal({ existing, onClose }) {
   const qc    = useQueryClient()
   const isEdit = !!existing
 
+  const { data: entities = [] } = useQuery({
+    queryKey: ['entities'],
+    queryFn:  () => client.get('/entity/').then(r => r.data),
+  })
+
   const [form, setForm] = useState({
     login_id:  existing?.login_id  ?? '',
     full_name: existing?.full_name ?? '',
     email:     existing?.email     ?? '',
     mobile:    existing?.mobile    ?? '',
     user_type: existing?.user_type ?? 'DEVELOPER',
-    entity_id: existing?.entity_id ?? '',
+    entity_id: existing?.entity_id ? String(existing.entity_id) : '',
+    branch_id: existing?.branch_id ? String(existing.branch_id) : '',
     is_active: existing?.is_active ?? true,
     password:  '',
   })
@@ -115,9 +121,25 @@ function UserModal({ existing, onClose }) {
 
   const set = (k, v) => setForm(p => ({ ...p, [k]: v }))
 
+  // Branches filtered to the selected entity
+  const { data: allBranches = [] } = useQuery({
+    queryKey: ['branches'],
+    queryFn:  () => client.get('/branch/').then(r => r.data),
+  })
+  const filteredBranches = form.entity_id
+    ? allBranches.filter(b => String(b.entity_id) === String(form.entity_id))
+    : allBranches
+
   const save = useMutation({
     mutationFn: () => {
-      const payload = { ...form, entity_id: form.entity_id ? Number(form.entity_id) : null }
+      const entityIdNum = form.entity_id ? Number(form.entity_id) : null
+      const branchIdNum = form.branch_id ? Number(form.branch_id) : null
+      const payload = {
+        ...form,
+        entity_id: entityIdNum,
+        branch_id: branchIdNum,
+        clear_branch: !branchIdNum,  // signal backend to clear if blank
+      }
       if (!payload.password) delete payload.password
       return isEdit ? api.updateUser(existing.id, payload) : api.createUser(payload)
     },
@@ -167,11 +189,26 @@ function UserModal({ existing, onClose }) {
                 <option value="ENTITY_ADMIN">Entity Admin</option>
               </select>
             </Field>
-            <Field label="Entity ID" hint="Required for Entity Admin">
-              <input type="number" value={form.entity_id} onChange={e => set('entity_id', e.target.value)}
-                className="form-input" placeholder="Entity ID" />
+            <Field label="Entity" hint="Required for Entity Admin">
+              <select value={form.entity_id}
+                onChange={e => { set('entity_id', e.target.value); set('branch_id', '') }}
+                className="form-input">
+                <option value="">— Select entity —</option>
+                {entities.map(en => (
+                  <option key={en.entity_id} value={en.entity_id}>{en.entity_name}</option>
+                ))}
+              </select>
             </Field>
           </div>
+
+          <Field label="Branch" hint="Leave blank for entity-level access">
+            <select value={form.branch_id} onChange={e => set('branch_id', e.target.value)} className="form-input">
+              <option value="">— Any branch (entity-level) —</option>
+              {filteredBranches.map(b => (
+                <option key={b.branch_id} value={b.branch_id}>{b.branch_name} ({b.branch_code})</option>
+              ))}
+            </select>
+          </Field>
 
           <Field label={isEdit ? 'New Password (leave blank to keep)' : 'Password'} required={!isEdit}>
             <div className="relative">

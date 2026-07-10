@@ -5,7 +5,7 @@ import { Toaster } from 'sonner'
 import {
   Table2, GitBranch, BarChart2, Plug, Database, Box,
   BookOpen, Layers, KeyRound, ShieldCheck, Wrench, PanelTop, FileText,
-  List, Code2, Zap, Sparkles, FileCode2, ChevronRight, Hash,
+  List, Code2, Zap, Sparkles, FileCode2, ChevronRight, Hash, HardDrive,
 } from 'lucide-react'
 
 // Layout
@@ -37,6 +37,7 @@ import PermissionsAdmin from './admin/Permissions/PermissionsAdmin'
 import ModuleManager from './admin/ModuleManager/ModuleManager'
 import RolesAdmin from './admin/Roles/RolesAdmin'
 import FieldLibrary from './admin/FieldLibrary/FieldLibrary'
+import DbDesigner from './admin/DbDesigner/DbDesigner'
 import StageCatalog from './admin/StageManager/StageCatalog'
 import FormAccessMatrix from './admin/FormAccess/FormAccessMatrix'
 import AccessControl from './admin/AccessControl/AccessControl'
@@ -124,6 +125,7 @@ const ADMIN_MODULES = [
     items: [
       { href: '/admin/masters',        icon: Database,    color: '#10b981', title: 'Master Data',      desc: 'Financial years, departments, budget heads',           toolCode: 'MASTER_DATA'      },
       { href: '/admin/field-library',  icon: BookOpen,    color: '#f59e0b', title: 'Field Library',    desc: 'Reusable field definitions across forms',              toolCode: 'FIELD_LIBRARY'    },
+      { href: '/admin/db-designer',    icon: HardDrive,   color: '#10b981', title: 'DB Designer',      desc: 'Design tb_ tables and vw_ views from the field library', toolCode: 'DB_DESIGNER'     },
       { href: '/admin/table-designer', icon: Table2,      color: '#3b82f6', title: 'Form Designer',    desc: 'Define tables, columns and generate form code',        toolCode: 'TABLE_DESIGNER'   },
       { href: '/admin/lookups',        icon: List,        color: '#8b5cf6', title: 'Lookup Designer',  desc: 'Dropdown lists and reference data',                    toolCode: 'LOOKUPS'          },
       { href: '/admin/procedures',     icon: Code2,       color: '#06b6d4', title: 'Procedures',       desc: 'Stored procedures and computed fields',                toolCode: 'PROCEDURES'       },
@@ -280,6 +282,7 @@ export default function App() {
             <Route path="roles"         element={<AccessControl />} />
             <Route path="form-access"   element={<AccessControl />} />
             <Route path="field-library" element={<FieldLibrary />} />
+            <Route path="db-designer"   element={<DbDesigner />} />
             <Route path="stages"        element={<StageCatalog />} />
             <Route path="roles-old"     element={<RolesAdmin />} />
             <Route path="stage-roles"   element={<StageRoles />} />

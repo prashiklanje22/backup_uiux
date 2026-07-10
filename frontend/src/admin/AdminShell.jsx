@@ -6,7 +6,7 @@ import {
   GitBranch, BarChart2, Plug, Database, Box,
   BookOpen, Layers, KeyRound, ShieldCheck, Wrench,
   PanelTop, FileText, List, Code2, Zap, Sparkles, ArrowLeft, FileCode2, ChevronLeft,
-  Building2, Hash, Rocket, Activity,
+  Building2, Hash, Rocket, Activity, HardDrive,
 } from 'lucide-react'
 
 const NAV_SECTIONS = [
@@ -34,6 +34,7 @@ const NAV_SECTIONS = [
     items: [
       { to: '/admin/masters',        end: false, icon: Database,    label: 'Master Data',      color: '#10b981', toolCode: 'MASTER_DATA'      },
       { to: '/admin/field-library',  end: false, icon: BookOpen,    label: 'Field Library',    color: '#f59e0b', toolCode: 'FIELD_LIBRARY'    },
+      { to: '/admin/db-designer',    end: false, icon: HardDrive,   label: 'DB Designer',      color: '#10b981', toolCode: 'DB_DESIGNER'      },
       { to: '/admin/table-designer', end: false, icon: Table2,      label: 'Form Designer',    color: '#3b82f6', toolCode: 'TABLE_DESIGNER'   },
       { to: '/admin/lookups',        end: false, icon: List,        label: 'Lookup Designer',  color: '#8b5cf6', toolCode: 'LOOKUPS'          },
       { to: '/admin/procedures',     end: false, icon: Code2,       label: 'Procedures',       color: '#06b6d4', toolCode: 'PROCEDURES'       },

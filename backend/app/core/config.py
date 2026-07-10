@@ -29,6 +29,10 @@ class Settings(BaseSettings):
     # Regex AI generator (uses same LLM_BASE_URL + LLM_API_KEY)
     REGEX_MODEL: str = "llama3.1:8b"
 
+    # Table & View Designer AI (uses same LLM_BASE_URL + LLM_API_KEY)
+    TABLE_DESIGNER_MODEL:   str = "llama3.1:8b"
+    TABLE_DESIGNER_TIMEOUT: int = 60
+
     # Field-level encryption (Fernet symmetric key)
     # Generate with: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
     FIELD_ENCRYPTION_KEY: str = ""

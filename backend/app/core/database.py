@@ -230,15 +230,7 @@ async def run_migrations():
         # user_type on app_users: DEVELOPER (default) | ENTITY_ADMIN
         # is_superuser=True users are implicitly SUPER_ADMIN regardless of user_type
         "ALTER TABLE app_users ADD COLUMN IF NOT EXISTS user_type VARCHAR(20) DEFAULT 'DEVELOPER'",
-        # Fix: the ADD COLUMN DEFAULT stamped all existing users as DEVELOPER.
-        # Users who have entity_id set but are not superusers are entity admins.
-        # This corrects the user_type for any user whose login_id was pre-existing
-        # and has entity_id set (entity-scoped non-superuser = ENTITY_ADMIN).
-        """UPDATE app_users
-              SET user_type = 'ENTITY_ADMIN'
-            WHERE is_superuser = FALSE
-              AND entity_id IS NOT NULL
-              AND user_type = 'DEVELOPER'""",
+        # (one-time migration removed — user_type is now set explicitly on create/update)
         """CREATE TABLE IF NOT EXISTS portal_users (
             id BIGSERIAL PRIMARY KEY,
             tenant_id BIGINT,

@@ -23,15 +23,8 @@ DATA_TYPE_SQL: dict[str, str] = {
     "TIMESTAMP": "TIMESTAMP WITH TIME ZONE",
 }
 
-COMMON_COL_NAMES = {"id", "created_at", "updated_at", "created_by", "updated_by"}
-
-COMMON_COLS_DDL = [
-    "id BIGSERIAL PRIMARY KEY",
-    "created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()",
-    "updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()",
-    "created_by INTEGER",
-    "updated_by INTEGER",
-]
+COMMON_COL_NAMES = {"id", "tenant_id", "entity_id", "branch_id", "is_active",
+                    "created_at", "updated_at", "created_by", "updated_by"}
 
 
 # ─── Tables ───────────────────────────────────────────────────────────────────
@@ -86,6 +79,7 @@ async def get_table_columns(
 class CreateTableIn(BaseModel):
     table_name: str
     columns: List[dict]  # [{field_code, sql_type, is_nullable, default_value}]
+    include_is_active: bool = True
 
 
 @router.post("/tables", status_code=201)
@@ -103,7 +97,15 @@ async def create_table(
     if check.scalar():
         raise HTTPException(400, f"Table '{tname}' already exists")
 
-    col_defs = list(COMMON_COLS_DDL)
+    col_defs = [
+        "id BIGSERIAL PRIMARY KEY",
+        "tenant_id INTEGER",
+        "entity_id INTEGER",
+        "branch_id INTEGER",
+    ]
+    if payload.include_is_active:
+        col_defs.append("is_active BOOLEAN DEFAULT TRUE")
+
     for col in payload.columns:
         name = col.get("field_code", "").strip().lower()
         if not name or name in COMMON_COL_NAMES:
@@ -113,6 +115,13 @@ async def create_table(
         dv = col.get("default_value", "")
         default = f" DEFAULT '{dv}'" if dv else ""
         col_defs.append(f'  "{name}" {sql_type}{nullable}{default}')
+
+    col_defs.extend([
+        "created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()",
+        "updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()",
+        "created_by INTEGER",
+        "updated_by INTEGER",
+    ])
 
     ddl = f'CREATE TABLE "{tname}" (\n  ' + ',\n  '.join(col_defs) + '\n)'
     try:

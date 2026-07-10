@@ -11,11 +11,14 @@ import { toast } from 'sonner'
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const COMMON_COLS = [
-  { column_name: 'id',         data_type: 'bigint',                    info: 'Auto PK'        },
-  { column_name: 'created_at', data_type: 'timestamp with time zone',  info: 'Auto timestamp' },
-  { column_name: 'updated_at', data_type: 'timestamp with time zone',  info: 'Auto timestamp' },
-  { column_name: 'created_by', data_type: 'integer',                   info: 'User ref'       },
-  { column_name: 'updated_by', data_type: 'integer',                   info: 'User ref'       },
+  { column_name: 'id',         data_type: 'bigint',                   info: 'Auto PK'        },
+  { column_name: 'tenant_id',  data_type: 'integer',                  info: 'Tenant FK'      },
+  { column_name: 'entity_id',  data_type: 'integer',                  info: 'Entity FK'      },
+  { column_name: 'branch_id',  data_type: 'integer',                  info: 'Branch FK'      },
+  { column_name: 'created_at', data_type: 'timestamp with time zone', info: 'Auto timestamp' },
+  { column_name: 'updated_at', data_type: 'timestamp with time zone', info: 'Auto timestamp' },
+  { column_name: 'created_by', data_type: 'integer',                  info: 'User ref'       },
+  { column_name: 'updated_by', data_type: 'integer',                  info: 'User ref'       },
 ]
 
 const TYPE_ICON = {
@@ -45,14 +48,14 @@ function sqlTypeBadge(sqlType) {
   )
 }
 
-function generateDdl(tableName, columns) {
+function generateDdl(tableName, columns, includeIsActive = true) {
   const tname = tableName ? (tableName.startsWith('tb_') ? tableName : `tb_${tableName.toLowerCase().replace(/\s+/g, '_')}`) : 'tb_your_table'
-  const common = [
+  const head = [
     '  id BIGSERIAL PRIMARY KEY',
-    '  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()',
-    '  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()',
-    '  created_by INTEGER',
-    '  updated_by INTEGER',
+    '  tenant_id INTEGER',
+    '  entity_id INTEGER',
+    '  branch_id INTEGER',
+    ...(includeIsActive ? ['  is_active BOOLEAN DEFAULT TRUE'] : []),
   ]
   const userCols = columns.map(col => {
     let def = `  "${col.field_code}" ${col.sql_type || 'TEXT'}`
@@ -60,7 +63,13 @@ function generateDdl(tableName, columns) {
     if (col.default_value) def += ` DEFAULT '${col.default_value}'`
     return def
   })
-  return `CREATE TABLE "${tname}" (\n${[...common, ...userCols].join(',\n')}\n);`
+  const tail = [
+    '  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()',
+    '  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()',
+    '  created_by INTEGER',
+    '  updated_by INTEGER',
+  ]
+  return `CREATE TABLE "${tname}" (\n${[...head, ...userCols, ...tail].join(',\n')}\n);`
 }
 
 function generateAlterDdl(tableName, columns) {
@@ -102,18 +111,16 @@ function FieldLibraryPicker({ fields, selectedCodes, onAdd }) {
             className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-100"
           />
         </div>
-        {/* Category tabs */}
-        <div className="flex flex-wrap gap-1 mt-2">
+        {/* Category dropdown */}
+        <select
+          value={cat}
+          onChange={e => setCat(e.target.value)}
+          className="w-full mt-2 px-2 py-1.5 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:outline-none focus:border-emerald-400 focus:ring-1 focus:ring-emerald-100"
+        >
           {categories.map(c => (
-            <button key={c} onClick={() => setCat(c)}
-              className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full transition-all"
-              style={cat === c
-                ? { background: '#10b981', color: '#fff' }
-                : { background: '#f1f5f9', color: '#64748b' }}>
-              {c}
-            </button>
+            <option key={c} value={c}>{c}</option>
           ))}
-        </div>
+        </select>
       </div>
 
       {/* Field list */}
@@ -191,6 +198,7 @@ function TableEditor({ tableName: editTableName, existingCols, fields, onSave, o
   const [name, setName] = useState(editTableName || '')
   const [columns, setColumns] = useState([])
   const [activeTab, setActiveTab] = useState('design')
+  const [includeIsActive, setIncludeIsActive] = useState(true)
 
   const existingCodeSet = useMemo(() => new Set((existingCols || []).map(c => c.column_name)), [existingCols])
   const selectedCodes = useMemo(() => new Set(columns.map(c => c.field_code)), [columns])
@@ -207,13 +215,13 @@ function TableEditor({ tableName: editTableName, existingCols, fields, onSave, o
 
   const ddl = useMemo(() => {
     if (isEdit) return generateAlterDdl(editTableName, columns)
-    return generateDdl(name, columns)
-  }, [isEdit, editTableName, name, columns])
+    return generateDdl(name, columns, includeIsActive)
+  }, [isEdit, editTableName, name, columns, includeIsActive])
 
   const handleSave = () => {
     if (!isEdit && !name.trim()) { toast.error('Enter a table name'); return }
     if (columns.length === 0) { toast.error('Add at least one column'); return }
-    onSave(isEdit ? null : name.trim(), columns)
+    onSave(isEdit ? null : name.trim(), columns, includeIsActive)
   }
 
   return (
@@ -350,7 +358,7 @@ function TableEditor({ tableName: editTableName, existingCols, fields, onSave, o
                 )}
               </div>
 
-              {/* Common columns (read-only) */}
+              {/* Common columns (read-only) + is_active toggle */}
               <div>
                 <label className="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-2 block flex items-center gap-1.5">
                   <span className="w-1.5 h-1.5 rounded-full bg-slate-300" />
@@ -365,6 +373,22 @@ function TableEditor({ tableName: editTableName, existingCols, fields, onSave, o
                       <span className="text-[9px] text-slate-300 font-medium">{col.info}</span>
                     </div>
                   ))}
+                  {/* is_active — optional toggle */}
+                  <div className="flex items-center px-4 py-2 border-b border-slate-50"
+                    style={{ background: includeIsActive ? '#f0fdf4' : '#f8fafc' }}>
+                    <span className="text-[11px] font-mono w-32 flex-shrink-0"
+                      style={{ color: includeIsActive ? '#059669' : '#94a3b8' }}>is_active</span>
+                    <span className="text-[10px] text-slate-400 flex-1">boolean DEFAULT TRUE</span>
+                    <button
+                      onClick={() => setIncludeIsActive(v => !v)}
+                      className="w-8 h-4 rounded-full transition-all relative flex-shrink-0"
+                      style={{ background: includeIsActive ? '#10b981' : '#e2e8f0' }}
+                      title="Toggle is_active column"
+                    >
+                      <span className="absolute top-0.5 w-3 h-3 bg-white rounded-full shadow transition-all"
+                        style={{ left: includeIsActive ? '18px' : '2px' }} />
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -455,7 +479,8 @@ export default function TableDesigner({ onDesignChange }) {
   })
 
   const createMutation = useMutation({
-    mutationFn: ({ tableName, columns }) => dbDesignerApi.createTable({ table_name: tableName, columns }),
+    mutationFn: ({ tableName, columns, includeIsActive }) =>
+      dbDesignerApi.createTable({ table_name: tableName, columns, include_is_active: includeIsActive }),
     onSuccess: (data) => {
       toast.success(`Table "${data.table_name}" created`)
       qc.invalidateQueries({ queryKey: ['db-designer-tables'] })
@@ -480,9 +505,9 @@ export default function TableDesigner({ onDesignChange }) {
     setView('edit')
   }
 
-  const handleSave = (tableName, columns) => {
+  const handleSave = (tableName, columns, includeIsActive) => {
     if (view === 'create') {
-      createMutation.mutate({ tableName, columns })
+      createMutation.mutate({ tableName, columns, includeIsActive })
     } else {
       addColsMutation.mutate({ tableName: editTableName, columns })
     }

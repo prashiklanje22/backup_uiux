@@ -279,22 +279,105 @@ const SQL_TYPE_SUGGESTIONS = [
   'TEXT', 'VARCHAR(255)', 'BOOLEAN', 'DATE',
 ]
 
-function ComputedColSection({ computedCols, setComputedCols }) {
-  const [open, setOpen]   = useState(false)
-  const [form, setForm]   = useState({ name: '', sql_type: '', expression: '' })
-  const [showSug, setSug] = useState(false)
+const OPERATORS = ['+', '-', '*', '/', '(', ')']
 
-  const set = (k, v) => setForm(p => ({ ...p, [k]: v }))
+function ExpressionBuilder({ tokens, onAppend, onBackspace, onClear, availableCols }) {
+  const expression = tokens.join('')
+  return (
+    <div className="space-y-2">
+      {/* Display */}
+      <div className="relative min-h-[36px] px-3 py-2 rounded-lg border border-violet-200 bg-white font-mono text-xs flex items-center gap-1 flex-wrap"
+        style={{ minHeight: 36 }}>
+        {tokens.length === 0
+          ? <span className="text-slate-300 select-none">Click columns and operators below…</span>
+          : tokens.map((t, i) => (
+            <span key={i}
+              className={`px-1 py-0.5 rounded text-[11px] ${
+                OPERATORS.includes(t.trim())
+                  ? 'bg-amber-100 text-amber-700 font-bold'
+                  : 'bg-violet-100 text-violet-700 font-semibold'
+              }`}>
+              {t}
+            </span>
+          ))
+        }
+        {tokens.length > 0 && (
+          <button onClick={onClear}
+            className="ml-auto text-[9px] text-slate-400 hover:text-red-400 px-1.5 py-0.5 rounded hover:bg-red-50 transition-colors flex-shrink-0">
+            Clear
+          </button>
+        )}
+      </div>
+
+      {/* Column chips */}
+      {availableCols.length > 0 ? (
+        <div>
+          <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Columns</p>
+          <div className="flex flex-wrap gap-1.5">
+            {availableCols.map(col => (
+              <button key={col.field_code} type="button"
+                onClick={() => onAppend(col.field_code)}
+                className="flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-mono font-semibold transition-all hover:scale-105"
+                style={{ background: '#ede9fe', color: '#6d28d9', border: '1px solid #ddd6fe' }}>
+                {col.field_code}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <p className="text-[10px] text-slate-400 italic">
+          Add field library columns first — they'll appear here as clickable chips.
+        </p>
+      )}
+
+      {/* Operators + backspace */}
+      <div>
+        <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Operators</p>
+        <div className="flex items-center gap-1.5">
+          {OPERATORS.map(op => (
+            <button key={op} type="button"
+              onClick={() => onAppend(` ${op} `)}
+              className="w-8 h-8 rounded-lg text-sm font-bold transition-all hover:scale-110"
+              style={{ background: '#fef3c7', color: '#b45309', border: '1px solid #fde68a' }}>
+              {op}
+            </button>
+          ))}
+          <div className="w-px h-6 bg-slate-200 mx-1" />
+          <button type="button" onClick={onBackspace}
+            className="px-2.5 h-8 rounded-lg text-[11px] font-bold transition-all hover:scale-105"
+            style={{ background: '#fee2e2', color: '#dc2626', border: '1px solid #fecaca' }}
+            title="Remove last token">
+            ⌫
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function ComputedColSection({ computedCols, setComputedCols, availableCols }) {
+  const [open, setOpen]     = useState(false)
+  const [form, setForm]     = useState({ name: '', sql_type: '' })
+  const [tokens, setTokens] = useState([])
+  const [showSug, setSug]   = useState(false)
+
+  const setF = (k, v) => setForm(p => ({ ...p, [k]: v }))
+
+  const appendToken = (t) => setTokens(p => [...p, t])
+  const backspace    = ()  => setTokens(p => p.slice(0, -1))
+  const clearExpr    = ()  => setTokens([])
+
+  const reset = () => { setForm({ name: '', sql_type: '' }); setTokens([]); setOpen(false) }
 
   const add = () => {
     if (!form.name.trim())       { toast.error('Column name required'); return }
     if (!form.sql_type.trim())   { toast.error('SQL type required'); return }
-    if (!form.expression.trim()) { toast.error('Expression required'); return }
+    if (!tokens.length)          { toast.error('Build an expression'); return }
     const name = form.name.trim().toLowerCase().replace(/\s+/g, '_')
     if (computedCols.some(c => c.name === name)) { toast.error('Duplicate column name'); return }
-    setComputedCols(p => [...p, { name, sql_type: form.sql_type.trim(), expression: form.expression.trim() }])
-    setForm({ name: '', sql_type: '', expression: '' })
-    setOpen(false)
+    const expression = tokens.join('').trim()
+    setComputedCols(p => [...p, { name, sql_type: form.sql_type.trim(), expression }])
+    reset()
   }
 
   const remove = (name) => setComputedCols(p => p.filter(c => c.name !== name))
@@ -306,7 +389,7 @@ function ComputedColSection({ computedCols, setComputedCols }) {
           <FunctionSquare className="h-3.5 w-3.5 text-violet-500" />
           Computed Columns
           {computedCols.length > 0 &&
-            <span className="text-[9px] bg-violet-100 text-violet-600 px-1.5 py-0.5 rounded-full font-bold">
+            <span className="text-[9px] bg-violet-100 text-violet-600 px-1.5 py-0.5 rounded-full font-bold ml-1">
               {computedCols.length}
             </span>
           }
@@ -332,7 +415,7 @@ function ComputedColSection({ computedCols, setComputedCols }) {
             <label className="text-[10px] font-semibold text-slate-500 mb-1 block">Column Name</label>
             <input
               value={form.name}
-              onChange={e => set('name', e.target.value)}
+              onChange={e => setF('name', e.target.value)}
               placeholder="total_salary"
               className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-violet-400 focus:ring-1 focus:ring-violet-100"
             />
@@ -343,7 +426,7 @@ function ComputedColSection({ computedCols, setComputedCols }) {
             <label className="text-[10px] font-semibold text-slate-500 mb-1 block">SQL Type</label>
             <input
               value={form.sql_type}
-              onChange={e => { set('sql_type', e.target.value); setSug(true) }}
+              onChange={e => { setF('sql_type', e.target.value); setSug(true) }}
               onFocus={() => setSug(true)}
               onBlur={() => setTimeout(() => setSug(false), 150)}
               placeholder="NUMERIC(10,2)"
@@ -355,7 +438,7 @@ function ComputedColSection({ computedCols, setComputedCols }) {
                   .filter(s => !form.sql_type || s.toLowerCase().includes(form.sql_type.toLowerCase()))
                   .map(s => (
                     <button key={s} type="button"
-                      onMouseDown={() => { set('sql_type', s); setSug(false) }}
+                      onMouseDown={() => { setF('sql_type', s); setSug(false) }}
                       className="w-full text-left px-3 py-1.5 text-[11px] font-mono hover:bg-violet-50 text-slate-600">
                       {s}
                     </button>
@@ -365,19 +448,16 @@ function ComputedColSection({ computedCols, setComputedCols }) {
             )}
           </div>
 
-          {/* Expression */}
+          {/* Expression Builder */}
           <div>
-            <label className="text-[10px] font-semibold text-slate-500 mb-1 block">Expression</label>
-            <textarea
-              value={form.expression}
-              onChange={e => set('expression', e.target.value)}
-              placeholder="basic_salary + hra"
-              rows={2}
-              className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-violet-400 focus:ring-1 focus:ring-violet-100 resize-none"
+            <label className="text-[10px] font-semibold text-slate-500 mb-1.5 block">Expression</label>
+            <ExpressionBuilder
+              tokens={tokens}
+              onAppend={appendToken}
+              onBackspace={backspace}
+              onClear={clearExpr}
+              availableCols={availableCols}
             />
-            <p className="text-[9px] text-slate-400 mt-1">
-              Reference other column names. e.g. <code className="bg-slate-100 px-1 rounded">basic_salary + hra</code> or <code className="bg-slate-100 px-1 rounded">qty * unit_price</code>
-            </p>
           </div>
 
           <div className="flex items-center gap-2 pt-1">
@@ -386,7 +466,7 @@ function ComputedColSection({ computedCols, setComputedCols }) {
               style={{ background: 'linear-gradient(135deg,#7c3aed,#6d28d9)' }}>
               <Plus className="h-3 w-3" /> Add Column
             </button>
-            <button onClick={() => { setOpen(false); setForm({ name: '', sql_type: '', expression: '' }) }}
+            <button onClick={reset}
               className="px-3 py-1.5 rounded-lg text-[11px] font-medium text-slate-500 hover:bg-slate-100">
               Cancel
             </button>
@@ -410,9 +490,7 @@ function ComputedColSection({ computedCols, setComputedCols }) {
                   <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-violet-100 text-violet-600">{c.sql_type}</span>
                   <span className="text-[9px] text-slate-400 font-medium">GENERATED STORED</span>
                 </div>
-                <p className="text-[10px] font-mono text-slate-500 mt-0.5 truncate">
-                  = {c.expression}
-                </p>
+                <p className="text-[10px] font-mono text-slate-500 mt-0.5 truncate">= {c.expression}</p>
               </div>
               <button onClick={() => remove(c.name)}
                 className="w-6 h-6 rounded-lg flex items-center justify-center text-slate-300 hover:text-red-400 hover:bg-red-50 transition-all flex-shrink-0">
@@ -599,6 +677,7 @@ function TableEditor({ tableName: editTableName, existingCols, fields, onSave, o
                 <ComputedColSection
                   computedCols={computedCols}
                   setComputedCols={setComputedCols}
+                  availableCols={columns}
                 />
               )}
 

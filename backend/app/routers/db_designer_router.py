@@ -76,10 +76,16 @@ async def get_table_columns(
     return {"table_name": table_name, "columns": cols}
 
 
+class ComputedColumnIn(BaseModel):
+    name: str
+    sql_type: str
+    expression: str
+
 class CreateTableIn(BaseModel):
     table_name: str
-    columns: List[dict]  # [{field_code, sql_type, is_nullable, default_value}]
+    columns: List[dict]           # [{field_code, sql_type, is_nullable, default_value}]
     include_is_active: bool = True
+    computed_columns: List[ComputedColumnIn] = []
 
 
 @router.post("/tables", status_code=201)
@@ -115,6 +121,14 @@ async def create_table(
         dv = col.get("default_value", "")
         default = f" DEFAULT '{dv}'" if dv else ""
         col_defs.append(f'  "{name}" {sql_type}{nullable}{default}')
+
+    for cc in payload.computed_columns:
+        cname = cc.name.strip().lower()
+        if not cname or not cc.sql_type.strip() or not cc.expression.strip():
+            continue
+        col_defs.append(
+            f'  "{cname}" {cc.sql_type.strip()} GENERATED ALWAYS AS ({cc.expression.strip()}) STORED'
+        )
 
     col_defs.extend([
         "created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()",

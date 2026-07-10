@@ -4,7 +4,7 @@ import { dbDesignerApi } from '../../core/api/dbDesignerApi'
 import {
   Plus, Search, X, ChevronLeft, Database, Table2, Copy, Check,
   Columns, Hash, ToggleLeft, Calendar, Type, ArrowUpDown, Loader2,
-  PenSquare, Rows, Filter, AlignLeft,
+  PenSquare, Rows, Filter, AlignLeft, FunctionSquare,
 } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -51,7 +51,7 @@ function sqlTypeBadge(sqlType) {
   )
 }
 
-function generateDdl(tableName, columns, includeIsActive = true) {
+function generateDdl(tableName, columns, includeIsActive = true, computedCols = []) {
   const tname = tableName ? (tableName.startsWith('tb_') ? tableName : `tb_${tableName.toLowerCase().replace(/\s+/g, '_')}`) : 'tb_your_table'
   const head = [
     '  id BIGSERIAL PRIMARY KEY',
@@ -66,13 +66,16 @@ function generateDdl(tableName, columns, includeIsActive = true) {
     if (col.default_value) def += ` DEFAULT '${col.default_value}'`
     return def
   })
+  const generatedCols = computedCols
+    .filter(c => c.name && c.sql_type && c.expression)
+    .map(c => `  "${c.name}" ${c.sql_type} GENERATED ALWAYS AS (${c.expression}) STORED`)
   const tail = [
     '  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()',
     '  updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()',
     '  created_by INTEGER',
     '  updated_by INTEGER',
   ]
-  return `CREATE TABLE "${tname}" (\n${[...head, ...userCols, ...tail].join(',\n')}\n);`
+  return `CREATE TABLE "${tname}" (\n${[...head, ...userCols, ...generatedCols, ...tail].join(',\n')}\n);`
 }
 
 function generateAlterDdl(tableName, columns) {
@@ -269,12 +272,167 @@ function DdlPreview({ ddl }) {
   )
 }
 
+// ─── Computed Column Section ──────────────────────────────────────────────────
+
+const SQL_TYPE_SUGGESTIONS = [
+  'NUMERIC(10,2)', 'NUMERIC(18,4)', 'INTEGER', 'BIGINT',
+  'TEXT', 'VARCHAR(255)', 'BOOLEAN', 'DATE',
+]
+
+function ComputedColSection({ computedCols, setComputedCols }) {
+  const [open, setOpen]   = useState(false)
+  const [form, setForm]   = useState({ name: '', sql_type: '', expression: '' })
+  const [showSug, setSug] = useState(false)
+
+  const set = (k, v) => setForm(p => ({ ...p, [k]: v }))
+
+  const add = () => {
+    if (!form.name.trim())       { toast.error('Column name required'); return }
+    if (!form.sql_type.trim())   { toast.error('SQL type required'); return }
+    if (!form.expression.trim()) { toast.error('Expression required'); return }
+    const name = form.name.trim().toLowerCase().replace(/\s+/g, '_')
+    if (computedCols.some(c => c.name === name)) { toast.error('Duplicate column name'); return }
+    setComputedCols(p => [...p, { name, sql_type: form.sql_type.trim(), expression: form.expression.trim() }])
+    setForm({ name: '', sql_type: '', expression: '' })
+    setOpen(false)
+  }
+
+  const remove = (name) => setComputedCols(p => p.filter(c => c.name !== name))
+
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-2">
+        <label className="text-[11px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
+          <FunctionSquare className="h-3.5 w-3.5 text-violet-500" />
+          Computed Columns
+          {computedCols.length > 0 &&
+            <span className="text-[9px] bg-violet-100 text-violet-600 px-1.5 py-0.5 rounded-full font-bold">
+              {computedCols.length}
+            </span>
+          }
+        </label>
+        {!open && (
+          <button onClick={() => setOpen(true)}
+            className="flex items-center gap-1 text-[10px] font-semibold px-2.5 py-1 rounded-lg transition-all"
+            style={{ background: '#f5f3ff', color: '#7c3aed', border: '1px solid #ddd6fe' }}>
+            <Plus className="h-3 w-3" /> Add Computed
+          </button>
+        )}
+      </div>
+
+      {/* Add form */}
+      {open && (
+        <div className="rounded-xl border border-violet-200 bg-violet-50/40 p-4 mb-3 space-y-3">
+          <p className="text-[10px] text-violet-600 font-semibold uppercase tracking-wider">
+            GENERATED ALWAYS AS (expression) STORED
+          </p>
+
+          {/* Name */}
+          <div>
+            <label className="text-[10px] font-semibold text-slate-500 mb-1 block">Column Name</label>
+            <input
+              value={form.name}
+              onChange={e => set('name', e.target.value)}
+              placeholder="total_salary"
+              className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-violet-400 focus:ring-1 focus:ring-violet-100"
+            />
+          </div>
+
+          {/* SQL Type */}
+          <div className="relative">
+            <label className="text-[10px] font-semibold text-slate-500 mb-1 block">SQL Type</label>
+            <input
+              value={form.sql_type}
+              onChange={e => { set('sql_type', e.target.value); setSug(true) }}
+              onFocus={() => setSug(true)}
+              onBlur={() => setTimeout(() => setSug(false), 150)}
+              placeholder="NUMERIC(10,2)"
+              className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-violet-400 focus:ring-1 focus:ring-violet-100"
+            />
+            {showSug && (
+              <div className="absolute z-20 mt-1 w-full rounded-lg border border-slate-200 bg-white shadow-lg overflow-hidden">
+                {SQL_TYPE_SUGGESTIONS
+                  .filter(s => !form.sql_type || s.toLowerCase().includes(form.sql_type.toLowerCase()))
+                  .map(s => (
+                    <button key={s} type="button"
+                      onMouseDown={() => { set('sql_type', s); setSug(false) }}
+                      className="w-full text-left px-3 py-1.5 text-[11px] font-mono hover:bg-violet-50 text-slate-600">
+                      {s}
+                    </button>
+                  ))
+                }
+              </div>
+            )}
+          </div>
+
+          {/* Expression */}
+          <div>
+            <label className="text-[10px] font-semibold text-slate-500 mb-1 block">Expression</label>
+            <textarea
+              value={form.expression}
+              onChange={e => set('expression', e.target.value)}
+              placeholder="basic_salary + hra"
+              rows={2}
+              className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-violet-400 focus:ring-1 focus:ring-violet-100 resize-none"
+            />
+            <p className="text-[9px] text-slate-400 mt-1">
+              Reference other column names. e.g. <code className="bg-slate-100 px-1 rounded">basic_salary + hra</code> or <code className="bg-slate-100 px-1 rounded">qty * unit_price</code>
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 pt-1">
+            <button onClick={add}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold text-white"
+              style={{ background: 'linear-gradient(135deg,#7c3aed,#6d28d9)' }}>
+              <Plus className="h-3 w-3" /> Add Column
+            </button>
+            <button onClick={() => { setOpen(false); setForm({ name: '', sql_type: '', expression: '' }) }}
+              className="px-3 py-1.5 rounded-lg text-[11px] font-medium text-slate-500 hover:bg-slate-100">
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Computed col list */}
+      {computedCols.length > 0 && (
+        <div className="rounded-xl overflow-hidden border border-violet-100 mb-1">
+          {computedCols.map(c => (
+            <div key={c.name}
+              className="flex items-start gap-3 px-4 py-2.5 border-b border-violet-50 bg-violet-50/30 hover:bg-violet-50/60 transition-colors">
+              <div className="w-6 h-6 rounded-md flex items-center justify-center flex-shrink-0 mt-0.5"
+                style={{ background: '#ede9fe' }}>
+                <FunctionSquare className="h-3.5 w-3.5 text-violet-600" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[11px] font-mono font-semibold text-slate-700">{c.name}</span>
+                  <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-violet-100 text-violet-600">{c.sql_type}</span>
+                  <span className="text-[9px] text-slate-400 font-medium">GENERATED STORED</span>
+                </div>
+                <p className="text-[10px] font-mono text-slate-500 mt-0.5 truncate">
+                  = {c.expression}
+                </p>
+              </div>
+              <button onClick={() => remove(c.name)}
+                className="w-6 h-6 rounded-lg flex items-center justify-center text-slate-300 hover:text-red-400 hover:bg-red-50 transition-all flex-shrink-0">
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 // ─── Table Editor ─────────────────────────────────────────────────────────────
 
 function TableEditor({ tableName: editTableName, existingCols, fields, onSave, onBack, isSaving }) {
   const isEdit = !!editTableName
   const [name, setName] = useState(editTableName || '')
   const [columns, setColumns] = useState([])
+  const [computedCols, setComputedCols] = useState([])
   const [activeTab, setActiveTab] = useState('design')
   const [includeIsActive, setIncludeIsActive] = useState(true)
 
@@ -293,13 +451,13 @@ function TableEditor({ tableName: editTableName, existingCols, fields, onSave, o
 
   const ddl = useMemo(() => {
     if (isEdit) return generateAlterDdl(editTableName, columns)
-    return generateDdl(name, columns, includeIsActive)
-  }, [isEdit, editTableName, name, columns, includeIsActive])
+    return generateDdl(name, columns, includeIsActive, computedCols)
+  }, [isEdit, editTableName, name, columns, includeIsActive, computedCols])
 
   const handleSave = () => {
     if (!isEdit && !name.trim()) { toast.error('Enter a table name'); return }
     if (columns.length === 0) { toast.error('Add at least one column'); return }
-    onSave(isEdit ? null : name.trim(), columns, includeIsActive)
+    onSave(isEdit ? null : name.trim(), columns, includeIsActive, computedCols)
   }
 
   return (
@@ -436,6 +594,14 @@ function TableEditor({ tableName: editTableName, existingCols, fields, onSave, o
                 )}
               </div>
 
+              {/* Computed columns — only for create mode */}
+              {!isEdit && (
+                <ComputedColSection
+                  computedCols={computedCols}
+                  setComputedCols={setComputedCols}
+                />
+              )}
+
               {/* Common columns (read-only) + is_active toggle */}
               <div>
                 <label className="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-2 block flex items-center gap-1.5">
@@ -565,8 +731,13 @@ export default function TableDesigner({ onDesignChange }) {
   })
 
   const createMutation = useMutation({
-    mutationFn: ({ tableName, columns, includeIsActive }) =>
-      dbDesignerApi.createTable({ table_name: tableName, columns, include_is_active: includeIsActive }),
+    mutationFn: ({ tableName, columns, includeIsActive, computedCols }) =>
+      dbDesignerApi.createTable({
+        table_name: tableName,
+        columns,
+        include_is_active: includeIsActive,
+        computed_columns: computedCols,
+      }),
     onSuccess: (data) => {
       toast.success(`Table "${data.table_name}" created`)
       qc.invalidateQueries({ queryKey: ['db-designer-tables'] })
@@ -591,9 +762,9 @@ export default function TableDesigner({ onDesignChange }) {
     setView('edit')
   }
 
-  const handleSave = (tableName, columns, includeIsActive) => {
+  const handleSave = (tableName, columns, includeIsActive, computedCols = []) => {
     if (view === 'create') {
-      createMutation.mutate({ tableName, columns, includeIsActive })
+      createMutation.mutate({ tableName, columns, includeIsActive, computedCols })
     } else {
       addColsMutation.mutate({ tableName: editTableName, columns })
     }

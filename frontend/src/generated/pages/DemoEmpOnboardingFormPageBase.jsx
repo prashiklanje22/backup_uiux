@@ -33,6 +33,7 @@ const FIELD_CONFIG = {
     placeholder:      null,
     isMultiSelect:    false,
     lookupLimit:      null,
+    uiWidget:         null,
     codeSnippet:      null,
   },
   emp_name: {
@@ -53,6 +54,7 @@ const FIELD_CONFIG = {
     placeholder:      null,
     isMultiSelect:    false,
     lookupLimit:      null,
+    uiWidget:         null,
     codeSnippet:      null,
   },
   emp_email: {
@@ -73,6 +75,7 @@ const FIELD_CONFIG = {
     placeholder:      null,
     isMultiSelect:    false,
     lookupLimit:      null,
+    uiWidget:         null,
     codeSnippet:      null,
   },
   emp_phone: {
@@ -93,6 +96,7 @@ const FIELD_CONFIG = {
     placeholder:      null,
     isMultiSelect:    false,
     lookupLimit:      null,
+    uiWidget:         null,
     codeSnippet:      null,
   },
   emp_gender: {
@@ -113,6 +117,7 @@ const FIELD_CONFIG = {
     placeholder:      null,
     isMultiSelect:    false,
     lookupLimit:      null,
+    uiWidget:         null,
     codeSnippet:      null,
   },
   date_of_birth: {
@@ -133,6 +138,7 @@ const FIELD_CONFIG = {
     placeholder:      null,
     isMultiSelect:    false,
     lookupLimit:      null,
+    uiWidget:         null,
     codeSnippet:      null,
   },
   joining_date: {
@@ -153,6 +159,7 @@ const FIELD_CONFIG = {
     placeholder:      null,
     isMultiSelect:    false,
     lookupLimit:      null,
+    uiWidget:         null,
     codeSnippet:      null,
   },
   bank_name: {
@@ -173,6 +180,7 @@ const FIELD_CONFIG = {
     placeholder:      null,
     isMultiSelect:    false,
     lookupLimit:      null,
+    uiWidget:         null,
     codeSnippet:      null,
   },
   account_number: {
@@ -193,6 +201,7 @@ const FIELD_CONFIG = {
     placeholder:      null,
     isMultiSelect:    false,
     lookupLimit:      null,
+    uiWidget:         null,
     codeSnippet:      null,
   },
   ifsc_code: {
@@ -213,6 +222,7 @@ const FIELD_CONFIG = {
     placeholder:      null,
     isMultiSelect:    false,
     lookupLimit:      null,
+    uiWidget:         null,
     codeSnippet:      null,
   },
   pan_number: {
@@ -233,6 +243,7 @@ const FIELD_CONFIG = {
     placeholder:      null,
     isMultiSelect:    false,
     lookupLimit:      null,
+    uiWidget:         null,
     codeSnippet:      null,
   },
   designation: {
@@ -253,6 +264,7 @@ const FIELD_CONFIG = {
     placeholder:      null,
     isMultiSelect:    false,
     lookupLimit:      null,
+    uiWidget:         null,
     codeSnippet:      null,
   },
   emp_type: {
@@ -273,6 +285,7 @@ const FIELD_CONFIG = {
     placeholder:      null,
     isMultiSelect:    false,
     lookupLimit:      null,
+    uiWidget:         null,
     codeSnippet:      null,
   },
   gross_salary: {
@@ -293,6 +306,7 @@ const FIELD_CONFIG = {
     placeholder:      null,
     isMultiSelect:    false,
     lookupLimit:      null,
+    uiWidget:         null,
     codeSnippet:      null,
   },
 }
@@ -436,7 +450,7 @@ export function DemoEmpOnboardingFormPageBase({ extraFields, onAfterSave }) {
 
   useEffect(() => { if (record) setForm(record) }, [record])
 
-  const isReadonly = _isReadonly || (!isNew && READONLY_STATUSES.includes(record?.status))
+  const isReadonly = _isReadonly || (!isNew && hasWorkflow && READONLY_STATUSES.includes(record?.status))
 
   const set = (field, value) => {
     setForm(f => {
@@ -551,7 +565,7 @@ export function DemoEmpOnboardingFormPageBase({ extraFields, onAfterSave }) {
 
   const canSave = !_isReadonly && (isNew || (hasWorkflow
     ? ['DRAFT', 'RETURNED'].includes(record?.status)
-    : !READONLY_STATUSES.includes(record?.status)))
+    : true))
 
   return (
     <div className="min-h-full">
@@ -737,16 +751,15 @@ export function DemoEmpOnboardingFormPageBase({ extraFields, onAfterSave }) {
           </div>
         )}
 
-        {/* ── Document Checklist ─────────────────────────────────────────── */}
-        {!isNew && (
-          <div className="mt-4">
-            <DocChecklistPanel
-              tableCode="demo_emp_onboarding"
-              recordId={id}
-              currentStage={hasWorkflow ? record?.status : null}
-            />
-          </div>
-        )}
+        {/* ── Document Requirements ──────────────────────────────────────── */}
+        <div className="mt-6 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+          <DocChecklistPanel
+            tableCode="demo_emp_onboarding"
+            recordId={id}
+            currentStage={hasWorkflow ? record?.status : null}
+            readOnly={isNew}
+          />
+        </div>
 
         {/* ── Action confirmation modal ─────────────────────────────────── */}
         {showActionModal && (

@@ -188,7 +188,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
 
   useEffect(() => { if (record) setForm(record) }, [record])
 
-  const isReadonly = _isReadonly || (!isNew && READONLY_STATUSES.includes(record?.status))
+  const isReadonly = _isReadonly || (!isNew && hasWorkflow && READONLY_STATUSES.includes(record?.status))
 
   const set = (field, value) => {
     setForm(f => {
@@ -303,7 +303,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
 
   const canSave = !_isReadonly && (isNew || (hasWorkflow
     ? ['DRAFT', 'RETURNED'].includes(record?.status)
-    : !READONLY_STATUSES.includes(record?.status)))
+    : true))
 
   return (
     <div className="min-h-full">

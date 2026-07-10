@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, update
+from sqlalchemy import select, func, update, or_
 from sqlalchemy.exc import IntegrityError
 from pydantic import BaseModel
 from datetime import datetime, timezone, date
@@ -59,10 +59,18 @@ async def list_records(
     if status:
         query = query.where(M.status == status)
     if q:
-        query = query.where(M.record_number.ilike(f"%{q}%"))
-    # Scope filter — BRANCH sees only its branch, ENTITY sees its entity, SUPER sees all
+        _q_pat = f"%{q}%"
+        query = query.where(or_(
+            M.record_number.ilike(_q_pat),
+            M.pan_no.ilike(_q_pat),
+            M.narration.ilike(_q_pat),
+            M.short_gl_code.ilike(_q_pat),
+        ))
+    # Scope filter — strict: each scope sees only its own data; SUPER sees all
     if hasattr(M, 'branch_id') and user.user_scope == "BRANCH" and user.branch_id is not None:
         query = query.where(M.branch_id == user.branch_id)
+        if hasattr(M, 'entity_id') and user.entity_id is not None:
+            query = query.where(M.entity_id == user.entity_id)
     elif hasattr(M, 'entity_id') and user.user_scope == "ENTITY" and user.entity_id is not None:
         query = query.where(M.entity_id == user.entity_id)
     count_q = select(func.count()).select_from(query.subquery())
@@ -393,9 +401,11 @@ async def lookup_records(
         query = select(M).where(M.status == status)
         if q:
             query = query.where(M.record_number.ilike(f"%{q}%"))
-        # Scope filter — consistent with list_records
+        # Scope filter — strict: each scope sees only its own data; SUPER sees all
         if hasattr(M, 'branch_id') and user.user_scope == "BRANCH" and user.branch_id is not None:
             query = query.where(M.branch_id == user.branch_id)
+            if hasattr(M, 'entity_id') and user.entity_id is not None:
+                query = query.where(M.entity_id == user.entity_id)
         elif hasattr(M, 'entity_id') and user.user_scope == "ENTITY" and user.entity_id is not None:
             query = query.where(M.entity_id == user.entity_id)
         query = query.limit(limit)

@@ -21,6 +21,9 @@ const STATUS_COLORS = {
 }
 
 // ─── Column metadata (used by FieldRenderer in the modal) ─────────────────────
+// These are the *insert* columns — the fields shown in the Add/Edit modal. In
+// SELF insert mode they are this form's own columns; in TARGET mode they are the
+// target table's columns (records save there, seeded from the filters).
 const FIELD_CONFIG = {
   financial_year_id: {
     code:             'financial_year_id',
@@ -41,6 +44,7 @@ const FIELD_CONFIG = {
     placeholder:      null,
     isMultiSelect:    false,
     lookupLimit:      null,
+    uiWidget:         null,
     codeSnippet:      null,
     lovMapping:       {},
   },
@@ -63,6 +67,7 @@ const FIELD_CONFIG = {
     placeholder:      null,
     isMultiSelect:    false,
     lookupLimit:      null,
+    uiWidget:         null,
     codeSnippet:      null,
     lovMapping:       {},
   },
@@ -85,6 +90,7 @@ const FIELD_CONFIG = {
     placeholder:      null,
     isMultiSelect:    false,
     lookupLimit:      null,
+    uiWidget:         null,
     codeSnippet:      null,
     lovMapping:       {},
   },
@@ -107,6 +113,7 @@ const FIELD_CONFIG = {
     placeholder:      null,
     isMultiSelect:    false,
     lookupLimit:      null,
+    uiWidget:         null,
     codeSnippet:      null,
     lovMapping:       {},
   },
@@ -129,6 +136,7 @@ const FIELD_CONFIG = {
     placeholder:      null,
     isMultiSelect:    false,
     lookupLimit:      null,
+    uiWidget:         null,
     codeSnippet:      null,
     lovMapping:       {},
   },
@@ -151,6 +159,7 @@ const FIELD_CONFIG = {
     placeholder:      null,
     isMultiSelect:    false,
     lookupLimit:      null,
+    uiWidget:         null,
     codeSnippet:      null,
     lovMapping:       {},
   },
@@ -173,6 +182,7 @@ const FIELD_CONFIG = {
     placeholder:      null,
     isMultiSelect:    false,
     lookupLimit:      null,
+    uiWidget:         null,
     codeSnippet:      null,
     lovMapping:       {},
   },
@@ -195,6 +205,7 @@ const FIELD_CONFIG = {
     placeholder:      null,
     isMultiSelect:    false,
     lookupLimit:      null,
+    uiWidget:         null,
     codeSnippet:      null,
     lovMapping:       {},
   },
@@ -217,6 +228,7 @@ const FIELD_CONFIG = {
     placeholder:      null,
     isMultiSelect:    false,
     lookupLimit:      null,
+    uiWidget:         null,
     codeSnippet:      null,
     lovMapping:       {},
   },
@@ -239,6 +251,7 @@ const FIELD_CONFIG = {
     placeholder:      null,
     isMultiSelect:    false,
     lookupLimit:      null,
+    uiWidget:         null,
     codeSnippet:      null,
     lovMapping:       {},
   },
@@ -251,6 +264,31 @@ const _EMPTY_STATE = 'SHOW_ALL'   // SHOW_ALL | BLANK | PROMPT
 const _ADD_VISIBLE = true
 const _PAGE_SIZE   = 25
 const _LABEL_POS   = 'top'
+
+// ─── Search / Clear button config ────────────────────────────────────────────
+const _SEARCH_LABEL = 'Search'
+const _CLEAR_LABEL  = 'Clear'
+const _SEARCH_COLOR = ''
+const _SEARCH_STYLE = 'filled'
+// ─── Custom display columns — overrides show_in_list cols in results table ──
+const _DISPLAY_COLS = null
+
+// ─── Linked-grid config — where Add writes, and which filters seed it ─────────
+const _INSERT_MODE  = 'SELF'      // SELF | TARGET
+const _INSERT_KEBAB = 'vendor-directory'           // form whose /records endpoint handles CRUD
+const _ADD_POS      = 'HEADER'     // FILTER_RIGHT|FILTER_LEFT|ABOVE_TABLE|TABLE_RIGHT
+// Filters whose selected value pre-fills (and optionally locks) a field in the Add modal
+const _SEED_FIELDS  = []
+
+// CRUD for the Add/Edit modal. SELF mode uses this form's own service; TARGET
+// mode posts to the target form's generic /records endpoints (records save there).
+const _recordApi = _INSERT_MODE === 'TARGET'
+  ? {
+      get:    (id)      => client.get(`/forms/${_INSERT_KEBAB}/records/${id}`).then(r => r.data),
+      create: (payload) => client.post(`/forms/${_INSERT_KEBAB}/records`, payload).then(r => r.data),
+      update: (id, p)   => client.put(`/forms/${_INSERT_KEBAB}/records/${id}`, p).then(r => r.data),
+    }
+  : vendorDirectoryApi
 
 // ─── Grid theme — baked in at generation time ─────────────────────────────────
 const _PRIMARY   = '#6366f1'
@@ -266,6 +304,9 @@ const _HEADER_STYLE = _HS === 'solid'
   ? { background: 'transparent' }
   : { background: `linear-gradient(135deg, ${_GRAD_FROM} 0%, ${_PRIMARY} 100%)`, boxShadow: `0 2px 14px ${_PRIMARY}55` }
 const _HEADER_LIGHT = _HS === 'minimal' || _HS === 'none'
+const _searchBtnStyle = _SEARCH_STYLE === 'outline'
+  ? { borderColor: _SEARCH_COLOR || _PRIMARY, color: _SEARCH_COLOR || _PRIMARY }
+  : { background: _SEARCH_COLOR || _PRIMARY }
 
 // ─── Toast ────────────────────────────────────────────────────────────────────
 function useToast() {
@@ -370,6 +411,17 @@ export function VendorDirectoryListPageBase({ extraFilters, extraActions }) {
       : String(vb).localeCompare(String(va), 'en', { numeric: true })
   }) : items
 
+  // In RAW_SQL mode, auto-derive grid columns from the query result's column names
+  // (alias names in the SELECT become the headers). Falls back to JSON _DISPLAY_COLS
+  // if explicitly configured, or to the Jinja2-rendered list_columns otherwise.
+  const effectiveCols = _DISPLAY_COLS
+    ?? (_QUERY_MODE === 'RAW_SQL' && sortedItems.length > 0
+        ? Object.keys(sortedItems[0]).map(k => ({
+            key:   k,
+            label: k.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
+          }))
+        : null)
+
   // ── Cascade-filter dependency rules (for FieldRenderer in modal) ──────────
   const { data: cascadeRules = [] } = useQuery({
     queryKey: ['cascade-rules', 'vendor_directory'],
@@ -425,7 +477,6 @@ export function VendorDirectoryListPageBase({ extraFilters, extraActions }) {
   const openCreate = () => {
     setEditingId(null)
     setErrors({})
-    setLocked(new Set())
     // Apply DATE defaults for new records
     const defaults = {}
     Object.values(FIELD_CONFIG).forEach(cfg => {
@@ -433,7 +484,17 @@ export function VendorDirectoryListPageBase({ extraFilters, extraActions }) {
       const def = getDateDefault(cfg.code)
       if (def) defaults[cfg.code] = def
     })
+    // Seed fields from the currently-chosen filter values (e.g. customer_id → new address)
+    const lock = new Set()
+    _SEED_FIELDS.forEach(sf => {
+      const v = activeFilters[sf.code]
+      if (v !== '' && v !== null && v !== undefined) {
+        defaults[sf.code] = sf.numeric ? Number(v) : v
+        if (sf.lock) lock.add(sf.code)
+      }
+    })
     setForm(defaults)
+    setLocked(lock)
     setModalOpen(true)
   }
 
@@ -444,7 +505,7 @@ export function VendorDirectoryListPageBase({ extraFilters, extraActions }) {
     setForm(row)                     // seed with row data immediately
     setModalOpen(true)
     try {
-      const full = await vendorDirectoryApi.get(row.id)   // then refresh with full record
+      const full = await _recordApi.get(row.id)   // then refresh with full record
       setForm(full)
     } catch { /* keep row data on failure */ }
   }
@@ -460,8 +521,8 @@ export function VendorDirectoryListPageBase({ extraFilters, extraActions }) {
 
   const saveMutation = useMutation({
     mutationFn: (payload) => editingId
-      ? vendorDirectoryApi.update(editingId, payload)
-      : vendorDirectoryApi.create(payload),
+      ? _recordApi.update(editingId, payload)
+      : _recordApi.create(payload),
     onSuccess: () => {
       qc.invalidateQueries(['vendor_directory'])
       refetch()
@@ -479,12 +540,21 @@ export function VendorDirectoryListPageBase({ extraFilters, extraActions }) {
   }
 
   const deleteMutation = useMutation({
-    mutationFn: (id) => client.delete(`/forms/vendor-directory/records/${id}`),
+    mutationFn: (id) => client.delete(`/forms/${_INSERT_KEBAB}/records/${id}`),
     onSuccess: () => { qc.invalidateQueries(['vendor_directory']); refetch(); toast('Record deleted', 'success') },
     onError: (e) => toast(apiErr(e, 'Delete failed. Only DRAFT/RETURNED records can be deleted.'), 'error'),
   })
 
   const saving = saveMutation.isPending
+
+  // Contextual Add button (used when _ADD_POS is not HEADER)
+  const addBtn = (_ADD_VISIBLE && _ADD_POS !== 'HEADER') ? (
+    <button onClick={openCreate}
+      className="px-4 py-2 rounded-lg text-sm font-semibold text-white inline-flex items-center gap-1.5 flex-shrink-0 shadow-sm"
+      style={{ background: _PRIMARY }}>
+      <Plus className="h-4 w-4" /> Add {_DISPLAY_NAME}
+    </button>
+  ) : null
 
   return (
     <div className="min-h-full">
@@ -501,7 +571,7 @@ export function VendorDirectoryListPageBase({ extraFilters, extraActions }) {
             <button onClick={() => refetch()} className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-1.5 ${_HEADER_LIGHT ? 'bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200' : 'bg-white/15 hover:bg-white/25 text-white border border-white/20'}`}>
               <RefreshCw className={`h-4 w-4 ${isFetching ? 'animate-spin' : ''}`} /> Refresh
             </button>
-            {_ADD_VISIBLE && (
+            {_ADD_VISIBLE && _ADD_POS === 'HEADER' && (
               <button onClick={openCreate}
                 className="px-4 py-2 rounded-lg text-sm font-semibold shadow-sm transition-all flex items-center gap-1.5"
                 style={{ background: _HEADER_LIGHT ? _PRIMARY : '#fff', color: _HEADER_LIGHT ? '#fff' : _PRIMARY }}>
@@ -519,6 +589,7 @@ export function VendorDirectoryListPageBase({ extraFilters, extraActions }) {
         {/* Filters */}
         <div className="card p-3 sm:p-4">
           <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 sm:items-center">
+            {_ADD_POS === 'FILTER_LEFT' && addBtn}
             <div className="relative w-full sm:w-auto">
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
               <input
@@ -553,14 +624,25 @@ export function VendorDirectoryListPageBase({ extraFilters, extraActions }) {
 
             {extraFilters}
 
-            {_APPLY_MODE === 'BUTTON' && (
-              <button onClick={applyNow} className="px-4 py-2 rounded-lg text-sm font-semibold text-white flex items-center gap-1.5" style={{ background: _PRIMARY }}>
-                <Search className="h-4 w-4" /> Search
-              </button>
-            )}
-            <button onClick={clearFilters} className="px-3 py-2 rounded-lg text-sm font-medium text-slate-500 hover:bg-slate-100 transition-colors">Clear</button>
+            <div className="sm:ml-auto flex items-center gap-2">
+              {_APPLY_MODE === 'BUTTON' && (
+                <button onClick={applyNow}
+                  className={`px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-1.5 transition-colors ${_SEARCH_STYLE === 'outline' ? 'border-2 bg-transparent' : 'text-white'}`}
+                  style={_searchBtnStyle}>
+                  <Search className="h-4 w-4" /> {_SEARCH_LABEL}
+                </button>
+              )}
+              {_CLEAR_LABEL && (
+                <button onClick={clearFilters} className="px-3 py-2 rounded-lg text-sm font-medium text-slate-500 hover:bg-slate-100 transition-colors">{_CLEAR_LABEL}</button>
+              )}
+              {_ADD_POS === 'FILTER_RIGHT' && addBtn}
+            </div>
           </div>
         </div>
+
+        {_ADD_POS === 'ABOVE_TABLE' && addBtn && (
+          <div className="flex justify-end">{addBtn}</div>
+        )}
 
         {/* Table */}
         <div className="card overflow-hidden" style={{ borderRadius: _RADIUS }}>
@@ -594,30 +676,38 @@ export function VendorDirectoryListPageBase({ extraFilters, extraActions }) {
             <table className="min-w-full">
               <thead>
                 <tr className="bg-slate-100/80 border-b border-slate-200">
-                  <th onClick={() => toggleSort('financial_year_id')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
-                    <div className="flex items-center gap-1">Financial Year <SortIcon col="financial_year_id" /></div>
-                  </th>
-                  <th onClick={() => toggleSort('vendor_name')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
-                    <div className="flex items-center gap-1">Vendor Name <SortIcon col="vendor_name" /></div>
-                  </th>
-                  <th onClick={() => toggleSort('department_id')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
-                    <div className="flex items-center gap-1">Department <SortIcon col="department_id" /></div>
-                  </th>
-                  <th onClick={() => toggleSort('category')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
-                    <div className="flex items-center gap-1">Category <SortIcon col="category" /></div>
-                  </th>
-                  <th onClick={() => toggleSort('office_id')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
-                    <div className="flex items-center gap-1">Office <SortIcon col="office_id" /></div>
-                  </th>
-                  <th onClick={() => toggleSort('transaction_date')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
-                    <div className="flex items-center gap-1">Transaction Date <SortIcon col="transaction_date" /></div>
-                  </th>
-                  <th onClick={() => toggleSort('contact_email')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
-                    <div className="flex items-center gap-1">Contact Email <SortIcon col="contact_email" /></div>
-                  </th>
-                  <th onClick={() => toggleSort('credit_limit')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
-                    <div className="flex items-center gap-1">Credit Limit <SortIcon col="credit_limit" /></div>
-                  </th>
+                  {effectiveCols ? (
+                    effectiveCols.map(dc => (
+                      <th key={dc.key} onClick={() => toggleSort(dc.key)} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
+                        <div className="flex items-center gap-1">{dc.label} <SortIcon col={dc.key} /></div>
+                      </th>
+                    ))
+                  ) : (<>
+                    <th onClick={() => toggleSort('financial_year_id')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
+                      <div className="flex items-center gap-1">Financial Year <SortIcon col="financial_year_id" /></div>
+                    </th>
+                    <th onClick={() => toggleSort('vendor_name')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
+                      <div className="flex items-center gap-1">Vendor Name <SortIcon col="vendor_name" /></div>
+                    </th>
+                    <th onClick={() => toggleSort('department_id')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
+                      <div className="flex items-center gap-1">Department <SortIcon col="department_id" /></div>
+                    </th>
+                    <th onClick={() => toggleSort('category')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
+                      <div className="flex items-center gap-1">Category <SortIcon col="category" /></div>
+                    </th>
+                    <th onClick={() => toggleSort('office_id')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
+                      <div className="flex items-center gap-1">Office <SortIcon col="office_id" /></div>
+                    </th>
+                    <th onClick={() => toggleSort('transaction_date')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
+                      <div className="flex items-center gap-1">Transaction Date <SortIcon col="transaction_date" /></div>
+                    </th>
+                    <th onClick={() => toggleSort('contact_email')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
+                      <div className="flex items-center gap-1">Contact Email <SortIcon col="contact_email" /></div>
+                    </th>
+                    <th onClick={() => toggleSort('credit_limit')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
+                      <div className="flex items-center gap-1">Credit Limit <SortIcon col="credit_limit" /></div>
+                    </th>
+                  </>)}
                   <th className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-right">Actions</th>
                 </tr>
               </thead>
@@ -628,6 +718,11 @@ export function VendorDirectoryListPageBase({ extraFilters, extraActions }) {
                     className="cursor-pointer transition-colors"
                     style={{ background: _ZEBRA && _idx % 2 === 1 ? '#f8fafc' : undefined }}                    onMouseEnter={e => e.currentTarget.style.background = `${_PRIMARY}12`}
                     onMouseLeave={e => e.currentTarget.style.background = _ZEBRA && _idx % 2 === 1 ? '#f8fafc' : ''}>
+                  {effectiveCols ? (
+                    effectiveCols.map(dc => (
+                      <td key={dc.key} className="px-4 py-2.5 text-sm text-slate-700">{row[dc.key] ?? '—'}</td>
+                    ))
+                  ) : (<>
                     <td className="px-4 py-2.5 text-sm text-slate-700">
                       <LookupLabel refType="MASTER" refTarget="financial_years" id={row.financial_year_id} />
                     </td>
@@ -652,6 +747,7 @@ export function VendorDirectoryListPageBase({ extraFilters, extraActions }) {
                     <td className="px-4 py-2.5 text-sm text-slate-700">
                       {row.credit_limit != null ? Number(row.credit_limit).toLocaleString('en-IN') : '—'}
                     </td>
+                  </>)}
                     <td className="px-4 py-2.5 text-right whitespace-nowrap" onClick={e => e.stopPropagation()}>
                       <button onClick={() => openEdit(row)} className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-medium text-slate-600 hover:bg-slate-100 transition-colors" title="Edit">
                         <Pencil className="h-3.5 w-3.5" />

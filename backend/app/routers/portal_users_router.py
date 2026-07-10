@@ -12,7 +12,8 @@ from datetime import datetime, timezone
 from app.core.database import get_db
 from app.core.dependencies import get_current_user, AuthUser
 from app.core.security import hash_password
-from app.models.auth_models import PortalUser, PortalUserRole, PortalRole
+from app.models.auth_models import PortalUser, PortalUserSystemRole, Role
+from app.models.org_models import EntityMaster
 
 router = APIRouter(prefix="/portal/users", tags=["Portal Users"])
 
@@ -28,12 +29,13 @@ class PortalUserCreate(BaseModel):
 
 
 class PortalUserUpdate(BaseModel):
-    full_name:  Optional[str] = None
-    email:      Optional[str] = None
-    mobile:     Optional[str] = None
-    branch_id:  Optional[int] = None
-    is_active:  Optional[bool] = None
-    password:   Optional[str] = None
+    full_name:    Optional[str] = None
+    email:        Optional[str] = None
+    mobile:       Optional[str] = None
+    branch_id:    Optional[int] = None
+    clear_branch: bool = False   # set True to explicitly clear branch_id to NULL
+    is_active:    Optional[bool] = None
+    password:     Optional[str] = None
 
 
 def _require_entity_scope(user: AuthUser):
@@ -44,19 +46,19 @@ def _require_entity_scope(user: AuthUser):
         raise HTTPException(status_code=403, detail="No entity assigned to your account")
 
 
-def _user_dict(u: PortalUser, roles: list[str] = None) -> dict:
+def _user_dict(u: PortalUser, system_roles: list[dict] = None) -> dict:
     return {
-        "id":         u.id,
-        "login_id":   u.login_id,
-        "full_name":  u.full_name,
-        "email":      u.email,
-        "mobile":     u.mobile,
-        "entity_id":  u.entity_id,
-        "branch_id":  u.branch_id,
-        "is_active":  u.is_active,
-        "last_login": u.last_login.isoformat() if u.last_login else None,
-        "created_at": u.created_at.isoformat() if u.created_at else None,
-        "roles":      roles or [],
+        "id":           u.id,
+        "login_id":     u.login_id,
+        "full_name":    u.full_name,
+        "email":        u.email,
+        "mobile":       u.mobile,
+        "entity_id":    u.entity_id,
+        "branch_id":    u.branch_id,
+        "is_active":    u.is_active,
+        "last_login":   u.last_login.isoformat() if u.last_login else None,
+        "created_at":   u.created_at.isoformat() if u.created_at else None,
+        "system_roles": system_roles or [],
     }
 
 
@@ -75,17 +77,39 @@ async def list_portal_users(
     result = await db.execute(q)
     users = result.scalars().all()
 
-    # Load roles per user
+    # Load system roles per user
     out = []
     for u in users:
-        roles_r = await db.execute(
-            select(PortalRole.role_code)
-            .join(PortalUserRole, PortalRole.id == PortalUserRole.role_id)
-            .where(PortalUserRole.user_id == u.id)
+        sr_r = await db.execute(
+            select(Role.id, Role.role_code, Role.role_name, Role.role_category)
+            .join(PortalUserSystemRole, Role.id == PortalUserSystemRole.role_id)
+            .where(PortalUserSystemRole.portal_user_id == u.id)
         )
-        roles = [r[0] for r in roles_r.all()]
-        out.append(_user_dict(u, roles))
+        system_roles = [
+            {"id": r.id, "role_code": r.role_code, "role_name": r.role_name, "role_category": r.role_category}
+            for r in sr_r.all()
+        ]
+        out.append(_user_dict(u, system_roles))
     return out
+
+
+@router.get("/workflow-roles")
+async def list_workflow_roles(
+    user: AuthUser = Depends(get_current_user),
+    db:   AsyncSession = Depends(get_db),
+):
+    """Return system roles available for portal user assignment (excludes ADMIN)."""
+    _require_entity_scope(user)
+    result = await db.execute(
+        select(Role)
+        .where(Role.is_active == True, Role.role_category != "ADMIN")
+        .order_by(Role.role_category, Role.role_code)
+    )
+    roles = result.scalars().all()
+    return [
+        {"id": r.id, "role_code": r.role_code, "role_name": r.role_name, "role_category": r.role_category}
+        for r in roles
+    ]
 
 
 @router.post("", status_code=201)
@@ -103,9 +127,15 @@ async def create_portal_user(
     if exists.scalar_one_or_none():
         raise HTTPException(400, f"Login ID '{payload.login_id}' already taken")
 
+    # Always derive tenant_id from entity_master (JWT may not have it if entity admin was created without one)
+    tenant_id = user.tenant_id
+    if tenant_id is None:
+        em = await db.execute(select(EntityMaster.tenant_id).where(EntityMaster.entity_id == entity_id))
+        tenant_id = em.scalar_one_or_none()
+
     new_user = PortalUser(
         entity_id     = entity_id,
-        tenant_id     = user.tenant_id,
+        tenant_id     = tenant_id,
         branch_id     = payload.branch_id,
         login_id      = payload.login_id,
         full_name     = payload.full_name,
@@ -139,7 +169,8 @@ async def update_portal_user(
     if payload.full_name  is not None: pu.full_name  = payload.full_name
     if payload.email      is not None: pu.email      = payload.email
     if payload.mobile     is not None: pu.mobile     = payload.mobile
-    if payload.branch_id  is not None: pu.branch_id  = payload.branch_id
+    if payload.clear_branch:           pu.branch_id  = None
+    elif payload.branch_id is not None: pu.branch_id = payload.branch_id
     if payload.is_active  is not None: pu.is_active  = payload.is_active
     if payload.password:               pu.password_hash = hash_password(payload.password)
     pu.updated_at = datetime.now(timezone.utc)
@@ -167,36 +198,37 @@ async def delete_portal_user(
     await db.commit()
 
 
-@router.post("/{user_id}/roles/{role_id}", status_code=201)
-async def assign_role(
+
+@router.post("/{user_id}/system-roles/{role_id}", status_code=201)
+async def assign_system_role(
     user_id: int, role_id: int,
     user:    AuthUser = Depends(get_current_user),
     db:      AsyncSession = Depends(get_db),
 ):
     _require_entity_scope(user)
     exists = await db.execute(
-        select(PortalUserRole).where(
-            PortalUserRole.user_id == user_id,
-            PortalUserRole.role_id == role_id,
+        select(PortalUserSystemRole).where(
+            PortalUserSystemRole.portal_user_id == user_id,
+            PortalUserSystemRole.role_id == role_id,
         )
     )
     if not exists.scalar_one_or_none():
-        db.add(PortalUserRole(user_id=user_id, role_id=role_id))
+        db.add(PortalUserSystemRole(portal_user_id=user_id, role_id=role_id))
         await db.commit()
     return {"ok": True}
 
 
-@router.delete("/{user_id}/roles/{role_id}", status_code=204)
-async def remove_role(
+@router.delete("/{user_id}/system-roles/{role_id}", status_code=204)
+async def remove_system_role(
     user_id: int, role_id: int,
     user:    AuthUser = Depends(get_current_user),
     db:      AsyncSession = Depends(get_db),
 ):
     _require_entity_scope(user)
     await db.execute(
-        delete(PortalUserRole).where(
-            PortalUserRole.user_id == user_id,
-            PortalUserRole.role_id == role_id,
+        delete(PortalUserSystemRole).where(
+            PortalUserSystemRole.portal_user_id == user_id,
+            PortalUserSystemRole.role_id == role_id,
         )
     )
     await db.commit()

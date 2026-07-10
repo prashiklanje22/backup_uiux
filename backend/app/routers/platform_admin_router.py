@@ -12,6 +12,7 @@ from app.core.database import get_db
 from app.core.dependencies import get_current_user, AuthUser, require_admin
 from app.core.security import hash_password
 from app.models.auth_models import AppUser, UserRole, Role, ToolPermission
+from app.models.org_models import EntityMaster
 
 router = APIRouter(prefix="/platform", tags=["Platform Admin"])
 
@@ -44,6 +45,8 @@ class PlatformUserUpdate(BaseModel):
     mobile:     Optional[str] = None
     user_type:  Optional[str] = None
     entity_id:  Optional[int] = None
+    branch_id:  Optional[int] = None
+    clear_branch: bool = False    # set True to explicitly clear branch_id to NULL
     is_active:  Optional[bool] = None
     password:   Optional[str] = None
 
@@ -99,6 +102,12 @@ async def create_platform_user(
     if exists.scalar_one_or_none():
         raise HTTPException(400, f"Login ID '{payload.login_id}' already taken")
 
+    # Derive tenant_id from entity_master when entity_id is assigned
+    tenant_id = None
+    if payload.entity_id:
+        em = await db.execute(select(EntityMaster.tenant_id).where(EntityMaster.entity_id == payload.entity_id))
+        tenant_id = em.scalar_one_or_none()
+
     new_user = AppUser(
         login_id      = payload.login_id,
         full_name     = payload.full_name,
@@ -108,6 +117,7 @@ async def create_platform_user(
         user_type     = payload.user_type,
         entity_id     = payload.entity_id,
         branch_id     = payload.branch_id,
+        tenant_id     = tenant_id,
         is_active     = payload.is_active,
         is_superuser  = False,
     )
@@ -132,7 +142,13 @@ async def update_platform_user(
     if payload.full_name is not None: target.full_name = payload.full_name
     if payload.email     is not None: target.email     = payload.email
     if payload.mobile    is not None: target.mobile    = payload.mobile
-    if payload.entity_id is not None: target.entity_id = payload.entity_id
+    if payload.entity_id is not None:
+        target.entity_id = payload.entity_id
+        # Re-derive tenant_id whenever entity changes
+        em = await db.execute(select(EntityMaster.tenant_id).where(EntityMaster.entity_id == payload.entity_id))
+        target.tenant_id = em.scalar_one_or_none()
+    if payload.branch_id is not None: target.branch_id = payload.branch_id
+    if payload.clear_branch:          target.branch_id = None
     if payload.is_active is not None: target.is_active = payload.is_active
     if payload.user_type is not None:
         if payload.user_type not in VALID_USER_TYPES:
@@ -163,9 +179,11 @@ async def delete_platform_user(
 @router.get("/users/{user_id}/tools")
 async def get_tool_permissions(
     user_id: int,
-    user:    AuthUser = Depends(require_admin),
+    user:    AuthUser = Depends(get_current_user),
     db:      AsyncSession = Depends(get_db),
 ):
+    if not user.is_superuser and user.id != user_id:
+        raise HTTPException(403, "Not authorized")
     result = await db.execute(
         select(ToolPermission.tool_code).where(ToolPermission.user_id == user_id)
     )

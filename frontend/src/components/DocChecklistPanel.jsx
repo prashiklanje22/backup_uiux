@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Upload, Trash2, CheckCircle2, XCircle, AlertCircle,
-  Clock, FileText, RefreshCw, ShieldCheck,
+  Clock, FileText, RefreshCw, ShieldCheck, X,
 } from 'lucide-react'
 import {
   getChecklistRules, listUploads, uploadDocument, deleteUpload,
@@ -98,7 +98,7 @@ function SkeletonCard() {
 // RuleCard — one checklist item
 // ---------------------------------------------------------------------------
 
-function RuleCard({ rule, upload, readOnly, tableCode, recordId, docTypeCode, onUploadDone }) {
+function RuleCard({ rule, upload, readOnly, tableCode, recordId, docTypeCode, onUploadDone, pendingFile, onPendingFile }) {
   const queryClient = useQueryClient()
   const fileInputRef = useRef(null)
   const [uploading, setUploading] = useState(false)
@@ -118,6 +118,13 @@ function RuleCard({ rule, upload, readOnly, tableCode, recordId, docTypeCode, on
       return
     }
     setError(null)
+
+    // Pre-save: stage the file locally instead of uploading
+    if (!recordId && onPendingFile) {
+      onPendingFile(file)
+      return
+    }
+
     setUploading(true)
     try {
       await uploadDocument(tableCode, recordId, rule.id, file, undefined, docTypeCode)
@@ -193,7 +200,7 @@ function RuleCard({ rule, upload, readOnly, tableCode, recordId, docTypeCode, on
 
           {/* Upload area */}
           {upload ? (
-            /* ---- Case B: has upload ---- */
+            /* ---- Case C: uploaded to server ---- */
             <div className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2.5 space-y-2">
               {/* File info row */}
               <div className="flex items-center gap-2 min-w-0">
@@ -230,6 +237,21 @@ function RuleCard({ rule, upload, readOnly, tableCode, recordId, docTypeCode, on
                 )}
               </div>
             </div>
+          ) : pendingFile ? (
+            /* ---- Case B: staged before save ---- */
+            <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2.5">
+              <div className="flex items-center gap-2 min-w-0">
+                <FileText className="h-4 w-4 text-amber-500 flex-shrink-0" />
+                <span className="text-xs font-medium text-amber-700 truncate flex-1 min-w-0">{pendingFile.name}</span>
+                <span className="text-[10px] font-semibold text-amber-600 bg-amber-100 px-1.5 py-0.5 rounded-full flex-shrink-0">Queued</span>
+                {!readOnly && (
+                  <button onClick={() => onPendingFile?.(null)} className="text-slate-400 hover:text-red-500 transition-colors flex-shrink-0">
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+              <p className="text-[11px] text-amber-600 mt-1.5">Will upload when you save the form</p>
+            </div>
           ) : (
             /* ---- Case A: no upload ---- */
             <div>
@@ -259,9 +281,7 @@ function RuleCard({ rule, upload, readOnly, tableCode, recordId, docTypeCode, on
                   </button>
                 </div>
               ) : (
-                <p className="text-xs text-slate-400 italic">
-                  {recordId ? 'No document uploaded' : 'Save this form to upload documents'}
-                </p>
+                <p className="text-xs text-slate-400 italic">No document uploaded</p>
               )}
             </div>
           )}
@@ -344,7 +364,7 @@ function GroupHeader({ groupName, policy, satisfied }) {
 // DocChecklistPanel (main export)
 // ---------------------------------------------------------------------------
 
-export function DocChecklistPanel({ tableCode, recordId, currentStage, readOnly = false, docTypeCode, hideHeader = false }) {
+export function DocChecklistPanel({ tableCode, recordId, currentStage, readOnly = false, docTypeCode, hideHeader = false, pendingFiles = {}, onPendingFile, onMandatoryStatus }) {
   const {
     data: rules = [],
     isLoading: loadingRules,
@@ -386,8 +406,26 @@ export function DocChecklistPanel({ tableCode, recordId, currentStage, readOnly 
   const mandatory = rules.filter(r => r.is_mandatory)
   const mandatoryUploaded = mandatory.filter(r => {
     const u = uploadForRule(r.id)
-    return u && u.verification_status !== 'REJECTED'
+    if (u && u.verification_status !== 'REJECTED') return true
+    if (!recordId && pendingFiles[r.id]) return true
+    return false
   }).length
+
+  // Notify parent of mandatory coverage whenever it changes
+  React.useEffect(() => {
+    if (!onMandatoryStatus) return
+    const missingRules = mandatory.filter(r => {
+      const u = uploadForRule(r.id)
+      if (u && u.verification_status !== 'REJECTED') return false
+      if (!recordId && pendingFiles[r.id]) return false
+      return true
+    })
+    onMandatoryStatus({
+      ok: missingRules.length === 0,
+      missing: missingRules.length,
+      names: missingRules.map(r => r.document_name),
+    })
+  }, [rules, uploads, pendingFiles, recordId]) // eslint-disable-line
 
   const isGroupSatisfied = (g) => {
     if (g.policy === 'ANY_ONE') {
@@ -425,10 +463,10 @@ export function DocChecklistPanel({ tableCode, recordId, currentStage, readOnly 
       <div className="p-5 flex flex-col gap-4">
         {/* New-record notice */}
         {!recordId && rules.length > 0 && (
-          <div className="flex items-start gap-2.5 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3">
-            <AlertCircle className="h-4 w-4 text-amber-500 flex-shrink-0 mt-0.5" />
-            <p className="text-xs text-amber-700 leading-relaxed">
-              Save this form first to enable document uploads. The requirements listed below are needed for submission.
+          <div className="flex items-start gap-2.5 bg-blue-50 border border-blue-200 rounded-xl px-4 py-3">
+            <AlertCircle className="h-4 w-4 text-blue-500 flex-shrink-0 mt-0.5" />
+            <p className="text-xs text-blue-700 leading-relaxed">
+              You can queue documents now. They will be uploaded automatically when you save the form.
             </p>
           </div>
         )}
@@ -446,7 +484,7 @@ export function DocChecklistPanel({ tableCode, recordId, currentStage, readOnly 
 
         {!isLoading && rules.length > 0 && (
           <>
-            {mandatory.length > 0 && recordId && (
+            {mandatory.length > 0 && (recordId || Object.keys(pendingFiles).length > 0) && (
               <SummaryBar mandatoryCount={mandatory.length} uploadedCount={mandatoryUploaded} />
             )}
 
@@ -461,7 +499,9 @@ export function DocChecklistPanel({ tableCode, recordId, currentStage, readOnly 
                     <div className="grid grid-cols-2 gap-3 pl-1 border-l-2 border-slate-100 ml-1 mt-2">
                       {g.rules.map(rule => (
                         <RuleCard key={rule.id} rule={rule} upload={uploadForRule(rule.id)}
-                          readOnly={readOnly} tableCode={tableCode} recordId={recordId} docTypeCode={docTypeCode} />
+                          readOnly={readOnly} tableCode={tableCode} recordId={recordId} docTypeCode={docTypeCode}
+                          pendingFile={pendingFiles[rule.id] ?? null}
+                          onPendingFile={(file) => onPendingFile?.(rule.id, file)} />
                       ))}
                     </div>
                   </div>
@@ -473,7 +513,9 @@ export function DocChecklistPanel({ tableCode, recordId, currentStage, readOnly 
                 <div className="grid grid-cols-2 gap-3">
                   {standalone.map(rule => (
                     <RuleCard key={rule.id} rule={rule} upload={uploadForRule(rule.id)}
-                      readOnly={readOnly} tableCode={tableCode} recordId={recordId} docTypeCode={docTypeCode} />
+                      readOnly={readOnly} tableCode={tableCode} recordId={recordId} docTypeCode={docTypeCode}
+                      pendingFile={pendingFiles[rule.id] ?? null}
+                      onPendingFile={(file) => onPendingFile?.(rule.id, file)} />
                   ))}
                 </div>
               )}

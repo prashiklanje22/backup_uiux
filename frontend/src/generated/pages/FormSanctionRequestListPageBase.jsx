@@ -3,19 +3,29 @@
 import React, { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { Plus, RefreshCw, Search, Loader2, FileX, ChevronUp, ChevronDown, ChevronsUpDown } from 'lucide-react'
+import { Plus, RefreshCw, Search, FileX, ChevronUp, ChevronDown, ChevronsUpDown, ChevronRight } from 'lucide-react'
 import { formSanctionRequestApi } from '../services/formSanctionRequestApi'
 import LookupLabel from '../../engines/LookupLabel'
 import client from '../../core/api/client'
 import { GENERATED_ROUTES } from '../routes'
 
 const STATUS_COLORS = {
-  DRAFT:     'bg-slate-100 text-slate-600',
-  SUBMITTED: 'bg-blue-100 text-blue-700',
-  VERIFIED:  'bg-cyan-100 text-cyan-700',
-  APPROVED:  'bg-green-100 text-green-700',
-  RETURNED:  'bg-amber-100 text-amber-700',
-  REJECTED:  'bg-red-100 text-red-700',
+  DRAFT:     'bg-slate-100 text-slate-600 ring-slate-300',
+  SUBMITTED: 'bg-blue-50 text-blue-700 ring-blue-200',
+  VERIFIED:  'bg-cyan-50 text-cyan-700 ring-cyan-200',
+  APPROVED:  'bg-emerald-50 text-emerald-700 ring-emerald-200',
+  RETURNED:  'bg-amber-50 text-amber-700 ring-amber-200',
+  REJECTED:  'bg-red-50 text-red-700 ring-red-200',
+  CANCELLED: 'bg-slate-100 text-slate-500 ring-slate-300',
+}
+const STATUS_DOT = {
+  DRAFT:     'bg-slate-400',
+  SUBMITTED: 'bg-blue-500',
+  VERIFIED:  'bg-cyan-500',
+  APPROVED:  'bg-emerald-500',
+  RETURNED:  'bg-amber-500',
+  REJECTED:  'bg-red-500',
+  CANCELLED: 'bg-slate-400',
 }
 
 // ─── List theme — baked in at generation time ─────────────────────────────────
@@ -24,14 +34,15 @@ const _LIST_HS        = 'gradient'
 const _LIST_GRAD_FROM = '' || '#1e2044'
 const _LIST_NEW_LABEL = 'New Sanction Request'
 const _LIST_ZEBRA     = false
-const _LIST_RADIUS    = { sharp: '0px', rounded: '0.5rem', pill: '1rem' }['rounded'] || '0.5rem'
+const _PAGE_SIZE      = 100
+const _LIST_RADIUS    = { sharp: '0px', rounded: '0.75rem', pill: '1rem' }['rounded'] || '0.75rem'
 const _LIST_HEADER_STYLE = _LIST_HS === 'solid'
-  ? { background: _LIST_PRIMARY, boxShadow: `0 2px 8px ${_LIST_PRIMARY}55` }
+  ? { background: _LIST_PRIMARY, boxShadow: `0 4px 16px ${_LIST_PRIMARY}40` }
   : _LIST_HS === 'minimal'
   ? { background: '#fff', borderBottom: `2px solid ${_LIST_PRIMARY}` }
   : _LIST_HS === 'none'
   ? { background: 'transparent' }
-  : { background: `linear-gradient(135deg, ${_LIST_GRAD_FROM} 0%, ${_LIST_PRIMARY} 100%)`, boxShadow: `0 2px 14px ${_LIST_PRIMARY}55` }
+  : { background: `linear-gradient(135deg, ${_LIST_GRAD_FROM} 0%, ${_LIST_PRIMARY} 100%)`, boxShadow: `0 4px 20px ${_LIST_PRIMARY}45` }
 const _LIST_HEADER_LIGHT = _LIST_HS === 'minimal' || _LIST_HS === 'none'
 
 export function FormSanctionRequestListPageBase({ extraFilters, extraActions, extraColumns }) {
@@ -48,7 +59,7 @@ export function FormSanctionRequestListPageBase({ extraFilters, extraActions, ex
   const toggleSort = col => { if (sortCol === col) setSortDir(d => d === 'asc' ? 'desc' : 'asc'); else { setSortCol(col); setSortDir('asc') } }
   const SortIcon = ({ col }) => sortCol === col
     ? (sortDir === 'asc' ? <ChevronUp className="h-3 w-3 flex-shrink-0" /> : <ChevronDown className="h-3 w-3 flex-shrink-0" />)
-    : <ChevronsUpDown className="h-3 w-3 flex-shrink-0 opacity-30" />
+    : <ChevronsUpDown className="h-3 w-3 flex-shrink-0 opacity-40" />
 
   const setFilter = (code, val) => {
     setActiveFilters(prev => ({ ...prev, [code]: val }))
@@ -63,12 +74,14 @@ export function FormSanctionRequestListPageBase({ extraFilters, extraActions, ex
 
   const { data, isLoading, refetch } = useQuery({
     queryKey: ['form_sanction_request', page, search, statusFilter, activeFilters],
-    queryFn: () => formSanctionRequestApi.list({ page, page_size: 25, q: search || undefined, status: statusFilter || undefined, ...activeFilterParams }),
+    queryFn: () => formSanctionRequestApi.list({ page, page_size: _PAGE_SIZE, q: search || undefined, status: statusFilter || undefined, ...activeFilterParams }),
   })
 
   const items  = data?.items  ?? []
   const total  = data?.total  ?? 0
-  const pages  = Math.ceil(total / 25)
+  const pages  = Math.ceil(total / _PAGE_SIZE)
+  const rangeFrom = total === 0 ? 0 : (page - 1) * _PAGE_SIZE + 1
+  const rangeTo   = Math.min(page * _PAGE_SIZE, total)
   const sortedItems = sortCol ? [...items].sort((a, b) => {
     const va = a[sortCol], vb = b[sortCol]
     if (va == null && vb == null) return 0
@@ -82,17 +95,19 @@ export function FormSanctionRequestListPageBase({ extraFilters, extraActions, ex
   return (
     <div className="min-h-full">
       {/* ── Header ──────────────────────────────────────────────────────── */}
-      <div className="px-4 sm:px-6 py-3 relative overflow-hidden" style={_LIST_HEADER_STYLE}>
+      <div className="px-5 sm:px-7 py-4 relative overflow-hidden" style={_LIST_HEADER_STYLE}>
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex items-center gap-2.5 flex-wrap">
               <h1 className={`text-2xl font-bold tracking-tight ${_LIST_HEADER_LIGHT ? 'text-slate-800' : 'text-white'}`}>{_DISPLAY_NAME}</h1>
             </div>
-            <p className="text-sm mt-1" style={{ color: _LIST_HEADER_LIGHT ? '#64748b' : `${_LIST_PRIMARY}bb` }}>{total} record{total !== 1 ? 's' : ''}</p>
+            <p className="text-sm mt-1 font-medium" style={{ color: _LIST_HEADER_LIGHT ? '#64748b' : 'rgba(255,255,255,0.7)' }}>
+              {total.toLocaleString('en-IN')} record{total !== 1 ? 's' : ''}
+            </p>
           </div>
           <div className="flex gap-2 flex-shrink-0">
             <button onClick={() => refetch()} className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-1.5 ${_LIST_HEADER_LIGHT ? 'bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200' : 'bg-white/15 hover:bg-white/25 text-white border border-white/20'}`}>
-              <RefreshCw className="h-4 w-4" /> Refresh
+              <RefreshCw className="h-3.5 w-3.5" /> Refresh
             </button>
             <button onClick={() => navigate('/forms/form-sanction-request/new')}
               className="px-4 py-2 rounded-lg text-sm font-semibold shadow-sm transition-all flex items-center gap-1.5"
@@ -105,161 +120,227 @@ export function FormSanctionRequestListPageBase({ extraFilters, extraActions, ex
       </div>
 
       {/* ── Content ─────────────────────────────────────────────────────── */}
-      <div className="p-3 sm:p-6 space-y-4">
+      <div className="p-3 sm:p-5 space-y-3">
 
-      {/* Filters */}
-      <div className="card p-3 sm:p-4">
-      <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 sm:items-center">
-        {/* Reference search */}
-        <div className="relative w-full sm:w-auto">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-          <input
-            type="text"
-            placeholder="Search reference..."
-            value={search}
-            onChange={e => { setSearch(e.target.value); setPage(1) }}
-            className="input pl-9 sm:w-56"
-          />
+      {/* ── Filters bar ─────────────────────────────────────────────────── */}
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm px-3 py-2.5">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2 sm:items-center">
+          <div className="relative w-full sm:w-auto">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
+            <input
+              type="text"
+              placeholder="Search…"
+              value={search}
+              onChange={e => { setSearch(e.target.value); setPage(1) }}
+              className="input pl-8 h-9 text-sm sm:w-52 bg-slate-50 border-slate-200 focus:bg-white transition-colors"
+            />
+          </div>
+
+          <select
+            value={statusFilter}
+            onChange={e => { setStatusFilter(e.target.value); setPage(1) }}
+            className="input h-9 text-sm sm:w-40 bg-slate-50 border-slate-200"
+          >
+            <option value="">All Statuses</option>
+            {['DRAFT','SUBMITTED','VERIFIED','APPROVED','RETURNED','REJECTED','CANCELLED'].map(s => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </select>
+
+
+          {extraFilters}
         </div>
-
-        {/* Status filter — always shown */}
-        <select
-          value={statusFilter}
-          onChange={e => { setStatusFilter(e.target.value); setPage(1) }}
-          className="input sm:w-44"
-        >
-          <option value="">All Statuses</option>
-          {['DRAFT','SUBMITTED','VERIFIED','APPROVED','RETURNED','REJECTED','CANCELLED'].map(s => (
-            <option key={s} value={s}>{s}</option>
-          ))}
-        </select>
-
-
-        {extraFilters}
-      </div>
       </div>
 
-      {/* Table */}
-      <div className="card overflow-hidden" style={{ borderRadius: _LIST_RADIUS }}>
+      {/* ── Table card ──────────────────────────────────────────────────── */}
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden" style={{ borderRadius: _LIST_RADIUS }}>
         {isLoading ? (
-          <div className="p-12 flex items-center justify-center gap-2 text-slate-400 text-sm">
-            <Loader2 className="h-5 w-5 animate-spin" /> Loading records…
+          <div className="py-24 flex flex-col items-center justify-center gap-4">
+            <div className="w-9 h-9 rounded-full border-[3px] border-slate-200 animate-spin" style={{ borderTopColor: _LIST_PRIMARY }} />
+            <p className="text-sm text-slate-400 font-medium">Loading records…</p>
           </div>
         ) : items.length === 0 ? (
-          <div className="p-16 text-center">
-            <div className="w-16 h-16 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
-              <FileX className="h-8 w-8 text-slate-400" />
+          <div className="py-24 text-center">
+            <div className="w-18 h-18 rounded-2xl flex items-center justify-center mx-auto mb-5 w-16 h-16" style={{ background: `${_LIST_PRIMARY}12` }}>
+              <FileX className="h-8 w-8" style={{ color: _LIST_PRIMARY }} />
             </div>
-            <p className="text-sm font-semibold text-slate-600">No records found</p>
-            <p className="text-xs text-slate-400 mt-1">Try adjusting your filters or create a new record</p>
+            <p className="text-sm font-semibold text-slate-700 mt-4">No records found</p>
+            <p className="text-xs text-slate-400 mt-1.5">Try adjusting your filters or add a new record</p>
           </div>
         ) : (
+          <>
           <div className="overflow-x-auto">
-          <table className="min-w-full">
-            <thead>
-              <tr className="bg-slate-100/80 border-b border-slate-200">
-                <th onClick={() => toggleSort('id')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
-                  <div className="flex items-center gap-1">Reference <SortIcon col="id" /></div>
-                </th>
-                <th onClick={() => toggleSort('financial_year_id')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
-                  <div className="flex items-center gap-1">Financial Year <SortIcon col="financial_year_id" /></div>
-                </th>
-                <th onClick={() => toggleSort('department_id')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
-                  <div className="flex items-center gap-1">Department <SortIcon col="department_id" /></div>
-                </th>
-                <th onClick={() => toggleSort('office_id')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
-                  <div className="flex items-center gap-1">Office <SortIcon col="office_id" /></div>
-                </th>
-                <th onClick={() => toggleSort('transaction_date')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
-                  <div className="flex items-center gap-1">Transaction Date <SortIcon col="transaction_date" /></div>
-                </th>
-                <th onClick={() => toggleSort('sanction_type')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
-                  <div className="flex items-center gap-1">Sanction Type <SortIcon col="sanction_type" /></div>
-                </th>
-                <th onClick={() => toggleSort('beneficiary_ref')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
-                  <div className="flex items-center gap-1">Beneficiary / Vendor / Employee / Work Ref <SortIcon col="beneficiary_ref" /></div>
-                </th>
-                <th onClick={() => toggleSort('financial_head_id')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
-                  <div className="flex items-center gap-1">Financial Head <SortIcon col="financial_head_id" /></div>
-                </th>
-                <th onClick={() => toggleSort('sanction_amount')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
-                  <div className="flex items-center gap-1">Sanction Amount (Rs.) <SortIcon col="sanction_amount" /></div>
-                </th>
-                <th onClick={() => toggleSort('delegation_rule')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
-                  <div className="flex items-center gap-1">Delegation Rule Applied <SortIcon col="delegation_rule" /></div>
-                </th>
-                <th onClick={() => toggleSort('status')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
-                  <div className="flex items-center gap-1">Status <SortIcon col="status" /></div>
-                </th>
-                <th onClick={() => toggleSort('created_at')} className="px-4 py-2.5 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-left cursor-pointer select-none hover:bg-slate-200 transition-colors">
-                  <div className="flex items-center gap-1">Date <SortIcon col="created_at" /></div>
-                </th>
-                {extraColumns && <th className="px-4 py-2.5" />}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {sortedItems.map((row, _idx) => (
-                <tr
-                  key={row.id}
-                  onClick={() => navigate(`/forms/form-sanction-request/${row.id}`)}
-                  className="cursor-pointer transition-colors"
-                  style={{ background: _LIST_ZEBRA && _idx % 2 === 1 ? '#f8fafc' : undefined }}                  onMouseEnter={e => e.currentTarget.style.background = `${_LIST_PRIMARY}12`}
-                  onMouseLeave={e => e.currentTarget.style.background = _LIST_ZEBRA && _idx % 2 === 1 ? '#f8fafc' : ''}
-                >
-                  <td className="px-4 py-2.5 text-sm font-semibold text-indigo-600">{row.record_number || `#${row.id}`}</td>
-                  <td className="px-4 py-2.5 text-sm text-slate-700">
-                    <LookupLabel refType="MASTER" refTarget="financial_years" id={row.financial_year_id} />
-                  </td>
-                  <td className="px-4 py-2.5 text-sm text-slate-700">
-                    <LookupLabel refType="MASTER" refTarget="departments" id={row.department_id} />
-                  </td>
-                  <td className="px-4 py-2.5 text-sm text-slate-700">
-                    <LookupLabel refType="MASTER" refTarget="offices" id={row.office_id} />
-                  </td>
-                  <td className="px-4 py-2.5 text-sm text-slate-700">
-                    {row.transaction_date ? new Date(row.transaction_date).toLocaleDateString('en-IN') : '—'}
-                  </td>
-                  <td className="px-4 py-2.5 text-sm text-slate-700">
-                    {row.sanction_type ?? '—'}
-                  </td>
-                  <td className="px-4 py-2.5 text-sm text-slate-700">
-                    {row.beneficiary_ref ?? '—'}
-                  </td>
-                  <td className="px-4 py-2.5 text-sm text-slate-700">
-                    <LookupLabel refType="MASTER" refTarget="budget_heads" id={row.financial_head_id} />
-                  </td>
-                  <td className="px-4 py-2.5 text-sm text-slate-700">
-                    {row.sanction_amount != null ? Number(row.sanction_amount).toLocaleString('en-IN') : '—'}
-                  </td>
-                  <td className="px-4 py-2.5 text-sm text-slate-700">
-                    {row.delegation_rule ?? '—'}
-                  </td>
-                  <td className="px-4 py-2.5">
-                    <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${STATUS_COLORS[row.status] || 'bg-slate-100 text-slate-600'}`}>
-                      {row.status}
-                    </span>
-                  </td>
-                  <td className="px-4 py-2.5 text-xs text-slate-400">
-                    {row.created_at ? new Date(row.created_at).toLocaleDateString('en-IN') : '—'}
-                  </td>
+            <table className="min-w-full">
+              <thead>
+                <tr style={{ background: `${_LIST_PRIMARY}0c`, borderBottom: `2px solid ${_LIST_PRIMARY}22` }}>
+                  <th className="px-4 py-3 text-left w-12">
+                    <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: `${_LIST_PRIMARY}99` }}>#</span>
+                  </th>
+                  <th onClick={() => toggleSort('id')} className="px-4 py-3 text-left cursor-pointer select-none group/th">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: `${_LIST_PRIMARY}99` }}>Ref</span>
+                      <SortIcon col="id" />
+                    </div>
+                  </th>
+                  <th onClick={() => toggleSort('financial_year_id')} className="px-4 py-3 text-left cursor-pointer select-none">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: `${_LIST_PRIMARY}99` }}>Financial Year</span>
+                      <SortIcon col="financial_year_id" />
+                    </div>
+                  </th>
+                  <th onClick={() => toggleSort('department_id')} className="px-4 py-3 text-left cursor-pointer select-none">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: `${_LIST_PRIMARY}99` }}>Department</span>
+                      <SortIcon col="department_id" />
+                    </div>
+                  </th>
+                  <th onClick={() => toggleSort('office_id')} className="px-4 py-3 text-left cursor-pointer select-none">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: `${_LIST_PRIMARY}99` }}>Office</span>
+                      <SortIcon col="office_id" />
+                    </div>
+                  </th>
+                  <th onClick={() => toggleSort('transaction_date')} className="px-4 py-3 text-left cursor-pointer select-none">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: `${_LIST_PRIMARY}99` }}>Transaction Date</span>
+                      <SortIcon col="transaction_date" />
+                    </div>
+                  </th>
+                  <th onClick={() => toggleSort('sanction_type')} className="px-4 py-3 text-left cursor-pointer select-none">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: `${_LIST_PRIMARY}99` }}>Sanction Type</span>
+                      <SortIcon col="sanction_type" />
+                    </div>
+                  </th>
+                  <th onClick={() => toggleSort('beneficiary_ref')} className="px-4 py-3 text-left cursor-pointer select-none">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: `${_LIST_PRIMARY}99` }}>Beneficiary / Vendor / Employee / Work Ref</span>
+                      <SortIcon col="beneficiary_ref" />
+                    </div>
+                  </th>
+                  <th onClick={() => toggleSort('financial_head_id')} className="px-4 py-3 text-left cursor-pointer select-none">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: `${_LIST_PRIMARY}99` }}>Financial Head</span>
+                      <SortIcon col="financial_head_id" />
+                    </div>
+                  </th>
+                  <th onClick={() => toggleSort('sanction_amount')} className="px-4 py-3 text-left cursor-pointer select-none">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: `${_LIST_PRIMARY}99` }}>Sanction Amount (Rs.)</span>
+                      <SortIcon col="sanction_amount" />
+                    </div>
+                  </th>
+                  <th onClick={() => toggleSort('delegation_rule')} className="px-4 py-3 text-left cursor-pointer select-none">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: `${_LIST_PRIMARY}99` }}>Delegation Rule Applied</span>
+                      <SortIcon col="delegation_rule" />
+                    </div>
+                  </th>
+                  <th onClick={() => toggleSort('status')} className="px-4 py-3 text-left cursor-pointer select-none">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: `${_LIST_PRIMARY}99` }}>Status</span>
+                      <SortIcon col="status" />
+                    </div>
+                  </th>
+                  <th onClick={() => toggleSort('created_at')} className="px-4 py-3 text-left cursor-pointer select-none">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: `${_LIST_PRIMARY}99` }}>Date</span>
+                      <SortIcon col="created_at" />
+                    </div>
+                  </th>
+                  {extraColumns && <th className="px-4 py-3 w-8" />}
+                  <th className="px-3 py-3 w-8" />
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {sortedItems.map((row, _idx) => (
+                  <tr
+                    key={row.id}
+                    onClick={() => navigate(`/forms/form-sanction-request/${row.id}`)}
+                    className="group cursor-pointer border-b border-slate-100 last:border-0 transition-colors duration-100"
+                    style={{ background: _LIST_ZEBRA && _idx % 2 === 1 ? '#f8fafc' : 'transparent' }}                    onMouseEnter={e => e.currentTarget.style.background = `${_LIST_PRIMARY}0d`}
+                    onMouseLeave={e => e.currentTarget.style.background = _LIST_ZEBRA && _idx % 2 === 1 ? '#f8fafc' : 'transparent'}
+                  >
+                    <td className="px-4 py-3">
+                      <span className="inline-flex items-center justify-center w-6 h-6 rounded-full text-[10px] font-bold text-white" style={{ background: _LIST_PRIMARY }}>
+                        {(page - 1) * _PAGE_SIZE + _idx + 1}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="inline-flex items-center text-xs font-mono font-semibold px-2 py-0.5 rounded-md" style={{ background: `${_LIST_PRIMARY}15`, color: _LIST_PRIMARY }}>
+                        {row.record_number || `#${row.id}`}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-sm text-slate-700">
+                      <LookupLabel refType="MASTER" refTarget="financial_years" id={row.financial_year_id} />
+                    </td>
+                    <td className="px-4 py-3 text-sm text-slate-700">
+                      <LookupLabel refType="MASTER" refTarget="departments" id={row.department_id} />
+                    </td>
+                    <td className="px-4 py-3 text-sm text-slate-700">
+                      <LookupLabel refType="MASTER" refTarget="offices" id={row.office_id} />
+                    </td>
+                    <td className="px-4 py-3 text-sm text-slate-700">
+                      <span className="text-slate-500">{row.transaction_date ? new Date(row.transaction_date).toLocaleDateString('en-IN') : '—'}</span>
+                    </td>
+                    <td className="px-4 py-3 text-sm text-slate-700">
+                      {row.sanction_type ?? <span className="text-slate-300">—</span>}
+                    </td>
+                    <td className="px-4 py-3 text-sm text-slate-700">
+                      {row.beneficiary_ref ?? <span className="text-slate-300">—</span>}
+                    </td>
+                    <td className="px-4 py-3 text-sm text-slate-700">
+                      <LookupLabel refType="MASTER" refTarget="budget_heads" id={row.financial_head_id} />
+                    </td>
+                    <td className="px-4 py-3 text-sm text-slate-700">
+                      <span className="font-medium tabular-nums">{row.sanction_amount != null ? Number(row.sanction_amount).toLocaleString('en-IN') : '—'}</span>
+                    </td>
+                    <td className="px-4 py-3 text-sm text-slate-700">
+                      {row.delegation_rule ?? <span className="text-slate-300">—</span>}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full ring-1 ${STATUS_COLORS[row.status] || 'bg-slate-100 text-slate-600 ring-slate-300'}`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${STATUS_DOT[row.status] || 'bg-slate-400'}`} />
+                        {row.status}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-slate-400 tabular-nums whitespace-nowrap">
+                      {row.created_at ? new Date(row.created_at).toLocaleDateString('en-IN') : '—'}
+                    </td>
+                    <td className="pr-3 py-3 text-right">
+                      <ChevronRight className="h-4 w-4 text-slate-300 group-hover:text-slate-400 transition-colors ml-auto" />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
+
+          {/* ── Pagination footer ──────────────────────────────────────── */}
+          <div className="flex items-center justify-between px-4 py-3 border-t border-slate-100 bg-slate-50/60">
+            <p className="text-xs text-slate-500">
+              {total === 0 ? 'No records' : <>Showing <span className="font-semibold text-slate-700">{rangeFrom}–{rangeTo}</span> of <span className="font-semibold text-slate-700">{total.toLocaleString('en-IN')}</span></>}
+            </p>
+            {pages > 1 && (
+              <div className="flex items-center gap-2">
+                <button
+                  disabled={page === 1}
+                  onClick={() => setPage(p => p - 1)}
+                  className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                >← Prev</button>
+                <span className="text-xs text-slate-500 px-1">{page} / {pages}</span>
+                <button
+                  disabled={page === pages}
+                  onClick={() => setPage(p => p + 1)}
+                  className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                >Next →</button>
+              </div>
+            )}
+          </div>
+          </>
         )}
       </div>
 
-      {/* Pagination */}
-      {pages > 1 && (
-        <div className="flex items-center justify-between">
-          <p className="text-sm text-slate-500">Page {page} of {pages}</p>
-          <div className="flex gap-2">
-            <button disabled={page === 1} onClick={() => setPage(p => p - 1)} className="btn-secondary disabled:opacity-40">Prev</button>
-            <button disabled={page === pages} onClick={() => setPage(p => p + 1)} className="btn-secondary disabled:opacity-40">Next</button>
-          </div>
-        </div>
-      )}
       </div>
     </div>
   )

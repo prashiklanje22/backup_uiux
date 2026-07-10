@@ -10,16 +10,19 @@ import { toast } from 'sonner'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const COMMON_COLS = [
-  { column_name: 'id',         data_type: 'bigint',                   info: 'Auto PK'        },
-  { column_name: 'tenant_id',  data_type: 'integer',                  info: 'Tenant FK'      },
-  { column_name: 'entity_id',  data_type: 'integer',                  info: 'Entity FK'      },
-  { column_name: 'branch_id',  data_type: 'integer',                  info: 'Branch FK'      },
+const COMMON_COLS_HEAD = [
+  { column_name: 'id',        data_type: 'bigint',  info: 'Auto PK'   },
+  { column_name: 'tenant_id', data_type: 'integer', info: 'Tenant FK' },
+  { column_name: 'entity_id', data_type: 'integer', info: 'Entity FK' },
+  { column_name: 'branch_id', data_type: 'integer', info: 'Branch FK' },
+]
+const COMMON_COLS_TAIL = [
   { column_name: 'created_at', data_type: 'timestamp with time zone', info: 'Auto timestamp' },
   { column_name: 'updated_at', data_type: 'timestamp with time zone', info: 'Auto timestamp' },
   { column_name: 'created_by', data_type: 'integer',                  info: 'User ref'       },
   { column_name: 'updated_by', data_type: 'integer',                  info: 'User ref'       },
 ]
+const COMMON_COLS = [...COMMON_COLS_HEAD, ...COMMON_COLS_TAIL]
 
 const TYPE_ICON = {
   CHAR: Type, TEXT: AlignLeft, NUMERIC: Hash, INTEGER: Hash,
@@ -440,7 +443,7 @@ function TableEditor({ tableName: editTableName, existingCols, fields, onSave, o
                   System Columns (auto-included)
                 </label>
                 <div className="rounded-xl overflow-hidden border border-slate-100">
-                  {COMMON_COLS.map(col => (
+                  {COMMON_COLS_HEAD.map(col => (
                     <div key={col.column_name}
                       className="flex items-center px-4 py-2 border-b border-slate-50 bg-slate-50/60">
                       <span className="text-[11px] font-mono text-slate-400 w-32 flex-shrink-0">{col.column_name}</span>
@@ -448,7 +451,7 @@ function TableEditor({ tableName: editTableName, existingCols, fields, onSave, o
                       <span className="text-[9px] text-slate-300 font-medium">{col.info}</span>
                     </div>
                   ))}
-                  {/* is_active — optional toggle */}
+                  {/* is_active — optional toggle, sits before created_at */}
                   <div className="flex items-center px-4 py-2 border-b border-slate-50"
                     style={{ background: includeIsActive ? '#f0fdf4' : '#f8fafc' }}>
                     <span className="text-[11px] font-mono w-32 flex-shrink-0"
@@ -464,6 +467,14 @@ function TableEditor({ tableName: editTableName, existingCols, fields, onSave, o
                         style={{ left: includeIsActive ? '18px' : '2px' }} />
                     </button>
                   </div>
+                  {COMMON_COLS_TAIL.map(col => (
+                    <div key={col.column_name}
+                      className="flex items-center px-4 py-2 border-b border-slate-50 bg-slate-50/60">
+                      <span className="text-[11px] font-mono text-slate-400 w-32 flex-shrink-0">{col.column_name}</span>
+                      <span className="text-[10px] text-slate-400 flex-1">{col.data_type}</span>
+                      <span className="text-[9px] text-slate-300 font-medium">{col.info}</span>
+                    </div>
+                  ))}
                 </div>
               </div>
 

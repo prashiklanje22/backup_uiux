@@ -487,7 +487,35 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
             errors.append(f"SQL migration failed: {e}")
             return {"success": False, "error": str(e), "files": generated_files}
     else:
-        generated_files.append(f"DB: skipped (variant reuses {db_table_name})")
+        if is_variant:
+            generated_files.append(f"DB: skipped (variant reuses {db_table_name})")
+        else:
+            # TABLE-SOURCE: auto-add any missing system columns to every source table
+            _SYS_COLS = [
+                ("tenant_id",  "INTEGER"),
+                ("entity_id",  "INTEGER"),
+                ("branch_id",  "INTEGER"),
+                ("created_by", "INTEGER"),
+                ("updated_by", "INTEGER"),
+                ("created_at", "TIMESTAMPTZ DEFAULT now()"),
+                ("updated_at", "TIMESTAMPTZ DEFAULT now()"),
+            ]
+            _patched: list = []
+            for _tbl in source_tables:
+                _existing = src_existing_cols.get(_tbl, set())
+                for _col, _typ in _SYS_COLS:
+                    if _col not in _existing:
+                        try:
+                            await db.execute(text(f"ALTER TABLE {_tbl} ADD COLUMN IF NOT EXISTS {_col} {_typ}"))
+                            _existing.add(_col)
+                            _patched.append(f"{_tbl}.{_col}")
+                        except Exception as _e:
+                            errors.append(f"Could not add {_col} to {_tbl}: {_e}")
+            if _patched:
+                await db.commit()
+                generated_files.append(f"DB: patched system cols — {', '.join(_patched)}")
+            else:
+                generated_files.append(f"DB: skipped (TABLE source, system cols already present)")
 
     # ── 2. SQLAlchemy model (skipped for variant — router imports base model) ─
     if not is_variant:
@@ -790,7 +818,32 @@ async def _generate_subtable(
 
     # ── SQL migration ────────────────────────────────────────────────────
     if lines_is_table_src:
-        generated_files.append(f"DB: skipped (lines reuses {db_table_name})")
+        # TABLE-SOURCE lines: auto-add any missing system columns to the source table
+        _SYS_COLS = [
+            ("tenant_id",  "INTEGER"),
+            ("entity_id",  "INTEGER"),
+            ("branch_id",  "INTEGER"),
+            ("created_by", "INTEGER"),
+            ("updated_by", "INTEGER"),
+            ("created_at", "TIMESTAMPTZ DEFAULT now()"),
+            ("updated_at", "TIMESTAMPTZ DEFAULT now()"),
+        ]
+        _patched: list = []
+        for _tbl in lines_source_tables:
+            _existing = src_existing_cols.get(_tbl, set())
+            for _col, _typ in _SYS_COLS:
+                if _col not in _existing:
+                    try:
+                        await db.execute(text(f"ALTER TABLE {_tbl} ADD COLUMN IF NOT EXISTS {_col} {_typ}"))
+                        _existing.add(_col)
+                        _patched.append(f"{_tbl}.{_col}")
+                    except Exception as _e:
+                        errors.append(f"Could not add {_col} to {_tbl}: {_e}")
+        if _patched:
+            await db.commit()
+            generated_files.append(f"DB: patched system cols on lines table — {', '.join(_patched)}")
+        else:
+            generated_files.append(f"DB: skipped (lines reuses {db_table_name}, system cols present)")
     else:
         try:
             stmts = await _generate_sql_statements(db, lines_table_code, db_table_name, col_ctxs)

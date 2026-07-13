@@ -20,7 +20,6 @@ class FormDemoProjectMgmtLines_TbDemoTask(Base):
     priority: Mapped[Optional[str]] = mapped_column(String(255))
     due_date: Mapped[Optional[date]] = mapped_column(Date)
     hours_est: Mapped[Optional[Decimal]] = mapped_column(Numeric(18,2))
-    status: Mapped[Optional[str]] = mapped_column(String(255))
     notes: Mapped[Optional[str]] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(30), default="DRAFT")
     tenant_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)

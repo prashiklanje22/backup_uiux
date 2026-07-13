@@ -33,16 +33,30 @@ class Form{{ class_name }}_{{ grp.model_suffix }}(Base):
 {% endif %}
 {% endif %}
 {% endfor %}
-{% if grp.has_status %}
+{% if grp.has_status and 'status' not in ns.seen %}
     status: Mapped[str] = mapped_column(String(30), default="DRAFT")
 {% endif %}
+{% if 'tenant_id' not in ns.seen %}
     tenant_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+{% endif %}
+{% if 'entity_id' not in ns.seen %}
     entity_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+{% endif %}
+{% if 'branch_id' not in ns.seen %}
     branch_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+{% endif %}
+{% if 'created_by' not in ns.seen %}
     created_by: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+{% endif %}
+{% if 'updated_by' not in ns.seen %}
     updated_by: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+{% endif %}
+{% if 'created_at' not in ns.seen %}
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+{% endif %}
+{% if 'updated_at' not in ns.seen %}
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+{% endif %}
 
 
 {% endfor %}
@@ -68,14 +82,28 @@ class Form{{ class_name }}(Base):
 {% endif %}
 {% endif %}
 {% endfor %}
-{% if src_has_status %}
+{% if src_has_status and 'status' not in ns.seen %}
     status: Mapped[str] = mapped_column(String(30), default="DRAFT")
 {% endif %}
+{% if 'tenant_id' not in ns.seen %}
     tenant_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+{% endif %}
+{% if 'entity_id' not in ns.seen %}
     entity_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+{% endif %}
+{% if 'branch_id' not in ns.seen %}
     branch_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+{% endif %}
+{% if 'created_by' not in ns.seen %}
     created_by: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+{% endif %}
+{% if 'updated_by' not in ns.seen %}
     updated_by: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+{% endif %}
+{% if 'created_at' not in ns.seen %}
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+{% endif %}
+{% if 'updated_at' not in ns.seen %}
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+{% endif %}
 {% endif %}

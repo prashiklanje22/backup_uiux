@@ -24,6 +24,7 @@ ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS sub_width             VARCH
 -- cfg_gen_columns: display extras
 ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS exclude_from_save     BOOLEAN DEFAULT FALSE;
 ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS field_icon            VARCHAR(50);
+ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS display_sql           TEXT;
 
 -- cfg_gen_tables: FILTER_GRID / linked-grid columns
 ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS grid_query_mode        VARCHAR(20);

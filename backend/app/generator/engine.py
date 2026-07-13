@@ -137,6 +137,7 @@ def build_column_context(col: CfgGenColumn) -> dict:
         "group_label":       getattr(col, 'group_label',       None)  or None,
         "sub_width":         getattr(col, 'sub_width',         None)  or 'flex-1',
         "exclude_from_save": getattr(col, 'exclude_from_save', False) or False,
+        "display_sql":       getattr(col, 'display_sql', None) or None,
         "field_icon":        getattr(col, 'field_icon', None) or None,
         "default_value":     getattr(col, 'default_value', None) or None,
         "ui_widget":         getattr(col, 'ui_widget', None) or None,
@@ -181,6 +182,11 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
     fixed_filters    = getattr(table, 'fixed_filters', None) or {}
     is_variant       = bool(base_table_code)
     is_backend_only  = getattr(table, 'is_backend_only', False) or False
+    source_type        = getattr(table, 'source_type',        None) or 'LIBRARY'
+    source_tables      = getattr(table, 'source_tables',      None) or []
+    source_table_links = getattr(table, 'source_table_links', None) or {}  # {table_name: fk_col}
+    # TABLE-source: data lives in existing tb_ tables — no form_ table is created
+    is_table_source  = source_type == 'TABLE' and bool(source_tables)
 
     if is_variant:
         # VARIANT: reuse base table's DB schema + columns; only the route/UI differ
@@ -196,9 +202,85 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
         if not base_columns:
             return {"success": False, "error": f"Base table '{base_table_code}' has no columns defined — generate the base form first"}
         col_contexts = [build_column_context(c) for c in base_columns]
+        for ctx_col in col_contexts:
+            ctx_col['actual_db_name'] = ctx_col['column_code']
+        primary_existing = None
+        source_table_groups = []
+    elif is_table_source:
+        # TABLE-SOURCE: form is a view/edit layer over existing tb_ tables
+        # Use the first source table as the primary DB table; no new table is created
+        db_table_name   = source_tables[0]
+        base_class_name = None
+        # Load columns defined in cfg_gen_columns (imported from tb_ tables)
+        c_result = await db.execute(
+            select(CfgGenColumn)
+            .where(CfgGenColumn.table_code == table_code)
+            .order_by(CfgGenColumn.order_index)
+        )
+        columns = c_result.scalars().all()
+        if not columns:
+            return {"success": False, "error": "No columns imported yet — open Source Tables and import columns first"}
+
+        # Query actual DB column names for each source table (column codes are sanitized;
+        # we need the real name for mapped_column(name=...))
+        src_actual_cols: dict = {}  # {table_name: {safe_code: actual_db_name}}
+        src_existing_cols: dict = {}  # {table_name: set(actual column names)}
+        for tbl in source_tables:
+            rows = (await db.execute(
+                text("SELECT column_name FROM information_schema.columns WHERE table_name = :t ORDER BY ordinal_position"),
+                {"t": tbl},
+            )).fetchall()
+            actual_names = [r[0] for r in rows]
+            src_existing_cols[tbl] = set(actual_names)
+            src_actual_cols[tbl] = {_safe_col(n): n for n in actual_names}
+
+        primary_existing = src_existing_cols.get(source_tables[0], set())
+
+        # Build col_contexts for ALL source tables (form shows columns from every table)
+        col_contexts = []
+        seen_codes: set = set()
+        for c in columns:
+            src_tbl = getattr(c, 'source_table', None) or source_tables[0]
+            if c.column_code in seen_codes:
+                continue  # skip duplicate column codes across tables
+            seen_codes.add(c.column_code)
+            ctx_col = build_column_context(c)
+            ctx_col['actual_db_name']    = src_actual_cols.get(src_tbl, {}).get(c.column_code, c.column_code)
+            ctx_col['source_table_name'] = src_tbl
+            col_contexts.append(ctx_col)
+
+        # Build per-source-table groups for model + router generation
+        from collections import defaultdict
+        _by_tbl: dict = defaultdict(list)
+        seen_per_tbl: dict = defaultdict(set)
+        for c in columns:
+            src_tbl = getattr(c, 'source_table', None) or source_tables[0]
+            if c.column_code in seen_per_tbl[src_tbl]:
+                continue
+            seen_per_tbl[src_tbl].add(c.column_code)
+            ctx_col = build_column_context(c)
+            ctx_col['actual_db_name']    = src_actual_cols.get(src_tbl, {}).get(c.column_code, c.column_code)
+            ctx_col['source_table_name'] = src_tbl
+            _by_tbl[src_tbl].append(ctx_col)
+
+        source_table_groups = []
+        for i, tbl in enumerate(source_tables):
+            tbl_existing = src_existing_cols.get(tbl, set())
+            fk_col = source_table_links.get(tbl) if i > 0 else None  # primary has no FK
+            source_table_groups.append({
+                'table_name':        tbl,
+                'model_suffix':      to_pascal_case(tbl),
+                'columns':           _by_tbl.get(tbl, []),
+                'column_codes':      [c['column_code'] for c in _by_tbl.get(tbl, [])],
+                'has_status':        'status' in tbl_existing,
+                'has_record_number': 'record_number' in tbl_existing,
+                'fk_column':         fk_col,   # None for primary; FK col name for secondaries
+            })
     else:
         db_table_name   = f"form_{table_code}"
         base_class_name = None
+        primary_existing = None  # Not needed for standard forms
+        source_table_groups = []
         # Load columns for non-variant forms
         c_result = await db.execute(
             select(CfgGenColumn)
@@ -209,6 +291,8 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
         if not columns:
             return {"success": False, "error": "No columns defined for this table"}
         col_contexts = [build_column_context(c) for c in columns]
+        for ctx_col in col_contexts:
+            ctx_col['actual_db_name'] = ctx_col['column_code']
 
     fixed_filter_keys = list(fixed_filters.keys())
     has_head_id_col = any(c["column_code"] == "head_id" for c in col_contexts)
@@ -270,6 +354,11 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
             "grid_insert_mode":  (getattr(table, 'grid_insert_mode', None) or 'SELF').upper(),
             "grid_insert_target": getattr(table, 'grid_insert_target', None) or '',
             "grid_add_position": (getattr(table, 'grid_add_position', None) or 'HEADER').upper(),
+            # TABLE-source mode
+            "source_type":       source_type,
+            "source_tables":     source_tables,
+            "is_table_source":   is_table_source,
+            "display_sql":       getattr(table, 'display_sql', None) or None,
         },
         "class_name":        class_name,
         "camel_name":        camel_name,
@@ -287,6 +376,11 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
         "fixed_filters":     fixed_filters,
         "fixed_filter_keys": fixed_filter_keys,
         "ordered_sections":  ordered_sections,
+        # TABLE-source context
+        "is_table_source":   is_table_source,
+        "src_has_status":       primary_existing is None or 'status' in primary_existing,
+        "src_has_record_number": primary_existing is None or 'record_number' in primary_existing,
+        "source_table_groups":  source_table_groups if is_table_source else [],
     }
 
     # ── FILTER_GRID TARGET mode: load target form columns for the Add modal ─────
@@ -371,8 +465,8 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
     generated_files = []
     errors = []
 
-    # ── 1. SQL migration (skipped for variant — reuses base table's DB table) ─
-    if not is_variant:
+    # ── 1. SQL migration (skipped for variant and TABLE-source — they reuse existing tables) ─
+    if not is_variant and not is_table_source:
         try:
             stmts = await _generate_sql_statements(db, table_code, db_table_name, col_contexts)
             if stmts:
@@ -601,58 +695,120 @@ async def _generate_subtable(
     lines_columns = lc_result.scalars().all()
     col_ctxs = [build_column_context(c) for c in lines_columns]
 
-    db_table_name  = f"form_{lines_table_code}"
+    lines_source_type   = getattr(lines_table, 'source_type', None) or 'LIBRARY'
+    lines_source_tables = getattr(lines_table, 'source_tables', None) or []
+    lines_source_links  = getattr(lines_table, 'source_table_links', None) or {}
+    lines_is_table_src  = lines_source_type == 'TABLE' and bool(lines_source_tables)
+    db_table_name  = lines_source_tables[0] if lines_is_table_src else f"form_{lines_table_code}"
     lines_class    = to_pascal_case(lines_table_code)
     lines_camel    = to_camel_case(lines_table_code)
     lines_kebab    = to_kebab_case(lines_table_code)
     has_head_id    = any(c["column_code"] == "head_id" for c in col_ctxs)
 
+    # Build source_table_groups for TABLE-source lines (needed by model/router templates)
+    if lines_is_table_src:
+        from collections import defaultdict
+        src_existing_cols: dict = {}
+        src_actual_cols: dict = {}
+        for tbl in lines_source_tables:
+            rows = (await db.execute(
+                text("SELECT column_name FROM information_schema.columns WHERE table_name = :t ORDER BY ordinal_position"),
+                {"t": tbl},
+            )).fetchall()
+            actual_names = [r[0] for r in rows]
+            src_existing_cols[tbl] = set(actual_names)
+            src_actual_cols[tbl] = {_safe_col(n): n for n in actual_names}
+        for ctx_col in col_ctxs:
+            src_tbl = ctx_col.get('source_table_name') or lines_source_tables[0]
+            ctx_col['actual_db_name']    = src_actual_cols.get(src_tbl, {}).get(ctx_col['column_code'], ctx_col['column_code'])
+            ctx_col['source_table_name'] = src_tbl
+        _by_tbl: dict = defaultdict(list)
+        seen_per: dict = defaultdict(set)
+        for c in lines_columns:
+            src_tbl = getattr(c, 'source_table', None) or lines_source_tables[0]
+            if c.column_code in seen_per[src_tbl]:
+                continue
+            seen_per[src_tbl].add(c.column_code)
+            ctx_col = build_column_context(c)
+            ctx_col['actual_db_name']    = src_actual_cols.get(src_tbl, {}).get(c.column_code, c.column_code)
+            ctx_col['source_table_name'] = src_tbl
+            _by_tbl[src_tbl].append(ctx_col)
+        source_table_groups = []
+        for i, tbl in enumerate(lines_source_tables):
+            tbl_existing = src_existing_cols.get(tbl, set())
+            source_table_groups.append({
+                'table_name':        tbl,
+                'model_suffix':      to_pascal_case(tbl),
+                'columns':           _by_tbl.get(tbl, []),
+                'column_codes':      [c['column_code'] for c in _by_tbl.get(tbl, [])],
+                'has_status':        'status' in tbl_existing,
+                'has_record_number': 'record_number' in tbl_existing,
+                'fk_column':         lines_source_links.get(tbl) if i > 0 else None,
+            })
+        primary_existing = src_existing_cols.get(lines_source_tables[0], set())
+    else:
+        source_table_groups = []
+        primary_existing = None
+        for ctx_col in col_ctxs:
+            ctx_col['actual_db_name'] = ctx_col['column_code']
+
     ctx = {
         "table": {
-            "table_code":    lines_table_code,
-            "table_name":    lines_table.table_name,
-            "display_name":  lines_table.display_name,
-            "module_code":   lines_table.module_code,
-            "workflow_code": None,
-            "number_prefix": lines_table_code.upper(),
-            "db_table_name": db_table_name,
-            "form_type":     "LINES",
+            "table_code":     lines_table_code,
+            "table_name":     lines_table.table_name,
+            "display_name":   lines_table.display_name,
+            "module_code":    lines_table.module_code,
+            "workflow_code":  None,
+            "number_prefix":  lines_table_code.upper(),
+            "db_table_name":  db_table_name,
+            "form_type":      "LINES",
+            "source_type":    lines_source_type,
+            "source_tables":  lines_source_tables,
+            "is_table_source": lines_is_table_src,
+            "display_sql":    getattr(lines_table, 'display_sql', None),
         },
-        "class_name":        lines_class,
-        "camel_name":        lines_camel,
-        "kebab_name":        lines_kebab,
-        "columns":           col_ctxs,
-        "list_columns":      [c for c in col_ctxs if c["show_in_list"]],
-        "form_columns":      [c for c in col_ctxs if c["show_in_form"]],
-        "has_head_id_col":   has_head_id,
+        "class_name":           lines_class,
+        "camel_name":           lines_camel,
+        "kebab_name":           lines_kebab,
+        "columns":              col_ctxs,
+        "list_columns":         [c for c in col_ctxs if c["show_in_list"]],
+        "form_columns":         [c for c in col_ctxs if c["show_in_form"]],
+        "has_head_id_col":      has_head_id,
+        "is_table_source":      lines_is_table_src,
+        "source_table_groups":  source_table_groups,
+        "src_has_status":       primary_existing is None or 'status' in (primary_existing or set()),
+        "src_has_record_number": primary_existing is None or 'record_number' in (primary_existing or set()),
         # Stub lines-of-lines vars (unused for LINES type)
-        "lines_table":       None,
-        "lines_table_code":  None,
-        "lines_class_name":  None,
-        "lines_camel_name":  None,
-        "lines_kebab_name":  None,
-        "lines_display_name": None,
-        "lines_form_columns": [],
+        "lines_table":          None,
+        "lines_table_code":     None,
+        "lines_class_name":     None,
+        "lines_camel_name":     None,
+        "lines_kebab_name":     None,
+        "lines_display_name":   None,
+        "lines_form_columns":   [],
     }
 
     # ── SQL migration ────────────────────────────────────────────────────
-    try:
-        stmts = await _generate_sql_statements(db, lines_table_code, db_table_name, col_ctxs)
-        if stmts:
-            for stmt in stmts:
-                await db.execute(text(stmt))
-            await db.commit()
-            db.add(CfgGenMigration(
-                table_code=lines_table_code,
-                migration_type="CREATE" if any("CREATE TABLE" in s for s in stmts) else "ALTER",
-                migration_sql="\n".join(stmts),
-                status="APPLIED",
-            ))
-            await db.commit()
-            generated_files.append(f"DB: {db_table_name} (lines)")
-    except Exception as e:
-        errors.append(f"Lines SQL migration failed: {e}")
-        return   # don't attempt model/router if DB failed
+    if lines_is_table_src:
+        generated_files.append(f"DB: skipped (lines reuses {db_table_name})")
+    else:
+        try:
+            stmts = await _generate_sql_statements(db, lines_table_code, db_table_name, col_ctxs)
+            if stmts:
+                for stmt in stmts:
+                    await db.execute(text(stmt))
+                await db.commit()
+                db.add(CfgGenMigration(
+                    table_code=lines_table_code,
+                    migration_type="CREATE" if any("CREATE TABLE" in s for s in stmts) else "ALTER",
+                    migration_sql="\n".join(stmts),
+                    status="APPLIED",
+                ))
+                await db.commit()
+                generated_files.append(f"DB: {db_table_name} (lines)")
+        except Exception as e:
+            errors.append(f"Lines SQL migration failed: {e}")
+            return   # don't attempt model/router if DB failed
 
     # ── SQLAlchemy model ─────────────────────────────────────────────────
     try:

@@ -88,6 +88,7 @@ const EMPTY = {
   is_readonly: false,
   exclude_from_save: false,
   group_code: '', group_label: '', sub_width: 'flex-1',
+  source_table: null,
 }
 
 const SUB_WIDTH_PRESETS = [
@@ -100,11 +101,14 @@ const SUB_WIDTH_PRESETS = [
   { value: 'custom',  label: 'Custom CSS value…' },
 ]
 
-export default function ColumnEditor({ column, tableCode, formType, existingColumns, onSave, onClose }) {
+export default function ColumnEditor({ column, tableCode, formType, existingColumns, sourceType, formSourceTables, onSave, onClose }) {
   const [form, setForm] = useState(EMPTY)
   const [staticRows, setStaticRows] = useState([])   // [{value, label}] for STATIC type
   const [libraryKey, setLibraryKey] = useState('')   // reset selector after apply
   const [libSearch, setLibSearch] = useState('')
+  const [srcTableSel, setSrcTableSel] = useState('') // selected source table in TABLE mode
+
+  const isTableMode = sourceType === 'TABLE'
 
   const { data: masterTables = [] } = useQuery({
     queryKey: ['master-tables'],
@@ -133,6 +137,33 @@ export default function ColumnEditor({ column, tableCode, formType, existingColu
     enabled:  form.ref_type === 'CODE_MASTER',
     staleTime: 30_000,
   })
+
+  const { data: allSourceTables = [] } = useQuery({
+    queryKey: ['source-tables'],
+    queryFn:  adminApi.getSourceTables,
+    enabled:  isTableMode,
+    staleTime: 30_000,
+  })
+  // Filter to only source tables configured for this form (empty = show all)
+  const pickableTables = (formSourceTables && formSourceTables.length > 0)
+    ? allSourceTables.filter(t => formSourceTables.includes(t.table_name))
+    : allSourceTables
+
+  // Columns of currently selected source table
+  const srcTableCols = allSourceTables.find(t => t.table_name === srcTableSel)?.columns || []
+  const existingCodes = new Set(existingColumns.map(c => c.column_code))
+
+  const applyFromSourceTable = (col) => {
+    const label = col.column_name.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
+    setForm(prev => ({
+      ...prev,
+      column_code:  col.column_name,
+      column_label: label,
+      data_type:    col.data_type,
+      is_nullable:  col.is_nullable,
+      source_table: srcTableSel,
+    }))
+  }
 
   const hasAutoSynced = useRef(false)
 
@@ -263,17 +294,76 @@ export default function ColumnEditor({ column, tableCode, formType, existingColu
         {/* Body */}
         <div className="p-5 space-y-4">
 
-          {/* ── Field Library Picker ──────────────────────────────────────── */}
-          {!column && fieldLibrary.length > 0 && (
+          {/* ── Table Column Picker (TABLE-source mode, add only) ────────── */}
+          {!column && isTableMode && (
+            <div className="p-3 bg-purple-50 border border-purple-200 rounded-lg">
+              <p className="flex items-center gap-1.5 text-xs font-semibold text-purple-700 mb-2">
+                <BookOpen className="h-3.5 w-3.5" />
+                Load from Table Column
+                <span className="ml-auto font-normal text-purple-400 text-[10px]">{pickableTables.length} table{pickableTables.length !== 1 ? 's' : ''}</span>
+              </p>
+
+              {/* Table selector */}
+              <select
+                className="input text-xs mb-2 border-purple-200 bg-white focus:border-purple-400"
+                value={srcTableSel}
+                onChange={e => setSrcTableSel(e.target.value)}
+              >
+                <option value="">— Select a table —</option>
+                {pickableTables.map(t => (
+                  <option key={t.table_name} value={t.table_name}>
+                    {t.table_name} ({t.columns.length} cols)
+                  </option>
+                ))}
+              </select>
+
+              {/* Column list */}
+              {srcTableSel && (
+                <div className="max-h-44 overflow-y-auto rounded-lg border border-purple-200 bg-white divide-y divide-slate-100">
+                  {srcTableCols.length === 0 && (
+                    <p className="text-xs text-slate-400 text-center py-4">No columns found</p>
+                  )}
+                  {srcTableCols.map(col => {
+                    const alreadyAdded = existingCodes.has(col.column_name)
+                    return (
+                      <button
+                        key={col.column_name}
+                        type="button"
+                        disabled={alreadyAdded}
+                        onClick={() => applyFromSourceTable(col)}
+                        className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between gap-2 transition-colors ${
+                          alreadyAdded
+                            ? 'opacity-40 cursor-not-allowed bg-slate-50'
+                            : 'hover:bg-purple-50'
+                        } ${form.column_code === col.column_name ? 'bg-purple-50 border-l-2 border-l-purple-500' : ''}`}
+                      >
+                        <span className="font-mono text-slate-800 truncate">{col.column_name}</span>
+                        <div className="flex items-center gap-1.5 flex-shrink-0">
+                          <span className="text-slate-400 text-[10px]">{col.data_type}</span>
+                          {alreadyAdded && <span className="text-[9px] text-green-600 font-semibold">ADDED</span>}
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+
+              {form.column_code && form.source_table && (
+                <p className="text-[10px] text-purple-500 mt-1.5">
+                  ✓ Column mapped from <span className="font-mono">{form.source_table}</span> — adjust label or ref below before saving.
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* ── Field Library Picker (LIBRARY-source mode, add only) ────────── */}
+          {!column && !isTableMode && fieldLibrary.length > 0 && (
             <div className="p-3 bg-indigo-50 border border-indigo-200 rounded-lg">
               <p className="flex items-center gap-1.5 text-xs font-semibold text-indigo-700 mb-2">
                 <BookOpen className="h-3.5 w-3.5" />
-                {column ? 'Sync from Field Library' : 'Load from Field Library'}
+                Load from Field Library
                 <span className="ml-auto font-normal text-indigo-400 text-[10px]">{fieldLibrary.length} fields</span>
               </p>
-              {column && (
-                <p className="text-[10px] text-indigo-500 mb-2">Clicking a field updates the reference settings only — code and label stay unchanged.</p>
-              )}
 
               {/* Search input */}
               <div className="relative mb-2">
@@ -306,7 +396,7 @@ export default function ColumnEditor({ column, tableCode, formType, existingColu
                       <button
                         key={f.field_code}
                         type="button"
-                        onClick={() => { column ? applyRefFromLibrary(f.field_code) : applyFromLibrary(f.field_code); setLibSearch('') }}
+                        onClick={() => { applyFromLibrary(f.field_code); setLibSearch('') }}
                         className={`w-full text-left px-3 py-2 text-xs transition-colors flex items-center justify-between gap-2
                           ${libraryKey === f.field_code
                             ? 'bg-indigo-50 border-l-2 border-l-indigo-500'
@@ -329,7 +419,7 @@ export default function ColumnEditor({ column, tableCode, formType, existingColu
                       <button
                         key={f.field_code}
                         type="button"
-                        onClick={() => { column ? applyRefFromLibrary(f.field_code) : applyFromLibrary(f.field_code); setLibSearch('') }}
+                        onClick={() => { applyFromLibrary(f.field_code); setLibSearch('') }}
                         className={`w-full text-left px-3 py-2 text-xs transition-colors flex items-center justify-between gap-2
                           ${libraryKey === f.field_code
                             ? 'bg-indigo-50 border-l-2 border-l-indigo-500'
@@ -355,6 +445,54 @@ export default function ColumnEditor({ column, tableCode, formType, existingColu
                   ✓ Blueprint applied — edit any field below before saving.
                 </p>
               )}
+            </div>
+          )}
+
+          {/* Edit mode: library sync still available in both modes */}
+          {column && !isTableMode && fieldLibrary.length > 0 && (
+            <div className="p-3 bg-indigo-50 border border-indigo-200 rounded-lg">
+              <p className="flex items-center gap-1.5 text-xs font-semibold text-indigo-700 mb-2">
+                <BookOpen className="h-3.5 w-3.5" />
+                Sync from Field Library
+                <span className="ml-auto font-normal text-indigo-400 text-[10px]">{fieldLibrary.length} fields</span>
+              </p>
+              <p className="text-[10px] text-indigo-500 mb-2">Clicking a field updates the reference settings only — code and label stay unchanged.</p>
+              <div className="relative mb-2">
+                <Search className="absolute left-2.5 top-2 h-3.5 w-3.5 text-indigo-400 pointer-events-none" />
+                <input
+                  className="input text-sm pl-8 bg-white border-indigo-200 focus:border-indigo-400"
+                  placeholder="Search by name, type, target…"
+                  value={libSearch}
+                  onChange={e => setLibSearch(e.target.value)}
+                />
+                {libSearch && (
+                  <button type="button" onClick={() => setLibSearch('')}
+                    className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600">
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+              <div className="max-h-44 overflow-y-auto rounded-lg border border-indigo-200 bg-white divide-y divide-slate-100">
+                {filteredCommonLib.map(f => (
+                  <button key={f.field_code} type="button"
+                    onClick={() => { applyRefFromLibrary(f.field_code); setLibSearch('') }}
+                    className={`w-full text-left px-3 py-2 text-xs transition-colors flex items-center justify-between gap-2 ${libraryKey === f.field_code ? 'bg-indigo-50 border-l-2 border-l-indigo-500' : 'hover:bg-slate-50'}`}>
+                    <span className="font-medium text-slate-800 truncate">{f.field_label}</span>
+                    <span className="text-slate-400 font-mono text-[10px] flex-shrink-0">{f.ref_type ? `${f.ref_type}→${f.ref_target}` : f.data_type}</span>
+                  </button>
+                ))}
+                {filteredCustomLib.map(f => (
+                  <button key={f.field_code} type="button"
+                    onClick={() => { applyRefFromLibrary(f.field_code); setLibSearch('') }}
+                    className={`w-full text-left px-3 py-2 text-xs transition-colors flex items-center justify-between gap-2 ${libraryKey === f.field_code ? 'bg-indigo-50 border-l-2 border-l-indigo-500' : 'hover:bg-slate-50'}`}>
+                    <span className="font-medium text-slate-800 truncate">{f.field_label}</span>
+                    <span className="text-slate-400 font-mono text-[10px] flex-shrink-0">{f.ref_type ? `${f.ref_type}→${f.ref_target}` : f.data_type}</span>
+                  </button>
+                ))}
+                {!hasLibResults && (
+                  <div className="px-3 py-5 text-xs text-slate-400 text-center">No fields match <strong>"{libSearch}"</strong></div>
+                )}
+              </div>
             </div>
           )}
 

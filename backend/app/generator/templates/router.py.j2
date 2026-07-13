@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, update, or_
+from sqlalchemy import select, func, update, or_, text as _text
 from sqlalchemy.exc import IntegrityError
 from pydantic import BaseModel
 from datetime import datetime, timezone, date
@@ -32,15 +32,47 @@ def _model():
     # VARIANT — reuses base table's model/DB table
     from app.generated.models.{{ base_table_code }}_model import Form{{ base_class_name }}
     return Form{{ base_class_name }}
+{% elif is_table_source %}
+    from app.generated.models.{{ table.table_code }}_model import Form{{ class_name }}_{{ source_table_groups[0].model_suffix }}
+    return Form{{ class_name }}_{{ source_table_groups[0].model_suffix }}
 {% else %}
     from app.generated.models.{{ table.table_code }}_model import Form{{ class_name }}
     return Form{{ class_name }}
 {% endif %}
 
+{% if is_table_source %}
+def _all_models():
+    from app.generated.models.{{ table.table_code }}_model import (
+{% for grp in source_table_groups %}
+        Form{{ class_name }}_{{ grp.model_suffix }},
+{% endfor %}
+    )
+    return {
+{% for grp in source_table_groups %}
+        "{{ grp.table_name }}": Form{{ class_name }}_{{ grp.model_suffix }},
+{% endfor %}
+    }
+
+_SOURCE_COL_MAP = {
+{% for grp in source_table_groups %}
+    "{{ grp.table_name }}": { {% for code in grp.column_codes %}"{{ code }}", {% endfor %} },
+{% endfor %}
+}
+
+_SOURCE_FK_MAP = {
+{% for grp in source_table_groups %}
+    "{{ grp.table_name }}": {% if grp.fk_column %}{{ grp.fk_column | tojson }}{% else %}None{% endif %},
+{% endfor %}
+}
+{% endif %}
+
 
 # ─── Schemas ─────────────────────────────────────────────────────────────────
 class {{ class_name }}Create(BaseModel):
+{% set ns = namespace(seen=[]) %}
 {% for col in columns %}
+{% if col.column_code not in ns.seen %}
+{% set ns.seen = ns.seen + [col.column_code] %}
     {{ col.column_code }}: Optional[
         {%- if col.data_type in ('NUMERIC','INTEGER') -%}float
         {%- elif col.data_type == 'BOOLEAN' -%}bool
@@ -49,6 +81,7 @@ class {{ class_name }}Create(BaseModel):
         {%- else -%}str
         {%- endif -%}
     ] = None
+{% endif %}
 {% endfor %}
 
     class Config:
@@ -88,13 +121,17 @@ async def list_records(
     query = query.where(M.{{ key }} == {{ value | tojson }})
 {% endfor %}
 {% endif %}
+{% if src_has_status %}
     if status:
         query = query.where(M.status == status)
+{% endif %}
     if q:
         _q_pat = f"%{q}%"
         query = query.where(or_(
+{% if src_has_record_number %}
             M.record_number.ilike(_q_pat),
-{% for col in columns if col.data_type not in ('NUMERIC','INTEGER','BOOLEAN','DATE','TIMESTAMP') %}
+{% endif %}
+{% for col in columns if col.data_type not in ('NUMERIC','INTEGER','BOOLEAN','DATE','TIMESTAMP') and (not is_table_source or (source_table_groups and col.source_table_name == source_table_groups[0].table_name)) %}
             M.{{ col.column_code }}.ilike(_q_pat),
 {% endfor %}
         ))
@@ -159,11 +196,55 @@ async def get_record(
     user=Depends(get_current_user),
 ):
     M = _model()
+{% if is_table_source %}
+    _models = _all_models()
+    _result_dict = {}
+    _found = False
+    for _tbl_name, _TblModel in _models.items():
+        _fk = _SOURCE_FK_MAP[_tbl_name]
+        _where = (getattr(_TblModel, _fk) == record_id) if _fk else (_TblModel.id == record_id)
+        _tbl_row = (await db.execute(select(_TblModel).where(_where))).scalar_one_or_none()
+        if _tbl_row is not None:
+            _found = True
+            _row_dict = _to_dict(_tbl_row)
+            if _fk:
+                _row_dict.pop('id', None)   # keep primary's id; exclude secondary's own id
+            _result_dict.update(_row_dict)
+    if not _found:
+        raise HTTPException(status_code=404, detail="Record not found")
+{% if table.display_sql %}
+    try:
+        _dsql = {{ table.display_sql | tojson }}
+        _dctx = {**_result_dict, 'tenant_id': getattr(user, 'tenant_id', None), 'entity_id': getattr(user, 'entity_id', None), 'branch_id': getattr(user, 'branch_id', None)}
+        _dparams = {k: v for k, v in _dctx.items() if (':' + k) in _dsql}
+        _drow = (await db.execute(_text(_dsql), _dparams)).fetchone()
+        if _drow:
+            _result_dict.update(dict(_drow._mapping))
+    except Exception:
+        pass
+{% endif %}
+    return _result_dict
+{% else %}
     result = await db.execute(select(M).where(M.id == record_id))
     row = result.scalar_one_or_none()
     if not row:
         raise HTTPException(status_code=404, detail="Record not found")
+{% if table.display_sql %}
+    _row = _to_dict(row)
+    try:
+        _dsql = {{ table.display_sql | tojson }}
+        _dctx = {**_row, 'tenant_id': getattr(user, 'tenant_id', None), 'entity_id': getattr(user, 'entity_id', None), 'branch_id': getattr(user, 'branch_id', None)}
+        _dparams = {k: v for k, v in _dctx.items() if (':' + k) in _dsql}
+        _drow = (await db.execute(_text(_dsql), _dparams)).fetchone()
+        if _drow:
+            _row.update(dict(_drow._mapping))
+    except Exception:
+        pass
+    return _row
+{% else %}
     return _to_dict(row)
+{% endif %}
+{% endif %}
 
 
 @router.post("/records", status_code=status.HTTP_201_CREATED)
@@ -194,11 +275,43 @@ async def create_record(
     data["{{ key }}"] = {{ value | tojson }}
 {% endfor %}
 {% endif %}
+{% if src_has_status %}
     # Set initial status based on workflow assignment
     if "status" not in data:
         from app.models.config_models import CfgGenTable as _CGT
         _tbl = (await db.execute(select(_CGT).where(_CGT.table_code == "{{ table.table_code }}"))).scalar_one_or_none()
         data["status"] = "DRAFT" if (_tbl and _tbl.workflow_code) else "APPROVED"
+{% endif %}
+{% if is_table_source %}
+    # TABLE-SOURCE: step 1 — save primary record to obtain its auto-generated id
+    _SYSTEM_FIELDS = {'tenant_id', 'entity_id', 'branch_id', 'created_by', 'updated_by'}
+    _models = _all_models()
+    _tbl_list = list(_models.items())
+    _primary_tbl_name, _PrimaryModel = _tbl_list[0]
+    _primary_cols = _SOURCE_COL_MAP[_primary_tbl_name]
+    _primary_data = {k: v for k, v in data.items() if k in _primary_cols or k in _SYSTEM_FIELDS}
+    record = _PrimaryModel(**_primary_data)
+    db.add(record)
+    try:
+        await db.commit()
+        await db.refresh(record)
+    except IntegrityError as e:
+        await db.rollback()
+        raise HTTPException(status_code=422, detail=f"Data integrity error: {str(e.orig)[:200]}")
+    # TABLE-SOURCE: step 2 — save secondary records, linking back via their FK column
+    for _sec_tbl_name, _SecModel in _tbl_list[1:]:
+        _sec_cols = _SOURCE_COL_MAP[_sec_tbl_name]
+        _sec_data = {k: v for k, v in data.items() if k in _sec_cols or k in _SYSTEM_FIELDS}
+        _fk_col = _SOURCE_FK_MAP[_sec_tbl_name]
+        if _fk_col:
+            _sec_data[_fk_col] = record.id  # store primary's id in the FK column
+        db.add(_SecModel(**_sec_data))
+    try:
+        await db.commit()
+    except IntegrityError as e:
+        await db.rollback()
+        raise HTTPException(status_code=422, detail=f"Data integrity error: {str(e.orig)[:200]}")
+{% else %}
     record = M(**data)
     db.add(record)
     try:
@@ -207,6 +320,8 @@ async def create_record(
     except IntegrityError as e:
         await db.rollback()
         raise HTTPException(status_code=422, detail=f"Data integrity error: {str(e.orig)[:200]}")
+{% endif %}
+{% if src_has_record_number %}
     # Generate record number via Document Series (if configured), else hardcoded fallback
     from app.services.doc_series_service import apply_record_number as _arn
     if not await _arn(db, record, "{{ table.table_code }}", user):
@@ -216,6 +331,7 @@ async def create_record(
             record.record_number = f"{{ table.number_prefix }}/{yr}/{record.id:05d}"
             await db.commit()
             await db.refresh(record)
+{% endif %}
     # Post-save hooks (register handlers in app/hooks/)
     from app.core.hook_registry import run_hooks as _run_hooks
     await _run_hooks("{{ table.table_code }}", "after_create", db, record)
@@ -248,6 +364,7 @@ async def update_record(
     record = result.scalar_one_or_none()
     if not record:
         raise HTTPException(status_code=404, detail="Record not found")
+{% if src_has_status %}
     from app.models.config_models import CfgGenTable as _CGT
     _tbl = (await db.execute(select(_CGT).where(_CGT.table_code == "{{ table.table_code }}"))).scalar_one_or_none()
     _wf = _tbl.workflow_code if _tbl else None
@@ -261,6 +378,7 @@ async def update_record(
     elif record.status in _READONLY:
         raise HTTPException(status_code=400, detail="Cannot edit record in current status")
 {% endif %}
+{% endif %}
 
     # Exclude system fields and None values — only update user-editable fields
     data = {
@@ -273,6 +391,24 @@ async def update_record(
         if _ec in data and data[_ec] is not None:
             data[_ec] = _encrypt(str(data[_ec]))
 {% endif %}
+{% if is_table_source %}
+    for _tbl_name, _TblModel in _all_models().items():
+        _tbl_cols = _SOURCE_COL_MAP[_tbl_name]
+        _tbl_data = {k: v for k, v in data.items() if k in _tbl_cols or k == 'updated_by'}
+        _fk = _SOURCE_FK_MAP[_tbl_name]
+        _where = (getattr(_TblModel, _fk) == record_id) if _fk else (_TblModel.id == record_id)
+        _tbl_rec = (await db.execute(select(_TblModel).where(_where))).scalar_one_or_none()
+        if _tbl_rec:
+            for k, v in _tbl_data.items():
+                if hasattr(_tbl_rec, k):
+                    setattr(_tbl_rec, k, v)
+    try:
+        await db.commit()
+        await db.refresh(record)
+    except IntegrityError as e:
+        await db.rollback()
+        raise HTTPException(status_code=422, detail=f"Data integrity error: {str(e.orig)[:200]}")
+{% else %}
     try:
         for k, v in data.items():
             if hasattr(record, k):          # only set columns that exist on the model
@@ -282,6 +418,7 @@ async def update_record(
     except IntegrityError as e:
         await db.rollback()
         raise HTTPException(status_code=422, detail=f"Data integrity error: {str(e.orig)[:200]}")
+{% endif %}
     from app.core.hook_registry import run_hooks as _run_hooks
     await _run_hooks("{{ table.table_code }}", "after_update", db, record)
     from app.services.audit_service import log_audit as _la; await _la(db, "{{ table.table_code }}", record.id, "UPDATE", user)
@@ -496,9 +633,15 @@ async def lookup_records(
         # Resolve a specific record by ID (ignores status filter)
         query = select(M).where(M.id == id)
     else:
+{% if src_has_status %}
         query = select(M).where(M.status == status)
+{% else %}
+        query = select(M)
+{% endif %}
+{% if src_has_record_number %}
         if q:
             query = query.where(M.record_number.ilike(f"%{q}%"))
+{% endif %}
         # Scope filter — strict: each scope sees only its own data; SUPER sees all
         if hasattr(M, 'branch_id') and user.user_scope == "BRANCH" and user.branch_id is not None:
             query = query.where(M.branch_id == user.branch_id)
@@ -512,7 +655,7 @@ async def lookup_records(
     return [
         {
             **_to_dict(r),
-            "display": r.record_number or f"#{r.id}",
+            "display": {% if src_has_record_number %}r.record_number or {% endif %}f"#{r.id}",
         }
         for r in rows
     ]
@@ -520,11 +663,11 @@ async def lookup_records(
 
 def _to_dict(record) -> dict:
     d = {}
-    for col in record.__table__.columns:
-        val = getattr(record, col.name)
-        if _ENCRYPTED_COLS and col.name in _ENCRYPTED_COLS and isinstance(val, str):
+    for attr in record.__mapper__.column_attrs:
+        val = getattr(record, attr.key)
+        if _ENCRYPTED_COLS and attr.key in _ENCRYPTED_COLS and isinstance(val, str):
             val = _decrypt(val)
         elif hasattr(val, "isoformat"):
             val = val.isoformat()
-        d[col.name] = val
+        d[attr.key] = val
     return d

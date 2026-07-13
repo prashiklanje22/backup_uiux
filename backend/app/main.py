@@ -266,6 +266,10 @@ async def seed_initial_data():
 ON CONFLICT DO NOTHING""",
             # ── Code Master: entity field ────────────────────────────────────────
             "ALTER TABLE code_master ADD COLUMN IF NOT EXISTS entity VARCHAR(100)",
+            # ── Table-source form designer ───────────────────────────────────────
+            "ALTER TABLE cfg_gen_tables  ADD COLUMN IF NOT EXISTS source_type   VARCHAR(20) DEFAULT 'LIBRARY'",
+            "ALTER TABLE cfg_gen_tables  ADD COLUMN IF NOT EXISTS source_tables JSON        DEFAULT NULL",
+            "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS source_table  VARCHAR(100) DEFAULT NULL",
         ]
         for sql in migrations:
             try:

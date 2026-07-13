@@ -77,6 +77,11 @@ class CfgGenTable(Base):
     t_code_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     doc_series_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     order_index: Mapped[int] = mapped_column(Integer, default=0)
+    # ── Table-source form ─────────────────────────────────────────────────────
+    source_type:        Mapped[Optional[str]]  = mapped_column(String(20), nullable=True, server_default='LIBRARY')  # LIBRARY | TABLE
+    source_tables:      Mapped[Optional[list]] = mapped_column(JSON, nullable=True)   # list of tb_ table names
+    source_table_links: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)   # {table_name: fk_column} for secondary tables
+    display_sql:        Mapped[Optional[str]]  = mapped_column(Text, nullable=True)   # single SQL run on GET; returned columns spread into response by code
     created_at: Mapped[DateTime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[DateTime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
@@ -126,8 +131,10 @@ class CfgGenColumn(Base):
     group_label: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)  # shared label above the group row
     sub_width:   Mapped[Optional[str]] = mapped_column(String(30),  nullable=True)  # CSS width of this sub-field (e.g. "80px", "flex-1")
     exclude_from_save: Mapped[bool] = mapped_column(Boolean, default=False)         # strip this field from the submit payload (display-only)
+    display_sql:       Mapped[Optional[str]] = mapped_column(Text, nullable=True)        # SQL run on GET to inject computed value for display-only fields
     field_icon:        Mapped[Optional[str]] = mapped_column(String(50), nullable=True)  # Lucide icon name shown in the field label (e.g. "Tag", "UserCircle")
     ui_widget:         Mapped[Optional[str]] = mapped_column(String(30), nullable=True)  # EMAIL|MOBILE|URL|PASSWORD|COLOR|DATETIME|TIME|RANGE|TOGGLE|RADIO
+    source_table:      Mapped[Optional[str]] = mapped_column(String(100), nullable=True)  # tb_ table this column comes from (TABLE-source forms)
     created_at: Mapped[DateTime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

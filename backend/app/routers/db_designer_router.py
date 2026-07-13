@@ -81,11 +81,26 @@ class ComputedColumnIn(BaseModel):
     sql_type: str
     expression: str
 
+class ForeignKeyIn(BaseModel):
+    column: str
+    ref_table: str
+    ref_column: str = "id"
+    on_delete: str = "RESTRICT"
+    constraint_name: Optional[str] = None
+
+class IndexIn(BaseModel):
+    columns: List[str]
+    index_name: Optional[str] = None
+    index_type: str = "BTREE"
+    unique: bool = False
+
 class CreateTableIn(BaseModel):
     table_name: str
     columns: List[dict]           # [{field_code, sql_type, is_nullable, default_value}]
     include_is_active: bool = True
     computed_columns: List[ComputedColumnIn] = []
+    foreign_keys: List[ForeignKeyIn] = []
+    indexes: List[IndexIn] = []
 
 
 @router.post("/tables", status_code=201)
@@ -137,6 +152,14 @@ async def create_table(
         "updated_by INTEGER",
     ])
 
+    # Inline FK constraints
+    for fk in payload.foreign_keys:
+        cname = fk.constraint_name or f"fk_{tname}_{fk.column}"
+        col_defs.append(
+            f'  CONSTRAINT "{cname}" FOREIGN KEY ("{fk.column}") '
+            f'REFERENCES "{fk.ref_table}"("{fk.ref_column}") ON DELETE {fk.on_delete}'
+        )
+
     ddl = f'CREATE TABLE "{tname}" (\n  ' + ',\n  '.join(col_defs) + '\n)'
     try:
         await db.execute(text(ddl))
@@ -144,6 +167,18 @@ async def create_table(
     except Exception as e:
         await db.rollback()
         raise HTTPException(400, f"DDL failed: {str(e)[:500]}")
+
+    # Indexes (separate statements)
+    for idx in payload.indexes:
+        iname = idx.index_name or f"idx_{tname}_{'_'.join(idx.columns)}"
+        unique = "UNIQUE " if idx.unique else ""
+        cols = ", ".join(f'"{c}"' for c in idx.columns)
+        using = f" USING {idx.index_type}" if idx.index_type != "BTREE" else ""
+        try:
+            await db.execute(text(f'CREATE {unique}INDEX IF NOT EXISTS "{iname}" ON "{tname}"{using} ({cols})'))
+            await db.commit()
+        except Exception:
+            await db.rollback()
 
     return {"table_name": tname, "ddl": ddl}
 
@@ -177,6 +212,241 @@ async def add_columns(
             raise HTTPException(400, f"Failed to add column '{name}': {str(e)[:300]}")
     await db.commit()
     return {"added_columns": added}
+
+
+@router.delete("/tables/{table_name}", status_code=200)
+async def drop_table(
+    table_name: str,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    try:
+        await db.execute(text(f'DROP TABLE IF EXISTS "{table_name}" CASCADE'))
+        await db.commit()
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(400, str(e)[:300])
+    return {"dropped": table_name}
+
+
+@router.get("/tables/{table_name}/meta")
+async def get_table_meta(
+    table_name: str,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    fk_res = await db.execute(text("""
+        SELECT
+            tc.constraint_name,
+            kcu.column_name,
+            ccu.table_name  AS ref_table,
+            ccu.column_name AS ref_column,
+            rc.delete_rule  AS on_delete
+        FROM information_schema.table_constraints tc
+        JOIN information_schema.key_column_usage kcu
+            ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema
+        JOIN information_schema.referential_constraints rc
+            ON tc.constraint_name = rc.constraint_name AND tc.table_schema = rc.constraint_schema
+        JOIN information_schema.constraint_column_usage ccu
+            ON rc.unique_constraint_name = ccu.constraint_name AND rc.unique_constraint_schema = ccu.table_schema
+        WHERE tc.constraint_type = 'FOREIGN KEY'
+          AND tc.table_name = :t AND tc.table_schema = 'public'
+        ORDER BY tc.constraint_name
+    """), {"t": table_name})
+    foreign_keys = [dict(r._mapping) for r in fk_res.all()]
+
+    uniq_res = await db.execute(text("""
+        SELECT tc.constraint_name,
+               string_agg(kcu.column_name, ', ' ORDER BY kcu.ordinal_position) AS columns
+        FROM information_schema.table_constraints tc
+        JOIN information_schema.key_column_usage kcu
+            ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema
+        WHERE tc.constraint_type = 'UNIQUE'
+          AND tc.table_name = :t AND tc.table_schema = 'public'
+        GROUP BY tc.constraint_name
+        ORDER BY tc.constraint_name
+    """), {"t": table_name})
+    unique_constraints = [dict(r._mapping) for r in uniq_res.all()]
+
+    chk_res = await db.execute(text("""
+        SELECT cc.constraint_name, cc.check_clause
+        FROM information_schema.check_constraints cc
+        JOIN information_schema.table_constraints tc
+            ON tc.constraint_name = cc.constraint_name
+            AND tc.constraint_schema = cc.constraint_schema
+        WHERE tc.table_name = :t AND tc.table_schema = 'public'
+          AND cc.constraint_name NOT LIKE '%_not_null'
+        ORDER BY cc.constraint_name
+    """), {"t": table_name})
+    check_constraints = [dict(r._mapping) for r in chk_res.all()]
+
+    idx_res = await db.execute(text("""
+        SELECT indexname, indexdef
+        FROM pg_indexes
+        WHERE tablename = :t AND schemaname = 'public'
+          AND indexname NOT LIKE '%_pkey'
+        ORDER BY indexname
+    """), {"t": table_name})
+    indexes = [dict(r._mapping) for r in idx_res.all()]
+
+    return {
+        "table_name": table_name,
+        "foreign_keys": foreign_keys,
+        "unique_constraints": unique_constraints,
+        "check_constraints": check_constraints,
+        "indexes": indexes,
+    }
+
+
+@router.post("/tables/{table_name}/foreign-keys", status_code=201)
+async def add_foreign_key(
+    table_name: str,
+    payload: ForeignKeyIn,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    cname = payload.constraint_name or f"fk_{table_name}_{payload.column}"
+    ddl = (
+        f'ALTER TABLE "{table_name}" ADD CONSTRAINT "{cname}" '
+        f'FOREIGN KEY ("{payload.column}") REFERENCES "{payload.ref_table}"("{payload.ref_column}") '
+        f'ON DELETE {payload.on_delete}'
+    )
+    try:
+        await db.execute(text(ddl))
+        await db.commit()
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(400, f"FK failed: {str(e)[:400]}")
+    return {"constraint_name": cname, "ddl": ddl}
+
+
+@router.delete("/tables/{table_name}/constraints/{constraint_name}")
+async def drop_constraint(
+    table_name: str,
+    constraint_name: str,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    try:
+        await db.execute(text(f'ALTER TABLE "{table_name}" DROP CONSTRAINT IF EXISTS "{constraint_name}"'))
+        await db.commit()
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(400, str(e)[:300])
+    return {"dropped": constraint_name}
+
+
+class ConstraintIn(BaseModel):
+    type: str                        # 'UNIQUE' | 'CHECK'
+    constraint_name: Optional[str] = None
+    columns: List[str] = []          # for UNIQUE
+    expression: str = ""             # for CHECK
+
+
+@router.post("/tables/{table_name}/constraints", status_code=201)
+async def add_constraint(
+    table_name: str,
+    payload: ConstraintIn,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    ctype = payload.type.upper()
+    if ctype == "UNIQUE":
+        if not payload.columns:
+            raise HTTPException(400, "UNIQUE constraint requires at least one column")
+        cname = payload.constraint_name or f"uq_{table_name}_{'_'.join(payload.columns)}"
+        cols = ", ".join(f'"{c}"' for c in payload.columns)
+        ddl = f'ALTER TABLE "{table_name}" ADD CONSTRAINT "{cname}" UNIQUE ({cols})'
+    elif ctype == "CHECK":
+        expr = payload.expression.strip()
+        if not expr:
+            raise HTTPException(400, "CHECK constraint requires an expression")
+        cname = payload.constraint_name or f"chk_{table_name}_{abs(hash(expr)) % 10000:04d}"
+        ddl = f'ALTER TABLE "{table_name}" ADD CONSTRAINT "{cname}" CHECK ({expr})'
+    else:
+        raise HTTPException(400, f"Unsupported constraint type: {payload.type!r}. Use UNIQUE or CHECK.")
+    try:
+        await db.execute(text(ddl))
+        await db.commit()
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(400, f"Constraint failed: {str(e)[:400]}")
+    return {"constraint_name": cname, "ddl": ddl}
+
+
+class ModifyColumnIn(BaseModel):
+    is_nullable: Optional[bool] = None
+    default_value: Optional[str] = None
+    drop_default: bool = False
+
+
+@router.patch("/tables/{table_name}/columns/{col_name}")
+async def modify_column(
+    table_name: str,
+    col_name: str,
+    payload: ModifyColumnIn,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    if col_name in COMMON_COL_NAMES:
+        raise HTTPException(400, f"Cannot modify system column '{col_name}'")
+    statements = []
+    if payload.is_nullable is not None:
+        if payload.is_nullable:
+            statements.append(f'ALTER TABLE "{table_name}" ALTER COLUMN "{col_name}" DROP NOT NULL')
+        else:
+            statements.append(f'ALTER TABLE "{table_name}" ALTER COLUMN "{col_name}" SET NOT NULL')
+    if payload.drop_default:
+        statements.append(f'ALTER TABLE "{table_name}" ALTER COLUMN "{col_name}" DROP DEFAULT')
+    elif payload.default_value is not None:
+        statements.append(f'ALTER TABLE "{table_name}" ALTER COLUMN "{col_name}" SET DEFAULT \'{payload.default_value}\'')
+    if not statements:
+        return {"modified": col_name, "changes": []}
+    try:
+        for stmt in statements:
+            await db.execute(text(stmt))
+        await db.commit()
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(400, f"Modify column failed: {str(e)[:400]}")
+    return {"modified": col_name, "changes": statements}
+
+
+@router.post("/tables/{table_name}/indexes", status_code=201)
+async def add_index(
+    table_name: str,
+    payload: IndexIn,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    iname = payload.index_name or f"idx_{table_name}_{'_'.join(payload.columns)}"
+    unique = "UNIQUE " if payload.unique else ""
+    cols = ", ".join(f'"{c}"' for c in payload.columns)
+    using = f" USING {payload.index_type}" if payload.index_type != "BTREE" else ""
+    ddl = f'CREATE {unique}INDEX IF NOT EXISTS "{iname}" ON "{table_name}"{using} ({cols})'
+    try:
+        await db.execute(text(ddl))
+        await db.commit()
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(400, f"Index failed: {str(e)[:400]}")
+    return {"index_name": iname, "ddl": ddl}
+
+
+@router.delete("/tables/{table_name}/indexes/{index_name}")
+async def drop_index(
+    table_name: str,
+    index_name: str,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    try:
+        await db.execute(text(f'DROP INDEX IF EXISTS "{index_name}"'))
+        await db.commit()
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(400, str(e)[:300])
+    return {"dropped": index_name}
 
 
 # ─── Views ────────────────────────────────────────────────────────────────────
@@ -273,9 +543,8 @@ async def available_tables(db: AsyncSession = Depends(get_db), user=Depends(get_
         FROM information_schema.tables
         WHERE table_schema = 'public'
           AND table_type = 'BASE TABLE'
-        ORDER BY
-          CASE WHEN table_name LIKE 'tb_%' THEN 0 ELSE 1 END,
-          table_name
+          AND table_name LIKE 'tb_%'
+        ORDER BY table_name
         LIMIT 80
     """))
     tables = []
@@ -295,6 +564,64 @@ async def available_tables(db: AsyncSession = Depends(get_db), user=Depends(get_
 
 
 # ─── Field Library ────────────────────────────────────────────────────────────
+
+class FieldLibraryIn(BaseModel):
+    field_code: str
+    field_label: str
+    data_type: str
+    category: Optional[str] = None
+    is_required: bool = False
+    default_value: Optional[str] = None
+    help_text: Optional[str] = None
+    ui_widget: Optional[str] = None
+    order_hint: int = 0
+
+
+@router.post("/field-library", status_code=201)
+async def create_field_library(
+    payload: FieldLibraryIn,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    code = payload.field_code.strip().lower().replace(" ", "_")
+    if not code:
+        raise HTTPException(400, "field_code is required")
+
+    exists = await db.execute(
+        text("SELECT 1 FROM cfg_field_library WHERE field_code = :c"), {"c": code}
+    )
+    if exists.scalar():
+        raise HTTPException(400, f"Field '{code}' already exists in the library")
+
+    await db.execute(text("""
+        INSERT INTO cfg_field_library
+            (field_code, field_label, data_type, category, is_required,
+             default_value, help_text, ui_widget, order_hint,
+             show_in_form, show_in_list, is_common_field)
+        VALUES
+            (:code, :label, :dtype, :cat, :req,
+             :dv, :ht, :widget, :oh,
+             TRUE, FALSE, FALSE)
+    """), {
+        "code":   code,
+        "label":  payload.field_label.strip(),
+        "dtype":  payload.data_type.upper(),
+        "cat":    payload.category or None,
+        "req":    payload.is_required,
+        "dv":     payload.default_value or None,
+        "ht":     payload.help_text or None,
+        "widget": payload.ui_widget or None,
+        "oh":     payload.order_hint,
+    })
+    await db.commit()
+
+    row = await db.execute(
+        text("SELECT * FROM cfg_field_library WHERE field_code = :c"), {"c": code}
+    )
+    record = dict(row.mappings().fetchone())
+    record["sql_type"] = DATA_TYPE_SQL.get(record.get("data_type") or "", "TEXT")
+    return record
+
 
 @router.get("/field-library")
 async def get_field_library(db: AsyncSession = Depends(get_db), user=Depends(get_current_user)):

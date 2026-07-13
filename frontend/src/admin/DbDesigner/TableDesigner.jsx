@@ -1,10 +1,12 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from 'react-router-dom'
 import { dbDesignerApi } from '../../core/api/dbDesignerApi'
 import {
   Plus, Search, X, ChevronLeft, Database, Table2, Copy, Check,
   Columns, Hash, ToggleLeft, Calendar, Type, ArrowUpDown, Loader2,
   PenSquare, Rows, Filter, AlignLeft, FunctionSquare,
+  Trash2, Key, Zap, Link,
 } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -51,7 +53,7 @@ function sqlTypeBadge(sqlType) {
   )
 }
 
-function generateDdl(tableName, columns, includeIsActive = true, computedCols = []) {
+function generateDdl(tableName, columns, includeIsActive = true, computedCols = [], fks = [], indexes = []) {
   const tname = tableName ? (tableName.startsWith('tb_') ? tableName : `tb_${tableName.toLowerCase().replace(/\s+/g, '_')}`) : 'tb_your_table'
   const head = [
     '  id BIGSERIAL PRIMARY KEY',
@@ -75,7 +77,18 @@ function generateDdl(tableName, columns, includeIsActive = true, computedCols = 
     '  created_by INTEGER',
     '  updated_by INTEGER',
   ]
-  return `CREATE TABLE "${tname}" (\n${[...head, ...userCols, ...generatedCols, ...tail].join(',\n')}\n);`
+  const fkDefs = fks.filter(f => f.col && f.refTable).map(f => {
+    const cname = `fk_${tname}_${f.col}`
+    return `  CONSTRAINT "${cname}" FOREIGN KEY ("${f.col}") REFERENCES "${f.refTable}"("${f.refCol || 'id'}") ON DELETE ${f.onDelete || 'RESTRICT'}`
+  })
+  let sql = `CREATE TABLE "${tname}" (\n${[...head, ...userCols, ...generatedCols, ...fkDefs, ...tail].join(',\n')}\n);`
+  indexes.filter(i => i.cols?.length).forEach(i => {
+    const iname = i.name || `idx_${tname}_${i.cols.join('_')}`
+    const u = i.unique ? 'UNIQUE ' : ''
+    const using = i.type && i.type !== 'BTREE' ? ` USING ${i.type}` : ''
+    sql += `\nCREATE ${u}INDEX IF NOT EXISTS "${iname}" ON "${tname}"${using} (${i.cols.map(c => `"${c}"`).join(', ')});`
+  })
+  return sql
 }
 
 function generateAlterDdl(tableName, columns) {
@@ -172,6 +185,7 @@ function CategoryDropdown({ categories, value, onChange }) {
 // ─── Field Library Picker ─────────────────────────────────────────────────────
 
 function FieldLibraryPicker({ fields, selectedCodes, onAdd }) {
+  const navigate = useNavigate()
   const [search, setSearch] = useState('')
   const [cat, setCat] = useState('ALL')
 
@@ -191,7 +205,17 @@ function FieldLibraryPicker({ fields, selectedCodes, onAdd }) {
     <div className="flex flex-col h-full">
       {/* Header */}
       <div className="px-4 py-3 flex-shrink-0 border-b border-slate-100">
-        <p className="text-[11px] font-bold text-slate-500 uppercase tracking-widest mb-2">Field Library</p>
+        <div className="flex items-center justify-between mb-2">
+          <p className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">Field Library</p>
+          <button
+            onClick={() => navigate('/admin/field-library')}
+            title="Add new field to library"
+            className="w-6 h-6 rounded-lg flex items-center justify-center transition-all"
+            style={{ background: '#f1f5f9', color: '#64748b' }}
+          >
+            <Plus className="h-3.5 w-3.5" />
+          </button>
+        </div>
         <div className="relative">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
           <input
@@ -279,45 +303,120 @@ const SQL_TYPE_SUGGESTIONS = [
   'TEXT', 'VARCHAR(255)', 'BOOLEAN', 'DATE',
 ]
 
-const OPERATORS = ['+', '-', '*', '/', '(', ')']
+// token → colour
+function tokenStyle(t) {
+  const v = t.trim()
+  if (['+','-','*','/'].includes(v))                       return { bg:'#fef3c7', color:'#b45309' } // amber – arithmetic
+  if (['(',')'].includes(v))                                return { bg:'#fef9c3', color:'#854d0e' } // amber-dim – grouping
+  if (['>=','<=','>','<','=','<>','!='].includes(v))        return { bg:'#dbeafe', color:'#1d4ed8' } // blue – comparison
+  if (['AND','OR','NOT'].includes(v))                       return { bg:'#fce7f3', color:'#be185d' } // pink – logical
+  if (v === '||')                                           return { bg:'#e0f2fe', color:'#0369a1' } // sky – concat
+  if (v.endsWith('(') || ['ROUND','COALESCE','NULLIF','ABS','CEIL','FLOOR','GREATEST','LEAST','CASE WHEN','THEN','ELSE','END'].includes(v))
+                                                            return { bg:'#dcfce7', color:'#166534' } // green – function
+  return { bg:'#ede9fe', color:'#6d28d9' }                                                          // violet – column
+}
+
+const OP_GROUPS = [
+  {
+    label: 'Arithmetic',
+    ops: [
+      { label: '+',  val: ' + ' },
+      { label: '−',  val: ' - ' },
+      { label: '×',  val: ' * ' },
+      { label: '÷',  val: ' / ' },
+      { label: '(',  val: '('   },
+      { label: ')',  val: ')'   },
+    ],
+    style: { bg:'#fef3c7', color:'#b45309', border:'#fde68a' },
+  },
+  {
+    label: 'Comparison',
+    ops: [
+      { label: '≥',  val: ' >= ' },
+      { label: '≤',  val: ' <= ' },
+      { label: '>',  val: ' > '  },
+      { label: '<',  val: ' < '  },
+      { label: '=',  val: ' = '  },
+      { label: '≠',  val: ' <> ' },
+    ],
+    style: { bg:'#dbeafe', color:'#1d4ed8', border:'#bfdbfe' },
+  },
+  {
+    label: 'Logical',
+    ops: [
+      { label: 'AND', val: ' AND ' },
+      { label: 'OR',  val: ' OR '  },
+      { label: 'NOT', val: ' NOT ' },
+    ],
+    style: { bg:'#fce7f3', color:'#be185d', border:'#fbcfe8' },
+  },
+  {
+    label: 'Text',
+    ops: [
+      { label: '||', val: ' || ' },
+    ],
+    style: { bg:'#e0f2fe', color:'#0369a1', border:'#bae6fd' },
+  },
+  {
+    label: 'Functions',
+    ops: [
+      { label: 'ROUND(',    val: 'ROUND('    },
+      { label: 'ABS(',      val: 'ABS('      },
+      { label: 'CEIL(',     val: 'CEIL('     },
+      { label: 'FLOOR(',    val: 'FLOOR('    },
+      { label: 'COALESCE(', val: 'COALESCE(' },
+      { label: 'NULLIF(',   val: 'NULLIF('   },
+      { label: 'GREATEST(', val: 'GREATEST(' },
+      { label: 'LEAST(',    val: 'LEAST('    },
+      { label: 'CASE WHEN', val: ' CASE WHEN ' },
+      { label: 'THEN',      val: ' THEN '    },
+      { label: 'ELSE',      val: ' ELSE '    },
+      { label: 'END',       val: ' END '     },
+    ],
+    style: { bg:'#dcfce7', color:'#166534', border:'#bbf7d0' },
+  },
+]
 
 function ExpressionBuilder({ tokens, onAppend, onBackspace, onClear, availableCols }) {
-  const expression = tokens.join('')
   return (
-    <div className="space-y-2">
-      {/* Display */}
-      <div className="relative min-h-[36px] px-3 py-2 rounded-lg border border-violet-200 bg-white font-mono text-xs flex items-center gap-1 flex-wrap"
-        style={{ minHeight: 36 }}>
+    <div className="space-y-2.5">
+      {/* Expression display */}
+      <div className="relative min-h-[40px] px-3 py-2 rounded-xl border border-violet-200 bg-white font-mono text-xs flex items-start gap-1 flex-wrap"
+        style={{ minHeight: 40 }}>
         {tokens.length === 0
-          ? <span className="text-slate-300 select-none">Click columns and operators below…</span>
-          : tokens.map((t, i) => (
-            <span key={i}
-              className={`px-1 py-0.5 rounded text-[11px] ${
-                OPERATORS.includes(t.trim())
-                  ? 'bg-amber-100 text-amber-700 font-bold'
-                  : 'bg-violet-100 text-violet-700 font-semibold'
-              }`}>
-              {t}
-            </span>
-          ))
+          ? <span className="text-slate-300 select-none text-[11px]">Click columns and operators below to build…</span>
+          : tokens.map((t, i) => {
+              const s = tokenStyle(t)
+              return (
+                <span key={i} className="px-1.5 py-0.5 rounded text-[11px] font-semibold font-mono"
+                  style={{ background: s.bg, color: s.color }}>
+                  {t}
+                </span>
+              )
+            })
         }
         {tokens.length > 0 && (
-          <button onClick={onClear}
-            className="ml-auto text-[9px] text-slate-400 hover:text-red-400 px-1.5 py-0.5 rounded hover:bg-red-50 transition-colors flex-shrink-0">
-            Clear
-          </button>
+          <div className="ml-auto flex items-center gap-1.5 flex-shrink-0">
+            <button onClick={onBackspace}
+              className="text-[10px] font-bold px-1.5 py-0.5 rounded transition-colors hover:bg-red-50 hover:text-red-400 text-slate-400"
+              title="Remove last token">⌫</button>
+            <button onClick={onClear}
+              className="text-[9px] px-1.5 py-0.5 rounded transition-colors hover:bg-red-50 hover:text-red-400 text-slate-400">
+              Clear
+            </button>
+          </div>
         )}
       </div>
 
       {/* Column chips */}
       {availableCols.length > 0 ? (
         <div>
-          <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Columns</p>
+          <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Columns</p>
           <div className="flex flex-wrap gap-1.5">
             {availableCols.map(col => (
               <button key={col.field_code} type="button"
                 onClick={() => onAppend(col.field_code)}
-                className="flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-mono font-semibold transition-all hover:scale-105"
+                className="px-2 py-1 rounded-lg text-[10px] font-mono font-semibold transition-all hover:scale-105"
                 style={{ background: '#ede9fe', color: '#6d28d9', border: '1px solid #ddd6fe' }}>
                 {col.field_code}
               </button>
@@ -330,26 +429,29 @@ function ExpressionBuilder({ tokens, onAppend, onBackspace, onClear, availableCo
         </p>
       )}
 
-      {/* Operators + backspace */}
-      <div>
-        <p className="text-[9px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Operators</p>
-        <div className="flex items-center gap-1.5">
-          {OPERATORS.map(op => (
-            <button key={op} type="button"
-              onClick={() => onAppend(` ${op} `)}
-              className="w-8 h-8 rounded-lg text-sm font-bold transition-all hover:scale-110"
-              style={{ background: '#fef3c7', color: '#b45309', border: '1px solid #fde68a' }}>
-              {op}
-            </button>
-          ))}
-          <div className="w-px h-6 bg-slate-200 mx-1" />
-          <button type="button" onClick={onBackspace}
-            className="px-2.5 h-8 rounded-lg text-[11px] font-bold transition-all hover:scale-105"
-            style={{ background: '#fee2e2', color: '#dc2626', border: '1px solid #fecaca' }}
-            title="Remove last token">
-            ⌫
-          </button>
-        </div>
+      {/* Operator groups */}
+      <div className="space-y-1.5">
+        {OP_GROUPS.map(group => (
+          <div key={group.label} className="flex items-center gap-2">
+            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider w-16 flex-shrink-0">
+              {group.label}
+            </span>
+            <div className="flex flex-wrap gap-1">
+              {group.ops.map(op => (
+                <button key={op.label} type="button"
+                  onClick={() => onAppend(op.val)}
+                  className="px-2 h-7 rounded-lg text-[11px] font-bold font-mono transition-all hover:scale-105"
+                  style={{
+                    background: group.style.bg,
+                    color:      group.style.color,
+                    border:     `1px solid ${group.style.border}`,
+                  }}>
+                  {op.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   )
@@ -504,14 +606,589 @@ function ComputedColSection({ computedCols, setComputedCols, availableCols }) {
   )
 }
 
+// ─── Generic Searchable Select ────────────────────────────────────────────────
+
+function SearchableSelect({ options, value, onChange, placeholder = 'Select…' }) {
+  const [open, setOpen] = useState(false)
+  const [q, setQ]       = useState('')
+  const ref             = useRef(null)
+  const inputRef        = useRef(null)
+
+  useEffect(() => { if (open) setTimeout(() => inputRef.current?.focus(), 40) }, [open])
+  useEffect(() => {
+    const h = e => { if (!ref.current?.contains(e.target)) setOpen(false) }
+    document.addEventListener('mousedown', h)
+    return () => document.removeEventListener('mousedown', h)
+  }, [])
+
+  const visible = options.filter(o => !q || o.toLowerCase().includes(q.toLowerCase()))
+
+  return (
+    <div ref={ref} className="relative">
+      <button type="button" onClick={() => setOpen(v => !v)}
+        className="w-full flex items-center justify-between px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-slate-50 hover:border-emerald-400 transition-colors focus:outline-none"
+        style={open ? { borderColor: '#10b981', boxShadow: '0 0 0 2px rgba(16,185,129,0.12)' } : {}}>
+        <span className={value ? 'text-slate-700 font-medium' : 'text-slate-400'}>{value || placeholder}</span>
+        <svg className="h-3.5 w-3.5 text-slate-400" style={{ transform: open ? 'rotate(180deg)' : '' }}
+          viewBox="0 0 20 20" fill="currentColor">
+          <path fillRule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" />
+        </svg>
+      </button>
+      {open && (
+        <div className="absolute z-50 mt-1 w-full rounded-xl border border-slate-200 bg-white shadow-lg overflow-hidden"
+          style={{ boxShadow: '0 8px 24px rgba(0,0,0,0.1)' }}>
+          <div className="p-2 border-b border-slate-100">
+            <div className="relative">
+              <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3 w-3 text-slate-400" />
+              <input ref={inputRef} value={q} onChange={e => setQ(e.target.value)} placeholder="Search…"
+                className="w-full pl-6 pr-2 py-1 text-[11px] rounded-md border border-slate-200 bg-slate-50 focus:outline-none focus:border-emerald-400" />
+            </div>
+          </div>
+          <div className="max-h-44 overflow-y-auto py-1" style={{ scrollbarWidth: 'thin' }}>
+            {visible.length === 0
+              ? <p className="text-[11px] text-slate-400 text-center py-3">No match</p>
+              : visible.map(o => (
+                <button key={o} type="button" onClick={() => { onChange(o); setOpen(false); setQ('') }}
+                  className="w-full text-left px-3 py-1.5 text-[11px] hover:bg-emerald-50 transition-colors"
+                  style={value === o ? { background: '#f0fdf4', color: '#059669', fontWeight: 600 } : { color: '#334155' }}>
+                  {o}
+                  {value === o && <span className="float-right text-emerald-500">✓</span>}
+                </button>
+              ))
+            }
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ─── FK Form (shared between create and edit modes) ───────────────────────────
+
+const ON_DELETE_OPTS = ['RESTRICT', 'CASCADE', 'SET NULL', 'NO ACTION']
+
+function FKForm({ availableCols, allTableNames, onAdd, onCancel }) {
+  const [col, setCol]       = useState('')
+  const [refTable, setRef]  = useState('')
+  const [refCol, setRefCol] = useState('id')
+  const [onDel, setOnDel]   = useState('RESTRICT')
+
+  const { data: refColsData } = useQuery({
+    queryKey: ['db-designer-cols', refTable],
+    queryFn: () => dbDesignerApi.getColumns(refTable),
+    enabled: !!refTable,
+    select: d => d.columns.map(c => c.column_name),
+  })
+  const refCols = refColsData || ['id']
+
+  const submit = () => {
+    if (!col)      { toast.error('Select a column'); return }
+    if (!refTable) { toast.error('Select reference table'); return }
+    onAdd({ col, refTable, refCol, onDelete: onDel })
+    setCol(''); setRef(''); setRefCol('id'); setOnDel('RESTRICT')
+  }
+
+  const cls = 'w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-100'
+
+  return (
+    <div className="rounded-xl border border-blue-200 bg-blue-50/30 p-4 space-y-3">
+      <p className="text-[10px] text-blue-600 font-bold uppercase tracking-wider">FOREIGN KEY CONSTRAINT</p>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="text-[10px] font-semibold text-slate-500 mb-1 block">Column</label>
+          <select value={col} onChange={e => setCol(e.target.value)} className={cls}>
+            <option value="">— select —</option>
+            {availableCols.map(c => (
+              <option key={c.field_code || c.column_name} value={c.field_code || c.column_name}>
+                {c.field_code || c.column_name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="text-[10px] font-semibold text-slate-500 mb-1 block">On Delete</label>
+          <select value={onDel} onChange={e => setOnDel(e.target.value)} className={cls}>
+            {ON_DELETE_OPTS.map(o => <option key={o}>{o}</option>)}
+          </select>
+        </div>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div>
+          <label className="text-[10px] font-semibold text-slate-500 mb-1 block">References Table</label>
+          <SearchableSelect options={allTableNames} value={refTable}
+            onChange={v => { setRef(v); setRefCol('id') }} placeholder="Select table…" />
+        </div>
+        <div>
+          <label className="text-[10px] font-semibold text-slate-500 mb-1 block">References Column</label>
+          <select value={refCol} onChange={e => setRefCol(e.target.value)} className={cls} disabled={!refTable}>
+            {refCols.map(c => <option key={c}>{c}</option>)}
+          </select>
+        </div>
+      </div>
+      <div className="flex gap-2">
+        <button onClick={submit}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold text-white"
+          style={{ background: 'linear-gradient(135deg,#2563eb,#1d4ed8)' }}>
+          <Link className="h-3 w-3" /> Add FK
+        </button>
+        {onCancel && (
+          <button onClick={onCancel} className="px-3 py-1.5 rounded-lg text-[11px] text-slate-500 hover:bg-slate-100">Cancel</button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ─── Index Form (shared) ──────────────────────────────────────────────────────
+
+const INDEX_TYPES = ['BTREE', 'HASH', 'GIN', 'GIST']
+
+function IndexForm({ availableCols, tableName, onAdd, onCancel }) {
+  const [selCols, setSelCols] = useState([])
+  const [type, setType]       = useState('BTREE')
+  const [unique, setUnique]   = useState(false)
+
+  const toggle = code => setSelCols(p => p.includes(code) ? p.filter(c => c !== code) : [...p, code])
+
+  const submit = () => {
+    if (!selCols.length) { toast.error('Select at least one column'); return }
+    const name = `idx_${tableName || 'tbl'}_${selCols.join('_')}`
+    onAdd({ cols: selCols, type, unique, name })
+    setSelCols([]); setType('BTREE'); setUnique(false)
+  }
+
+  const cls = 'px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:outline-none focus:border-amber-400'
+
+  return (
+    <div className="rounded-xl border border-amber-200 bg-amber-50/30 p-4 space-y-3">
+      <p className="text-[10px] text-amber-600 font-bold uppercase tracking-wider">CREATE INDEX</p>
+      <div>
+        <label className="text-[10px] font-semibold text-slate-500 mb-1.5 block">Columns (click to select)</label>
+        {availableCols.length === 0
+          ? <p className="text-[11px] text-slate-400 italic">Add columns first</p>
+          : (
+            <div className="flex flex-wrap gap-1.5">
+              {availableCols.map(c => {
+                const code = c.field_code || c.column_name
+                const on = selCols.includes(code)
+                return (
+                  <button key={code} type="button" onClick={() => toggle(code)}
+                    className="px-2 py-1 rounded-lg text-[10px] font-mono font-semibold transition-all"
+                    style={on
+                      ? { background: '#fef3c7', color: '#b45309', border: '1px solid #fde68a' }
+                      : { background: '#f8fafc', color: '#64748b', border: '1px solid #e2e8f0' }}>
+                    {code}
+                    {on && ' ✓'}
+                  </button>
+                )
+              })}
+            </div>
+          )
+        }
+      </div>
+      <div className="flex items-center gap-3">
+        <div>
+          <label className="text-[10px] font-semibold text-slate-500 mb-1 block">Type</label>
+          <select value={type} onChange={e => setType(e.target.value)} className={cls}>
+            {INDEX_TYPES.map(t => <option key={t}>{t}</option>)}
+          </select>
+        </div>
+        <div className="flex items-center gap-2 mt-4">
+          <button type="button" onClick={() => setUnique(v => !v)}
+            className="w-8 h-4 rounded-full transition-all relative"
+            style={{ background: unique ? '#f59e0b' : '#e2e8f0' }}>
+            <span className="absolute top-0.5 w-3 h-3 bg-white rounded-full shadow transition-all"
+              style={{ left: unique ? '18px' : '2px' }} />
+          </button>
+          <span className="text-[11px] text-slate-600 font-medium">Unique</span>
+        </div>
+      </div>
+      <div className="flex gap-2">
+        <button onClick={submit}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold text-white"
+          style={{ background: 'linear-gradient(135deg,#d97706,#b45309)' }}>
+          <Zap className="h-3 w-3" /> Add Index
+        </button>
+        {onCancel && (
+          <button onClick={onCancel} className="px-3 py-1.5 rounded-lg text-[11px] text-slate-500 hover:bg-slate-100">Cancel</button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// ─── Constraint Manager (FK + UNIQUE + CHECK unified) ────────────────────────
+
+const CONSTRAINT_COLORS = {
+  FK:     { bg: '#eff6ff', border: '#bfdbfe', text: '#2563eb', badge: '#dbeafe' },
+  UNIQUE: { bg: '#f5f3ff', border: '#ddd6fe', text: '#7c3aed', badge: '#ede9fe' },
+  CHECK:  { bg: '#fefce8', border: '#fde68a', text: '#b45309', badge: '#fef3c7' },
+}
+
+function ConstraintBadge({ type }) {
+  const c = CONSTRAINT_COLORS[type] || CONSTRAINT_COLORS.FK
+  return (
+    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full flex-shrink-0"
+      style={{ background: c.badge, color: c.text }}>
+      {type}
+    </span>
+  )
+}
+
+function ConstraintAddForm({ existingCols, allTableNames, onAddFk, onAddConstraint, onCancel }) {
+  const [type, setType] = useState('FK')
+  const cls = 'w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:outline-none focus:border-blue-400'
+
+  // UNIQUE state
+  const [uniqCols, setUniqCols] = useState([])
+  const toggleUniq = col => setUniqCols(p => p.includes(col) ? p.filter(c => c !== col) : [...p, col])
+
+  // CHECK state
+  const [checkExpr, setCheckExpr] = useState('')
+
+  const userCols = (existingCols || []).filter(c =>
+    !['id','tenant_id','entity_id','branch_id','is_active','created_at','updated_at','created_by','updated_by'].includes(c.column_name)
+  )
+
+  const submit = () => {
+    if (type === 'FK') {
+      onAddFk()   // FKForm handles its own submit — this path shouldn't fire
+    } else if (type === 'UNIQUE') {
+      if (!uniqCols.length) { toast.error('Select at least one column'); return }
+      onAddConstraint({ type: 'UNIQUE', columns: uniqCols })
+      setUniqCols([])
+    } else if (type === 'CHECK') {
+      if (!checkExpr.trim()) { toast.error('Enter a CHECK expression'); return }
+      onAddConstraint({ type: 'CHECK', expression: checkExpr.trim() })
+      setCheckExpr('')
+    }
+  }
+
+  const typeColors = { FK: '#2563eb', UNIQUE: '#7c3aed', CHECK: '#b45309' }
+
+  return (
+    <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-3">
+      {/* Type selector */}
+      <div>
+        <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5 block">Constraint Type</label>
+        <div className="flex gap-1.5">
+          {['FK', 'UNIQUE', 'CHECK'].map(t => (
+            <button key={t} type="button" onClick={() => setType(t)}
+              className="px-3 py-1 rounded-lg text-[11px] font-bold transition-all"
+              style={type === t
+                ? { background: typeColors[t], color: '#fff' }
+                : { background: '#f1f5f9', color: '#64748b' }}>
+              {t === 'FK' ? 'Foreign Key' : t}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {type === 'FK' && (
+        <FKForm availableCols={userCols} allTableNames={allTableNames} onAdd={onAddFk} onCancel={null} />
+      )}
+
+      {type === 'UNIQUE' && (
+        <div className="space-y-3">
+          <div>
+            <label className="text-[10px] font-semibold text-slate-500 mb-1.5 block">Columns (click to select)</label>
+            {userCols.length === 0
+              ? <p className="text-[11px] text-slate-400 italic">No user columns available</p>
+              : <div className="flex flex-wrap gap-1.5">
+                  {userCols.map(c => {
+                    const on = uniqCols.includes(c.column_name)
+                    return (
+                      <button key={c.column_name} type="button" onClick={() => toggleUniq(c.column_name)}
+                        className="px-2 py-1 rounded-lg text-[10px] font-mono font-semibold transition-all"
+                        style={on
+                          ? { background: '#ede9fe', color: '#6d28d9', border: '1px solid #ddd6fe' }
+                          : { background: '#f8fafc', color: '#64748b', border: '1px solid #e2e8f0' }}>
+                        {c.column_name}{on && ' ✓'}
+                      </button>
+                    )
+                  })}
+                </div>
+            }
+          </div>
+          <div className="flex gap-2">
+            <button onClick={submit}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold text-white"
+              style={{ background: 'linear-gradient(135deg,#7c3aed,#6d28d9)' }}>
+              <Plus className="h-3 w-3" /> Add UNIQUE
+            </button>
+            <button onClick={onCancel} className="px-3 py-1.5 rounded-lg text-[11px] text-slate-500 hover:bg-slate-100">Cancel</button>
+          </div>
+        </div>
+      )}
+
+      {type === 'CHECK' && (
+        <div className="space-y-3">
+          <div>
+            <label className="text-[10px] font-semibold text-slate-500 mb-1 block">Expression</label>
+            <input value={checkExpr} onChange={e => setCheckExpr(e.target.value)}
+              placeholder="e.g. amount > 0 OR status IN ('A','B')"
+              className={cls + ' font-mono'} />
+            <p className="text-[9px] text-slate-400 mt-1">Will be wrapped in CHECK (...)</p>
+          </div>
+          <div className="flex gap-2">
+            <button onClick={submit}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold text-white"
+              style={{ background: 'linear-gradient(135deg,#d97706,#b45309)' }}>
+              <Plus className="h-3 w-3" /> Add CHECK
+            </button>
+            <button onClick={onCancel} className="px-3 py-1.5 rounded-lg text-[11px] text-slate-500 hover:bg-slate-100">Cancel</button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ConstraintManager({ tableName, existingCols, allTableNames }) {
+  const qc = useQueryClient()
+  const { data: meta = { foreign_keys: [], unique_constraints: [], check_constraints: [] }, isLoading } = useQuery({
+    queryKey: ['db-designer-meta', tableName],
+    queryFn: () => dbDesignerApi.getTableMeta(tableName),
+  })
+  const [showForm, setShowForm] = useState(false)
+
+  const addFkMut = useMutation({
+    mutationFn: p => dbDesignerApi.addForeignKey(tableName, { column: p.col, ref_table: p.refTable, ref_column: p.refCol, on_delete: p.onDelete }),
+    onSuccess: () => { toast.success('Foreign key added'); qc.invalidateQueries({ queryKey: ['db-designer-meta', tableName] }); setShowForm(false) },
+    onError: e => toast.error(e.response?.data?.detail || 'FK failed'),
+  })
+  const addConMut = useMutation({
+    mutationFn: p => dbDesignerApi.addConstraint(tableName, p),
+    onSuccess: (_, p) => { toast.success(`${p.type} constraint added`); qc.invalidateQueries({ queryKey: ['db-designer-meta', tableName] }); setShowForm(false) },
+    onError: e => toast.error(e.response?.data?.detail || 'Constraint failed'),
+  })
+  const dropMut = useMutation({
+    mutationFn: cname => dbDesignerApi.dropConstraint(tableName, cname),
+    onSuccess: () => { toast.success('Constraint dropped'); qc.invalidateQueries({ queryKey: ['db-designer-meta', tableName] }) },
+    onError: e => toast.error(e.response?.data?.detail || 'Drop failed'),
+  })
+
+  const allConstraints = [
+    ...(meta.foreign_keys || []).map(r => ({
+      key: r.constraint_name, type: 'FK', name: r.constraint_name,
+      detail: `${r.column_name} → ${r.ref_table}(${r.ref_column}) ON DELETE ${r.on_delete}`,
+    })),
+    ...(meta.unique_constraints || []).map(r => ({
+      key: r.constraint_name, type: 'UNIQUE', name: r.constraint_name,
+      detail: `(${r.columns})`,
+    })),
+    ...(meta.check_constraints || []).map(r => ({
+      key: r.constraint_name, type: 'CHECK', name: r.constraint_name,
+      detail: r.check_clause,
+    })),
+  ]
+
+  return (
+    <div className="space-y-4">
+      {isLoading ? <p className="text-[11px] text-slate-400">Loading…</p> : (
+        allConstraints.length === 0
+          ? <p className="text-[11px] text-slate-400 italic">No constraints defined</p>
+          : <div className="rounded-xl overflow-hidden border border-slate-200">
+              {allConstraints.map(c => {
+                const clr = CONSTRAINT_COLORS[c.type] || CONSTRAINT_COLORS.FK
+                return (
+                  <div key={c.key} className="flex items-center gap-3 px-4 py-2.5 border-b border-slate-100"
+                    style={{ background: clr.bg + '55' }}>
+                    <ConstraintBadge type={c.type} />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-[11px] font-mono font-semibold text-slate-700 truncate">{c.name}</p>
+                      <p className="text-[10px] text-slate-500 truncate">{c.detail}</p>
+                    </div>
+                    <button onClick={() => { if (window.confirm(`Drop "${c.name}"?`)) dropMut.mutate(c.name) }}
+                      className="w-6 h-6 rounded-lg flex items-center justify-center text-slate-300 hover:text-red-400 hover:bg-red-50 transition-all">
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
+      )}
+      {showForm
+        ? <ConstraintAddForm
+            existingCols={existingCols}
+            allTableNames={allTableNames}
+            onAddFk={p => addFkMut.mutate(p)}
+            onAddConstraint={p => addConMut.mutate(p)}
+            onCancel={() => setShowForm(false)}
+          />
+        : <button onClick={() => setShowForm(true)}
+            className="flex items-center gap-1.5 text-[11px] font-semibold px-3 py-1.5 rounded-lg transition-all"
+            style={{ background: '#eff6ff', color: '#2563eb', border: '1px solid #bfdbfe' }}>
+            <Plus className="h-3 w-3" /> Add Constraint
+          </button>
+      }
+    </div>
+  )
+}
+
+// ─── Index Manager (edit mode) ────────────────────────────────────────────────
+
+function IndexManager({ tableName, existingCols }) {
+  const qc = useQueryClient()
+  const { data: meta = { indexes: [] }, isLoading } = useQuery({
+    queryKey: ['db-designer-meta', tableName],
+    queryFn: () => dbDesignerApi.getTableMeta(tableName),
+  })
+  const [showForm, setShowForm] = useState(false)
+
+  const addMut = useMutation({
+    mutationFn: p => dbDesignerApi.addIndex(tableName, { columns: p.cols, index_type: p.type, unique: p.unique, index_name: p.name }),
+    onSuccess: () => { toast.success('Index created'); qc.invalidateQueries({ queryKey: ['db-designer-meta', tableName] }); setShowForm(false) },
+    onError: e => toast.error(e.response?.data?.detail || 'Index failed'),
+  })
+  const dropMut = useMutation({
+    mutationFn: iname => dbDesignerApi.dropIndex(tableName, iname),
+    onSuccess: () => { toast.success('Index dropped'); qc.invalidateQueries({ queryKey: ['db-designer-meta', tableName] }) },
+    onError: e => toast.error(e.response?.data?.detail || 'Drop failed'),
+  })
+
+  const idxCols = existingCols || []
+
+  return (
+    <div className="space-y-4">
+      {isLoading ? <p className="text-[11px] text-slate-400">Loading…</p> : (
+        meta.indexes.length === 0
+          ? <p className="text-[11px] text-slate-400 italic">No indexes defined</p>
+          : <div className="rounded-xl overflow-hidden border border-amber-100">
+              {meta.indexes.map(idx => (
+                <div key={idx.indexname} className="flex items-center gap-3 px-4 py-2.5 border-b border-amber-50 bg-amber-50/30">
+                  <Zap className="h-3.5 w-3.5 text-amber-500 flex-shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[11px] font-mono font-semibold text-slate-700 truncate">{idx.indexname}</p>
+                    <p className="text-[10px] text-slate-400 font-mono truncate">{idx.indexdef}</p>
+                  </div>
+                  <button onClick={() => { if (window.confirm(`Drop index "${idx.indexname}"?`)) dropMut.mutate(idx.indexname) }}
+                    className="w-6 h-6 rounded-lg flex items-center justify-center text-slate-300 hover:text-red-400 hover:bg-red-50 transition-all">
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+      )}
+      {showForm
+        ? <IndexForm availableCols={idxCols} tableName={tableName} onAdd={p => addMut.mutate(p)} onCancel={() => setShowForm(false)} />
+        : <button onClick={() => setShowForm(true)}
+            className="flex items-center gap-1.5 text-[11px] font-semibold px-3 py-1.5 rounded-lg transition-all"
+            style={{ background: '#fffbeb', color: '#b45309', border: '1px solid #fde68a' }}>
+            <Plus className="h-3 w-3" /> Add Index
+          </button>
+      }
+    </div>
+  )
+}
+
+// ─── Editable Column List (existing columns in edit mode) ────────────────────
+
+const COMMON_COL_SET = new Set(['id','tenant_id','entity_id','branch_id','is_active','created_at','updated_at','created_by','updated_by'])
+
+function EditableColumnRow({ tableName, col }) {
+  const qc = useQueryClient()
+  const [nullable, setNullable] = useState(col.is_nullable === 'YES')
+  const [defVal, setDefVal]     = useState(col.column_default || '')
+  const [dirty, setDirty]       = useState(false)
+
+  const mut = useMutation({
+    mutationFn: payload => dbDesignerApi.modifyColumn(tableName, col.column_name, payload),
+    onSuccess: () => {
+      toast.success(`${col.column_name} updated`)
+      qc.invalidateQueries({ queryKey: ['db-designer-cols', tableName] })
+      setDirty(false)
+    },
+    onError: e => toast.error(e.response?.data?.detail || 'Modify failed'),
+  })
+
+  const origNullable = col.is_nullable === 'YES'
+  const origDef      = col.column_default || ''
+
+  const save = () => {
+    const payload = {}
+    if (nullable !== origNullable) payload.is_nullable = nullable
+    if (defVal !== origDef) {
+      if (defVal === '') payload.drop_default = true
+      else payload.default_value = defVal
+    }
+    mut.mutate(payload)
+  }
+
+  return (
+    <div className="grid grid-cols-12 gap-2 px-4 py-2.5 items-center border-b border-blue-50 hover:bg-blue-50/20 transition-colors">
+      <div className="col-span-4">
+        <p className="text-[11px] font-mono font-semibold text-slate-600 truncate">{col.column_name}</p>
+        <p className="text-[9px] text-slate-400 truncate">{col.data_type}</p>
+      </div>
+      {/* Nullable toggle */}
+      <div className="col-span-3 flex items-center gap-1.5">
+        <button type="button"
+          onClick={() => { setNullable(v => !v); setDirty(true) }}
+          className="w-8 h-4 rounded-full transition-all relative flex-shrink-0"
+          style={{ background: nullable ? '#10b981' : '#e2e8f0' }}>
+          <span className="absolute top-0.5 w-3 h-3 bg-white rounded-full shadow transition-all"
+            style={{ left: nullable ? '18px' : '2px' }} />
+        </button>
+        <span className="text-[9px] text-slate-400">{nullable ? 'nullable' : 'NOT NULL'}</span>
+      </div>
+      {/* Default value */}
+      <div className="col-span-4">
+        <input value={defVal} onChange={e => { setDefVal(e.target.value); setDirty(true) }}
+          placeholder="default…"
+          className="w-full text-[10px] px-2 py-1 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-blue-300 font-mono" />
+      </div>
+      {/* Save button */}
+      <div className="col-span-1 flex justify-end">
+        {dirty && (
+          <button onClick={save} disabled={mut.isPending}
+            className="w-6 h-6 rounded-lg flex items-center justify-center transition-all disabled:opacity-50"
+            style={{ background: '#dbeafe', color: '#2563eb' }}
+            title="Save changes">
+            {mut.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function EditableColumnList({ tableName, existingCols }) {
+  const userCols = (existingCols || []).filter(c => !COMMON_COL_SET.has(c.column_name))
+  if (userCols.length === 0) return null
+  return (
+    <div>
+      <label className="text-[11px] font-bold text-slate-500 uppercase tracking-widest mb-2 block flex items-center gap-1.5">
+        <span className="w-1.5 h-1.5 rounded-full bg-blue-400" />
+        Existing Columns
+        <span className="text-[9px] font-normal text-slate-400 ml-1">— toggle nullable or change default, then click ✓</span>
+      </label>
+      <div className="rounded-xl overflow-hidden border border-blue-100 bg-white">
+        <div className="grid grid-cols-12 gap-2 px-4 py-2 bg-blue-50/60 border-b border-blue-100 text-[9px] font-bold text-slate-400 uppercase tracking-widest">
+          <div className="col-span-4">Column</div>
+          <div className="col-span-3">Nullable</div>
+          <div className="col-span-4">Default</div>
+          <div className="col-span-1" />
+        </div>
+        {userCols.map(col => (
+          <EditableColumnRow key={col.column_name} tableName={tableName} col={col} />
+        ))}
+      </div>
+    </div>
+  )
+}
+
 // ─── Table Editor ─────────────────────────────────────────────────────────────
 
-function TableEditor({ tableName: editTableName, existingCols, fields, onSave, onBack, isSaving }) {
+function TableEditor({ tableName: editTableName, existingCols, fields, onSave, onBack, onDrop, isSaving, allTables = [] }) {
   const isEdit = !!editTableName
   const [name, setName] = useState(editTableName || '')
   const [columns, setColumns] = useState([])
   const [computedCols, setComputedCols] = useState([])
+  const [fks, setFks] = useState([])
+  const [indexes, setIndexes] = useState([])
   const [activeTab, setActiveTab] = useState('design')
+  const [editSubTab, setEditSubTab] = useState('columns') // 'columns' | 'fk' | 'indexes'
   const [includeIsActive, setIncludeIsActive] = useState(true)
 
   const existingCodeSet = useMemo(() => new Set((existingCols || []).map(c => c.column_name)), [existingCols])
@@ -529,13 +1206,18 @@ function TableEditor({ tableName: editTableName, existingCols, fields, onSave, o
 
   const ddl = useMemo(() => {
     if (isEdit) return generateAlterDdl(editTableName, columns)
-    return generateDdl(name, columns, includeIsActive, computedCols)
-  }, [isEdit, editTableName, name, columns, includeIsActive, computedCols])
+    return generateDdl(name, columns, includeIsActive, computedCols, fks, indexes)
+  }, [isEdit, editTableName, name, columns, includeIsActive, computedCols, fks, indexes])
 
   const handleSave = () => {
     if (!isEdit && !name.trim()) { toast.error('Enter a table name'); return }
     if (columns.length === 0) { toast.error('Add at least one column'); return }
-    onSave(isEdit ? null : name.trim(), columns, includeIsActive, computedCols)
+    onSave(isEdit ? null : name.trim(), columns, includeIsActive, computedCols, fks, indexes)
+  }
+
+  const handleDrop = () => {
+    if (!window.confirm(`Drop table "${editTableName}"? This cannot be undone.`)) return
+    onDrop?.(editTableName)
   }
 
   return (
@@ -568,6 +1250,13 @@ function TableEditor({ tableName: editTableName, existingCols, fields, onSave, o
             </button>
           ))}
         </div>
+        {isEdit && (
+          <button onClick={handleDrop}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[12px] font-bold transition-all"
+            style={{ background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca' }}>
+            <Trash2 className="h-3.5 w-3.5" /> Drop Table
+          </button>
+        )}
         <button onClick={handleSave} disabled={isSaving}
           className="flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-[12px] font-bold text-white transition-all disabled:opacity-50"
           style={{ background: 'linear-gradient(135deg,#059669,#0d9488)', boxShadow: '0 2px 8px rgba(5,150,105,0.3)' }}>
@@ -589,7 +1278,36 @@ function TableEditor({ tableName: editTableName, existingCols, fields, onSave, o
 
         {/* Right: table canvas or DDL */}
         <div className="flex-1 overflow-y-auto p-6" style={{ background: '#f8fafc' }}>
-          {activeTab === 'design' ? (
+          {/* Edit sub-tabs (Columns / FK / Indexes) — only in edit mode, design tab */}
+          {isEdit && activeTab === 'design' && (
+            <div className="max-w-2xl mx-auto mb-4">
+              <div className="flex gap-0.5 p-0.5 rounded-xl bg-slate-100 w-fit">
+                {[
+                  { id: 'columns',     label: 'Columns',     icon: Columns },
+                  { id: 'constraints', label: 'Constraints', icon: Key },
+                  { id: 'indexes',     label: 'Indexes',     icon: Zap },
+                ].map(({ id, label, icon: Icon }) => (
+                  <button key={id} onClick={() => setEditSubTab(id)}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-all"
+                    style={editSubTab === id
+                      ? { background: '#fff', color: '#1e293b', boxShadow: '0 1px 3px rgba(0,0,0,0.08)' }
+                      : { color: '#64748b' }}>
+                    <Icon className="h-3 w-3" /> {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {isEdit && activeTab === 'design' && editSubTab === 'constraints' ? (
+            <div className="max-w-2xl mx-auto">
+              <ConstraintManager tableName={editTableName} existingCols={existingCols} allTableNames={allTables.map(t => t.table_name)} />
+            </div>
+          ) : isEdit && activeTab === 'design' && editSubTab === 'indexes' ? (
+            <div className="max-w-2xl mx-auto">
+              <IndexManager tableName={editTableName} existingCols={existingCols?.filter(c => !['id','tenant_id','entity_id','branch_id','is_active','created_at','updated_at','created_by','updated_by'].includes(c.column_name))} />
+            </div>
+          ) : activeTab === 'design' ? (
             <div className="max-w-2xl mx-auto space-y-5">
               {/* Table name (only for create) */}
               {!isEdit && (
@@ -723,23 +1441,9 @@ function TableEditor({ tableName: editTableName, existingCols, fields, onSave, o
                 </div>
               </div>
 
-              {/* Existing columns (edit mode) */}
+              {/* Existing columns (editable in edit mode) */}
               {isEdit && existingCols?.length > 0 && (
-                <div>
-                  <label className="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-2 block flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-blue-300" />
-                    Existing Columns (locked)
-                  </label>
-                  <div className="rounded-xl overflow-hidden border border-blue-100">
-                    {existingCols.filter(c => !COMMON_COLS.map(cc => cc.column_name).includes(c.column_name)).map(col => (
-                      <div key={col.column_name} className="flex items-center px-4 py-2 border-b border-blue-50 bg-blue-50/30">
-                        <span className="text-[11px] font-mono text-slate-500 w-32 flex-shrink-0">{col.column_name}</span>
-                        <span className="text-[10px] text-slate-400 flex-1">{col.data_type}</span>
-                        <span className="text-[9px] text-slate-300">{col.is_nullable === 'YES' ? 'nullable' : 'NOT NULL'}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                <EditableColumnList tableName={editTableName} existingCols={existingCols} />
               )}
             </div>
           ) : (
@@ -755,7 +1459,12 @@ function TableEditor({ tableName: editTableName, existingCols, fields, onSave, o
 
 // ─── Table List ───────────────────────────────────────────────────────────────
 
-function TableCard({ table, onClick }) {
+function TableCard({ table, onClick, onDrop }) {
+  const handleDrop = (e) => {
+    e.stopPropagation()
+    if (!window.confirm(`Drop table "${table.table_name}"?\nThis cannot be undone.`)) return
+    onDrop?.(table.table_name)
+  }
   return (
     <button onClick={onClick}
       className="group bg-white rounded-xl border border-slate-200 hover:border-emerald-300 hover:shadow-md transition-all text-left overflow-hidden"
@@ -766,7 +1475,13 @@ function TableCard({ table, onClick }) {
             style={{ background: '#d1fae5' }}>
             <Table2 className="h-4 w-4 text-emerald-600" />
           </div>
-          <PenSquare className="h-3.5 w-3.5 text-slate-300 group-hover:text-emerald-500 transition-colors" />
+          <div className="flex items-center gap-1.5">
+            <button onClick={handleDrop}
+              className="w-6 h-6 rounded-lg flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all text-slate-300 hover:text-red-400 hover:bg-red-50">
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+            <PenSquare className="h-3.5 w-3.5 text-slate-300 group-hover:text-emerald-500 transition-colors" />
+          </div>
         </div>
         <p className="font-semibold text-slate-800 text-sm font-mono truncate mb-2">{table.table_name}</p>
         <div className="flex items-center gap-3">
@@ -810,12 +1525,14 @@ export default function TableDesigner({ onDesignChange }) {
   })
 
   const createMutation = useMutation({
-    mutationFn: ({ tableName, columns, includeIsActive, computedCols }) =>
+    mutationFn: ({ tableName, columns, includeIsActive, computedCols, fks, indexes }) =>
       dbDesignerApi.createTable({
         table_name: tableName,
         columns,
         include_is_active: includeIsActive,
         computed_columns: computedCols,
+        foreign_keys: fks,
+        indexes,
       }),
     onSuccess: (data) => {
       toast.success(`Table "${data.table_name}" created`)
@@ -836,14 +1553,25 @@ export default function TableDesigner({ onDesignChange }) {
     onError: (e) => toast.error(e.response?.data?.detail || 'Add columns failed'),
   })
 
+  const dropMutation = useMutation({
+    mutationFn: (name) => dbDesignerApi.dropTable(name),
+    onSuccess: (_, name) => {
+      toast.success(`Table "${name}" dropped`)
+      qc.invalidateQueries({ queryKey: ['db-designer-tables'] })
+      setView('list')
+      setEditTN(null)
+    },
+    onError: (e) => toast.error(e.response?.data?.detail || 'Drop failed'),
+  })
+
   const openEdit = (table) => {
     setEditTN(table.table_name)
     setView('edit')
   }
 
-  const handleSave = (tableName, columns, includeIsActive, computedCols = []) => {
+  const handleSave = (tableName, columns, includeIsActive, computedCols = [], fks = [], indexes = []) => {
     if (view === 'create') {
-      createMutation.mutate({ tableName, columns, includeIsActive, computedCols })
+      createMutation.mutate({ tableName, columns, includeIsActive, computedCols, fks, indexes })
     } else {
       addColsMutation.mutate({ tableName: editTableName, columns })
     }
@@ -866,7 +1594,9 @@ export default function TableDesigner({ onDesignChange }) {
         fields={fields}
         onSave={handleSave}
         onBack={() => { setView('list'); setEditTN(null) }}
+        onDrop={(name) => dropMutation.mutate(name)}
         isSaving={isSaving}
+        allTables={tables}
       />
     )
   }
@@ -926,7 +1656,7 @@ export default function TableDesigner({ onDesignChange }) {
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
             {filtered.map(t => (
-              <TableCard key={t.table_name} table={t} onClick={() => openEdit(t)} />
+              <TableCard key={t.table_name} table={t} onClick={() => openEdit(t)} onDrop={(name) => dropMutation.mutate(name)} />
             ))}
           </div>
         )}

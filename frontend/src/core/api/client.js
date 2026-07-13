@@ -18,10 +18,12 @@ client.interceptors.request.use((config) => {
 })
 
 // Handle 401 — redirect to login (respects sub-path base)
+// Skip redirect when the failing request IS the login endpoint (wrong credentials)
 client.interceptors.response.use(
   (res) => res,
   (err) => {
-    if (err.response?.status === 401) {
+    const isLoginEndpoint = err.config?.url?.includes('/auth/login')
+    if (err.response?.status === 401 && !isLoginEndpoint) {
       localStorage.removeItem('access_token')
       localStorage.removeItem('user')
       window.location.href = `${BASE_PATH}/login`

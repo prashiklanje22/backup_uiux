@@ -64,6 +64,10 @@ class TableCreate(BaseModel):
     grid_search_color:    Optional[str]  = None
     grid_search_style:    Optional[str]  = None
     grid_display_columns: Optional[list] = None
+    source_type:        Optional[str]  = None   # LIBRARY | TABLE
+    source_tables:      Optional[list] = None   # list of tb_ table names
+    source_table_links: Optional[dict] = None   # {table_name: fk_column} for secondary tables
+    display_sql:        Optional[str]  = None   # single SQL; returned columns populate display-only fields by code
 
 
 class OrderUpdate(BaseModel):
@@ -118,8 +122,10 @@ class ColumnCreate(BaseModel):
     group_label:         Optional[str]   = None   # shared label shown above the group row
     sub_width:           Optional[str]   = None   # CSS width of this sub-field ("80px", "flex-1", …)
     exclude_from_save:   bool            = False  # strip this field from the submit payload (display-only)
+    display_sql:         Optional[str]   = None   # SQL run on GET to inject computed value for display-only fields
     field_icon:          Optional[str]   = None   # Lucide icon name shown in the field label (e.g. "Tag", "UserCircle")
-    ui_widget:           Optional[str]   = None   # EMAIL|MOBILE|URL|PASSWORD|COLOR|DATETIME|TIME|RANGE|TOGGLE|RADIO|CHECKBOX
+    ui_widget:           Optional[str]   = None   # EMAIL|MOBILE|URL|PASSWORD|COLOR|DATETIME|TIME|RANGE|TOGGLE|RADIO
+    source_table:        Optional[str]   = None   # tb_ table this column comes from (TABLE-source forms)|CHECKBOX
 
 
 # ─── Lookup endpoints ──────────────────────────────────────────────────────────
@@ -227,6 +233,58 @@ def _flib_to_dict(f) -> dict:
     }
 
 
+# ─── Source Table browser (for TABLE-source forms) ───────────────────────────
+
+@router.get("/source-tables")
+async def get_source_tables(
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """Return all tb_ tables with columns (from information_schema) for table-source form building."""
+    from sqlalchemy import text
+    result = await db.execute(text("""
+        SELECT c.table_name, c.column_name, c.data_type, c.is_nullable, c.column_default
+        FROM information_schema.columns c
+        WHERE c.table_schema = 'public'
+          AND c.table_name LIKE 'tb\\_%%'
+          AND c.column_name NOT IN (
+              'id','tenant_id','entity_id','branch_id',
+              'is_active','created_at','updated_at','created_by','updated_by'
+          )
+        ORDER BY c.table_name, c.ordinal_position
+    """))
+    rows = result.fetchall()
+
+    PG_TYPE_MAP = {
+        'integer': 'INTEGER', 'bigint': 'INTEGER', 'smallint': 'INTEGER',
+        'numeric': 'NUMERIC', 'decimal': 'NUMERIC',
+        'double precision': 'NUMERIC', 'real': 'NUMERIC',
+        'boolean': 'BOOLEAN',
+        'date': 'DATE',
+        'character varying': 'VARCHAR', 'character': 'VARCHAR',
+        'text': 'TEXT',
+    }
+
+    tables: dict = {}
+    for row in rows:
+        tname = row.table_name
+        if tname not in tables:
+            tables[tname] = {"table_name": tname, "columns": []}
+        pg = row.data_type.lower()
+        if 'timestamp' in pg:
+            dt = 'TIMESTAMP'
+        else:
+            dt = PG_TYPE_MAP.get(pg, 'VARCHAR')
+        tables[tname]["columns"].append({
+            "column_name":     row.column_name,
+            "data_type":       dt,
+            "is_nullable":     row.is_nullable == 'YES',
+            "column_default":  row.column_default,
+        })
+
+    return list(tables.values())
+
+
 # ─── Table CRUD ───────────────────────────────────────────────────────────────
 
 @router.get("/tables")
@@ -305,6 +363,10 @@ async def create_table(
 
     if table.form_type == 'FILTER_GRID':
         # Master-data / directory grid — start clean with only admin-chosen columns
+        return _table_to_dict(table)
+
+    if getattr(table, 'source_type', 'LIBRARY') == 'TABLE':
+        # TABLE-source form — columns come from real tb_ tables; no auto-add
         return _table_to_dict(table)
 
     from app.models.config_models import CfgFieldLibrary
@@ -448,6 +510,20 @@ async def set_save_button_position(
     await db.commit()
     await db.refresh(t)
     return _table_to_dict(t)
+
+
+@router.patch("/tables/{table_code}/display-sql")
+async def set_display_sql(
+    table_code: str,
+    payload: dict = Body(...),
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    t = await _get_table_or_404(table_code, db)
+    t.display_sql = payload.get("display_sql") or None
+    await db.commit()
+    await db.refresh(t)
+    return {"display_sql": t.display_sql}
 
 
 @router.patch("/tables/{table_code}/theme")
@@ -826,6 +902,11 @@ def _table_to_dict(t: CfgGenTable) -> dict:
         "grid_search_color":    getattr(t, 'grid_search_color',    None),
         "grid_search_style":    getattr(t, 'grid_search_style',    None),
         "grid_display_columns": getattr(t, 'grid_display_columns', None),
+        # Table-source form
+        "source_type":        getattr(t, 'source_type',        None) or 'LIBRARY',
+        "source_tables":      getattr(t, 'source_tables',      None) or [],
+        "source_table_links": getattr(t, 'source_table_links', None) or {},
+        "display_sql":        getattr(t, 'display_sql',        None),
         "created_at":       t.created_at.isoformat() if t.created_at else None,
     }
 
@@ -873,6 +954,7 @@ def _col_to_dict(c: CfgGenColumn) -> dict:
         "exclude_from_save": getattr(c, 'exclude_from_save', False) or False,
         "field_icon":        getattr(c, 'field_icon', None) or None,
         "ui_widget":         getattr(c, 'ui_widget', None) or None,
+        "source_table":      getattr(c, 'source_table', None) or None,
         "created_at":        c.created_at.isoformat() if c.created_at else None,
     }
 
@@ -940,3 +1022,155 @@ async def ai_generate_regex(payload: RegexGenIn, user=Depends(get_current_user))
         return {"regex": data["regex"], "error_message": data.get("error_message", "")}
     except Exception:
         raise HTTPException(502, f"AI returned invalid JSON: {content[:200]}")
+
+
+# ─── AI: Display SQL assistant ────────────────────────────────────────────────
+
+class DisplaySqlAskIn(BaseModel):
+    question: str
+    table_code: str = ""
+    current_sql: Optional[str] = None
+    conversation_history: list = []
+
+
+@router.post("/tables/ask-display-sql")
+async def ask_display_sql(
+    payload: DisplaySqlAskIn,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """Generate a Display SQL query (runs on form load to populate display-only fields)."""
+    import json as _json, re as _re
+    from sqlalchemy import text as _text
+
+    if not settings.LLM_ENABLED:
+        raise HTTPException(503, "AI assistant is disabled (set LLM_ENABLED=true in .env)")
+    if not settings.LLM_BASE_URL:
+        raise HTTPException(503, "AI assistant is not configured (set LLM_BASE_URL in .env)")
+
+    # ── Fetch display-only field codes for this form ──────────────────────────
+    display_fields: list[str] = []
+    if payload.table_code:
+        cols_r = await db.execute(
+            select(CfgGenColumn.column_code, CfgGenColumn.column_label)
+            .where(CfgGenColumn.table_code == payload.table_code)
+            .where(CfgGenColumn.exclude_from_save == True)
+            .order_by(CfgGenColumn.order_index)
+        )
+        display_fields = [f"{r.column_code} ({r.column_label})" for r in cols_r.all()]
+
+    # ── Fetch schema of all tb_ and form_ tables ──────────────────────────────
+    tbl_r = await db.execute(_text("""
+        SELECT table_name FROM information_schema.tables
+        WHERE table_schema = 'public'
+          AND (table_name LIKE 'tb_%' OR table_name LIKE 'form_%')
+        ORDER BY table_name
+    """))
+    table_names = [r[0] for r in tbl_r.all()]
+
+    schema_lines = []
+    for tname in table_names:
+        c_r = await db.execute(_text("""
+            SELECT column_name, data_type FROM information_schema.columns
+            WHERE table_name = :t AND table_schema = 'public'
+            ORDER BY ordinal_position LIMIT 20
+        """), {"t": tname})
+        cols = [f"{r[0]}({r[1].upper()})" for r in c_r.all()]
+        schema_lines.append(f"{tname}: {', '.join(cols)}")
+
+    schema_text = "\n".join(schema_lines)
+    display_fields_note = (
+        f"\nThis form's display-only fields (your SQL must alias columns to match these codes):\n"
+        + "\n".join(f"  • {f}" for f in display_fields)
+        if display_fields else ""
+    )
+
+    system_prompt = (
+        "You are a PostgreSQL SQL expert for a government finance platform (GFP).\n"
+        "You write Display SQL — a single SELECT that runs when a form record is loaded.\n"
+        "It fetches supplemental read-only data (e.g. employee name, branch address) and populates\n"
+        "display-only form fields. The column aliases in your SELECT must exactly match the field codes.\n\n"
+        "RULES:\n"
+        "1. Return a single SELECT statement. No semicolon at end.\n"
+        "2. Use :id (the record's own PK), :entity_id, :tenant_id, :branch_id as bind vars if needed.\n"
+        "   You may also use any other column code saved in the form (e.g. :employee_id).\n"
+        "3. Column aliases must match the field codes of display-only fields exactly.\n"
+        "4. Keep the query fast — use direct joins/subqueries, never full-table scans.\n"
+        "5. Wrap in a SELECT … FROM (subquery) WHERE to handle missing rows gracefully.\n\n"
+        f"DATABASE SCHEMA:\n{schema_text}\n"
+        f"{display_fields_note}\n\n"
+        "RESPONSE FORMAT — JSON only, no markdown fences:\n"
+        '{"sql": "SELECT ...", "explanation": "one sentence describing what data this fetches", '
+        '"param_notes": "brief note on each bind var used (e.g. :id → the form record PK)"}'
+    )
+
+    messages: list[dict] = [{"role": "system", "content": system_prompt}]
+    for turn in payload.conversation_history[-8:]:
+        messages.append({"role": turn.get("role"), "content": turn.get("content", "")})
+
+    ctx = f"\n\n[Current SQL:\n{payload.current_sql}]" if payload.current_sql else ""
+    messages.append({"role": "user", "content": payload.question + ctx})
+
+    headers = {"Content-Type": "application/json"}
+    if settings.LLM_API_KEY:
+        headers["Authorization"] = f"Bearer {settings.LLM_API_KEY}"
+
+    body = {
+        "model":       settings.DISPLAY_SQL_MODEL,
+        "messages":    messages,
+        "stream":      True,
+        "temperature": 0.1,
+    }
+
+    content_parts: list[str] = []
+    try:
+        timeout_cfg = httpx.Timeout(connect=10.0, read=float(settings.DISPLAY_SQL_TIMEOUT), write=10.0, pool=5.0)
+        async with httpx.AsyncClient(timeout=timeout_cfg, verify=False) as http_client:
+            async with http_client.stream(
+                "POST",
+                f"{settings.LLM_BASE_URL.rstrip('/')}/chat/completions",
+                json=body,
+                headers=headers,
+            ) as resp:
+                resp.raise_for_status()
+                async for line in resp.aiter_lines():
+                    if not line.startswith("data: "):
+                        continue
+                    data_str = line[6:].strip()
+                    if data_str == "[DONE]":
+                        break
+                    try:
+                        chunk = _json.loads(data_str)
+                        delta = chunk.get("choices", [{}])[0].get("delta", {}).get("content", "") or ""
+                        if delta:
+                            content_parts.append(delta)
+                    except Exception:
+                        pass
+    except httpx.TimeoutException:
+        raise HTTPException(504, "AI assistant timed out — try a shorter question")
+    except Exception as exc:
+        raise HTTPException(502, f"AI assistant error: {str(exc)[:300]}")
+
+    content = "".join(content_parts)
+    content = _re.sub(r'<think>[\s\S]*?</think>', '', content).strip()
+    cleaned = _re.sub(r'^```(?:json)?\s*', '', content)
+    cleaned = _re.sub(r'\s*```$', '', cleaned).strip()
+
+    sql, explanation, param_notes = "", "Generated display SQL", ""
+    try:
+        parsed      = _json.loads(cleaned)
+        sql         = (parsed.get("sql") or "").strip().rstrip(";")
+        explanation = (parsed.get("explanation") or "Generated display SQL").strip()
+        param_notes = (parsed.get("param_notes") or "").strip()
+    except Exception:
+        m = _re.search(r'\{[\s\S]+\}', cleaned)
+        if m:
+            try:
+                parsed      = _json.loads(m.group(0))
+                sql         = (parsed.get("sql") or "").strip().rstrip(";")
+                explanation = (parsed.get("explanation") or "").strip()
+                param_notes = (parsed.get("param_notes") or "").strip()
+            except Exception:
+                pass
+
+    return {"sql": sql, "explanation": explanation, "param_notes": param_notes}

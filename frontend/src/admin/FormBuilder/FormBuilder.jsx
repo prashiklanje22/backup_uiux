@@ -16,8 +16,10 @@ import {
   ArrowLeft, Zap, Eye, EyeOff, GripVertical,
   Plus, Trash2, Edit2, Loader2, X,
   ChevronUp, ChevronDown, ChevronRight, Settings2, Layout, Layers, Check, Palette, FileCheck, ListOrdered,
+  Sparkles, Save, Code2,
 } from 'lucide-react'
 import { adminApi } from '../../core/api/adminApi'
+import DisplaySqlAiPanel from '../TableDesigner/DisplaySqlAiPanel'
 import client from '../../core/api/client'
 import FieldRenderer from '../../engines/FieldRenderer'
 import FieldConfigPanel from './FieldConfigPanel'
@@ -1219,6 +1221,28 @@ export default function FormBuilder() {
     }
   }
 
+  // ── Display SQL panel ────────────────────────────────────────────────────
+  const [showDisplaySql,   setShowDisplaySql]   = useState(false)
+  const [displaySqlValue,  setDisplaySqlValue]  = useState('')
+  const [displaySqlSaving, setDisplaySqlSaving] = useState(false)
+
+  // Sync local SQL value when table data loads or panel opens
+  useEffect(() => {
+    if (showDisplaySql) setDisplaySqlValue(tableData?.display_sql || '')
+  }, [showDisplaySql, tableData?.display_sql])
+
+  const handleSaveDisplaySql = async () => {
+    setDisplaySqlSaving(true)
+    try {
+      await adminApi.setDisplaySql(tableCode, displaySqlValue)
+      qc.invalidateQueries({ queryKey: ['admin-table', tableCode] })
+    } catch (e) {
+      console.error('Display SQL save failed', e)
+    } finally {
+      setDisplaySqlSaving(false)
+    }
+  }
+
   // ── Theme / style settings ───────────────────────────────────────────────
   const [showStyle, setShowStyle] = useState(false)
   const [showDocs,  setShowDocs]  = useState(false)
@@ -1438,6 +1462,19 @@ export default function FormBuilder() {
           >
             {preview ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             {preview ? 'Exit Preview' : 'Preview'}
+          </button>
+
+          {/* Display SQL */}
+          <button
+            onClick={() => setShowDisplaySql(v => !v)}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors border ${
+              showDisplaySql
+                ? 'bg-amber-500 border-amber-500 text-white'
+                : 'bg-white border-amber-300 text-amber-700 hover:bg-amber-50'
+            }`}
+          >
+            <Sparkles className="h-4 w-4" />
+            Display SQL
           </button>
 
           {/* Form Rules */}
@@ -2258,6 +2295,108 @@ export default function FormBuilder() {
                 )
               })()}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Display SQL Drawer ─────────────────────────────────────────────── */}
+      {showDisplaySql && (
+        <div className="fixed inset-0 z-50 flex">
+          <div className="flex-1 bg-black/20" onClick={() => setShowDisplaySql(false)} />
+          <div className="flex h-full shadow-2xl">
+
+            {/* SQL Editor panel */}
+            <div className="w-[380px] bg-white flex flex-col border-l border-slate-200">
+              {/* Header */}
+              <div className="px-4 py-3 flex items-center justify-between flex-shrink-0"
+                style={{ background: 'linear-gradient(135deg,#f59e0b 0%,#d97706 100%)' }}>
+                <div>
+                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                    <Code2 className="h-4 w-4" /> Display SQL
+                  </h3>
+                  <p className="text-[10px] text-amber-100 mt-0.5">Runs on form load · populates "Exclude from Save" fields</p>
+                </div>
+                <button onClick={() => setShowDisplaySql(false)}
+                  className="w-7 h-7 rounded-lg flex items-center justify-center text-white/70 hover:text-white hover:bg-white/15 transition-all">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              {/* Display-only field codes hint */}
+              {(() => {
+                const dispFields = (tableData?.columns || []).filter(c => c.exclude_from_save)
+                return dispFields.length > 0 ? (
+                  <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-100 flex-shrink-0">
+                    <p className="text-[9px] text-amber-600 font-bold uppercase tracking-widest mb-1.5">Target field codes (alias these in your SELECT)</p>
+                    <div className="flex flex-wrap gap-1">
+                      {dispFields.map(f => (
+                        <code key={f.column_code}
+                          className="text-[10px] bg-white border border-amber-200 text-amber-800 px-1.5 py-0.5 rounded font-mono">
+                          {f.column_code}
+                        </code>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="px-4 py-2 bg-amber-50 border-b border-amber-100 flex-shrink-0">
+                    <p className="text-[10px] text-amber-600">
+                      No "Exclude from Save" fields yet — mark fields in the Field Configuration panel first.
+                    </p>
+                  </div>
+                )
+              })()}
+
+              {/* Bind vars reference */}
+              <div className="px-4 py-2 border-b border-slate-100 bg-slate-50 flex-shrink-0">
+                <p className="text-[9px] text-slate-500 font-bold uppercase tracking-widest mb-1">Available bind vars</p>
+                <div className="flex flex-wrap gap-1">
+                  {[':id', ':entity_id', ':tenant_id', ':branch_id'].map(v => (
+                    <code key={v} className="text-[10px] bg-white border border-slate-200 text-slate-600 px-1.5 py-0.5 rounded font-mono">{v}</code>
+                  ))}
+                  <span className="text-[10px] text-slate-400 self-center">+ any saved column code</span>
+                </div>
+              </div>
+
+              {/* Textarea */}
+              <div className="flex-1 p-3 overflow-y-auto min-h-0">
+                <textarea
+                  className="w-full h-full min-h-[200px] font-mono text-xs text-slate-800 border border-slate-200 rounded-lg p-3 resize-none outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-100 transition-all leading-relaxed"
+                  placeholder={"SELECT e.name AS emp_name, e.department AS emp_dept\nFROM tb_demo_employee e\nWHERE e.id = :id"}
+                  value={displaySqlValue}
+                  onChange={e => setDisplaySqlValue(e.target.value)}
+                />
+              </div>
+
+              {/* Save footer */}
+              <div className="px-4 py-3 border-t border-slate-200 flex-shrink-0 flex gap-2">
+                <button
+                  onClick={handleSaveDisplaySql}
+                  disabled={displaySqlSaving}
+                  className="flex-1 flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white transition-colors disabled:opacity-50"
+                  style={{ background: 'linear-gradient(135deg,#d97706,#b45309)' }}
+                >
+                  {displaySqlSaving
+                    ? <Loader2 className="h-4 w-4 animate-spin" />
+                    : <Save className="h-4 w-4" />}
+                  {displaySqlSaving ? 'Saving…' : 'Save SQL'}
+                </button>
+                <button
+                  onClick={() => setDisplaySqlValue('')}
+                  className="px-3 py-2 rounded-lg text-sm text-slate-500 border border-slate-200 hover:bg-slate-50 transition-colors"
+                  title="Clear SQL"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* AI panel */}
+            <DisplaySqlAiPanel
+              tableCode={tableCode}
+              currentSql={displaySqlValue}
+              onInsert={sql => setDisplaySqlValue(sql)}
+              onClose={() => setShowDisplaySql(false)}
+            />
           </div>
         </div>
       )}

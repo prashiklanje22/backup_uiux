@@ -30,7 +30,7 @@ const FIELD_CONFIG = {
 {% for col in form_columns %}
   {{ col.column_code }}: {
     code:             '{{ col.column_code }}',
-    label:            '{{ col.column_label }}',
+    label:            {{ col.column_label | tojson }},
     dataType:         '{{ col.data_type }}',
     refType:          {{ ('\''+col.ref_type+'\'') if col.ref_type else 'null' }},
     refTarget:        {{ ('\''+col.ref_target+'\'') if col.ref_target else 'null' }},
@@ -563,7 +563,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
                             value={form[cfg.code] ?? null}
                             onChange={v => set(cfg.code, v)}
                             error={errors[cfg.code]}
-                            disabled={isReadonly || lockedFields.has(cfg.code) || cfg.readonly}
+                            disabled={isReadonly || lockedFields.has(cfg.code) || cfg.readonly || cfg.excludeFromSave}
                             onFormRefSelected={handleFormRefSelected}
                             onLovSelect={handleLovSelect}
                             formValues={form}
@@ -594,7 +594,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
                                 value={form[sub.code] ?? null}
                                 onChange={v => set(sub.code, v)}
                                 error={errors[sub.code]}
-                                disabled={isReadonly || lockedFields.has(sub.code) || sub.readonly}
+                                disabled={isReadonly || lockedFields.has(sub.code) || sub.readonly || sub.excludeFromSave}
                                 onFormRefSelected={handleFormRefSelected}
                                 onLovSelect={handleLovSelect}
                                 formValues={form}

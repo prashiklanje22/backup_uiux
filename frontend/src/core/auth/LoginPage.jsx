@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 
 const QUICK_LOGINS = [
-  { id: 'admin',     pwd: 'admin@123',  label: 'Admin',     color: '#8b5cf6' },
+  { id: 'admin',     pwd: 'admin123',  label: 'Admin',     color: '#8b5cf6' },
   { id: 'vg.entity', pwd: 'entity@123', label: 'VG Entity', color: '#0ea5e9' },
   { id: 'ho.user1',  pwd: 'branch@123', label: 'HO User 1', color: '#10b981' },
   { id: 'ho.user2',  pwd: 'branch@123', label: 'HO User 2', color: '#f59e0b' },

@@ -218,6 +218,12 @@ export function BudgetControlRuleListPageBase({ extraFilters, extraActions, extr
                       <SortIcon col="effective_date" />
                     </div>
                   </th>
+                  <th onClick={() => toggleSort('status')} className="px-4 py-3 text-left cursor-pointer select-none">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: `${_LIST_PRIMARY}99` }}>Status</span>
+                      <SortIcon col="status" />
+                    </div>
+                  </th>
                   <th onClick={() => toggleSort('created_at')} className="px-4 py-3 text-left cursor-pointer select-none">
                     <div className="flex items-center gap-1.5">
                       <span className="text-[10px] font-bold uppercase tracking-widest" style={{ color: `${_LIST_PRIMARY}99` }}>Date</span>
@@ -266,6 +272,12 @@ export function BudgetControlRuleListPageBase({ extraFilters, extraActions, extr
                     </td>
                     <td className="px-4 py-3 text-sm text-slate-700">
                       <span className="text-slate-500">{row.effective_date ? new Date(row.effective_date).toLocaleDateString('en-IN') : '—'}</span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full ring-1 ${STATUS_COLORS[row.status] || 'bg-slate-100 text-slate-600 ring-slate-300'}`}>
+                        <span className={`w-1.5 h-1.5 rounded-full ${STATUS_DOT[row.status] || 'bg-slate-400'}`} />
+                        {row.status}
+                      </span>
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-400 tabular-nums whitespace-nowrap">
                       {row.created_at ? new Date(row.created_at).toLocaleDateString('en-IN') : '—'}

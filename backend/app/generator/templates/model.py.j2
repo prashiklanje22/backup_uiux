@@ -10,16 +10,32 @@ from sqlalchemy.orm import mapped_column, Mapped
 from sqlalchemy.sql import func
 from app.models.base import Base
 
-
-class Form{{ class_name }}(Base):
-    __tablename__ = "form_{{ table.table_code }}"
+{% if is_table_source %}
+{% for grp in source_table_groups %}
+class Form{{ class_name }}_{{ grp.model_suffix }}(Base):
+    __tablename__ = "{{ grp.table_name }}"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+{% if grp.fk_column %}
+    {{ grp.fk_column }}: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+{% endif %}
+{% if grp.has_record_number %}
     record_number: Mapped[Optional[str]] = mapped_column(String(50), unique=True, nullable=True)
-{% for col in columns %}
+{% endif %}
+{% set ns = namespace(seen=[]) %}
+{% for col in grp.columns %}
+{% if col.column_code not in ns.seen %}
+{% set ns.seen = ns.seen + [col.column_code] %}
+{% if col.actual_db_name != col.column_code %}
+    {{ col.column_code }}: Mapped[{{ col.mapped_type }}] = mapped_column({{ col.sa_type }}, name={{ col.actual_db_name | tojson }}{% if not col.is_nullable %}, nullable=False{% endif %})
+{% else %}
     {{ col.column_code }}: Mapped[{{ col.mapped_type }}] = mapped_column({{ col.sa_type }}{% if not col.is_nullable %}, nullable=False{% endif %})
+{% endif %}
+{% endif %}
 {% endfor %}
+{% if grp.has_status %}
     status: Mapped[str] = mapped_column(String(30), default="DRAFT")
+{% endif %}
     tenant_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     entity_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     branch_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
@@ -27,3 +43,39 @@ class Form{{ class_name }}(Base):
     updated_by: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+{% endfor %}
+# Primary model alias — used by list/get/delete/workflow endpoints
+Form{{ class_name }} = Form{{ class_name }}_{{ source_table_groups[0].model_suffix }}
+
+{% else %}
+class Form{{ class_name }}(Base):
+    __tablename__ = "{{ table.db_table_name }}"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+{% if src_has_record_number %}
+    record_number: Mapped[Optional[str]] = mapped_column(String(50), unique=True, nullable=True)
+{% endif %}
+{% set ns = namespace(seen=[]) %}
+{% for col in columns %}
+{% if col.column_code not in ns.seen %}
+{% set ns.seen = ns.seen + [col.column_code] %}
+{% if col.actual_db_name != col.column_code %}
+    {{ col.column_code }}: Mapped[{{ col.mapped_type }}] = mapped_column({{ col.sa_type }}, name={{ col.actual_db_name | tojson }}{% if not col.is_nullable %}, nullable=False{% endif %})
+{% else %}
+    {{ col.column_code }}: Mapped[{{ col.mapped_type }}] = mapped_column({{ col.sa_type }}{% if not col.is_nullable %}, nullable=False{% endif %})
+{% endif %}
+{% endif %}
+{% endfor %}
+{% if src_has_status %}
+    status: Mapped[str] = mapped_column(String(30), default="DRAFT")
+{% endif %}
+    tenant_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    entity_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    branch_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    created_by: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    updated_by: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+{% endif %}

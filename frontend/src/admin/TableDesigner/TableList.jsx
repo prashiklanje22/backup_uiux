@@ -1,4 +1,5 @@
-import React, { useState } from 'react'
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react'
+import { toast } from 'sonner'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { adminApi } from '../../core/api/adminApi'
@@ -7,7 +8,7 @@ import TourButton from '../TourButton'
 import {
   Plus, Edit2, Zap, Trash2, CheckCircle, Clock, Eye,
   Layout, ChevronDown, ChevronRight, Layers, Copy, EyeOff,
-  ListOrdered, AlignStartVertical, PanelTopOpen, LayoutGrid, Check, X, Search,
+  ListOrdered, AlignStartVertical, PanelTopOpen, LayoutGrid, Check, X, Search, Loader2,
 } from 'lucide-react'
 
 // ─── Module colour palette ─────────────────────────────────────────────────────
@@ -23,27 +24,153 @@ const DEFAULT_PALETTE = { bar: 'bg-slate-400', badge: 'bg-slate-50 text-slate-60
 
 function getPalette(code) { return MODULE_PALETTE[code?.toUpperCase()] || DEFAULT_PALETTE }
 
+// ─── Searchable Module Dropdown ────────────────────────────────────────────────
+function ModuleSelect({ modules, value, onChange, error }) {
+  const [open, setOpen] = useState(false)
+  const [q, setQ]       = useState('')
+  const ref             = useRef(null)
+
+  useEffect(() => {
+    if (!open) return
+    const handler = e => { if (ref.current && !ref.current.contains(e.target)) setOpen(false) }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [open])
+
+  const filtered = modules.filter(m => {
+    const code = m.module_code || m.code || ''
+    const name = m.module_name || m.name || code
+    return name.toLowerCase().includes(q.toLowerCase()) || code.toLowerCase().includes(q.toLowerCase())
+  })
+
+  const selected      = modules.find(m => (m.module_code || m.code) === value)
+  const selectedLabel = selected ? (selected.module_name || selected.name || selected.module_code || selected.code) : ''
+  const selectedCode  = selected ? (selected.module_code || selected.code) : ''
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => { setOpen(o => !o); setQ('') }}
+        className={`input w-full flex items-center justify-between text-left gap-2 ${error ? 'border-red-400' : ''}`}
+      >
+        {selectedLabel ? (
+          <span className="flex items-center gap-2 min-w-0">
+            <span className={`w-2 h-2 rounded-full flex-shrink-0 ${getPalette(selectedCode).dot}`} />
+            <span className="truncate text-slate-800 text-sm">{selectedLabel}</span>
+          </span>
+        ) : (
+          <span className="text-slate-400 text-sm">— Select Module —</span>
+        )}
+        <ChevronDown className={`h-4 w-4 flex-shrink-0 text-slate-400 transition-transform duration-150 ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {open && (
+        <div className="absolute z-50 mt-1 w-full bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden">
+          <div className="p-2 border-b border-slate-100">
+            <div className="flex items-center gap-2 bg-slate-50 rounded-lg px-2.5 py-1.5">
+              <Search className="h-3.5 w-3.5 text-slate-400 flex-shrink-0" />
+              <input
+                autoFocus
+                className="flex-1 bg-transparent text-sm outline-none text-slate-800 placeholder:text-slate-400"
+                placeholder="Search module..."
+                value={q}
+                onChange={e => setQ(e.target.value)}
+              />
+              {q && (
+                <button type="button" onClick={() => setQ('')}>
+                  <X className="h-3.5 w-3.5 text-slate-400 hover:text-slate-600" />
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="max-h-48 overflow-y-auto">
+            {filtered.length === 0 ? (
+              <p className="text-xs text-slate-400 text-center py-4">No modules found</p>
+            ) : filtered.map((m, i) => {
+              const code    = m.module_code || m.code || ''
+              const name    = m.module_name || m.name || code
+              const pal     = getPalette(code)
+              const isActive = value === code
+              return (
+                <button
+                  key={code || i}
+                  type="button"
+                  onClick={() => { onChange(code); setOpen(false); setQ('') }}
+                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-left transition-colors ${
+                    isActive ? 'bg-indigo-50' : 'hover:bg-slate-50'
+                  }`}
+                >
+                  <span className={`w-2 h-2 rounded-full flex-shrink-0 ${pal.dot}`} />
+                  <span className={`flex-1 text-sm font-medium truncate ${isActive ? 'text-indigo-700' : 'text-slate-700'}`}>{name}</span>
+                  <span className="text-[10px] font-mono text-slate-400">{code}</span>
+                  {isActive && <Check className="h-3.5 w-3.5 text-indigo-500 flex-shrink-0" />}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 // ─── New Form Setup Modal ──────────────────────────────────────────────────────
 const MODAL_FORM_TYPES = [
-  { val: 'SINGLE',      icon: Layout,             color: '#6366f1', label: 'Single Form',         desc: 'All fields on one page, grouped by section' },
-  { val: 'HEAD_LINES',  icon: Layers,             color: '#8b5cf6', label: 'Head + Lines',        desc: 'Header fields + dynamic line items grid' },
-  { val: 'WIZARD',      icon: ListOrdered,        color: '#0ea5e9', label: 'Wizard / Steps',      desc: 'Multi-step form — sections become sequential steps' },
-  { val: 'TABBED',      icon: PanelTopOpen,       color: '#10b981', label: 'Tabbed Form',         desc: 'Sections shown as horizontal tabs' },
-  { val: 'SHUTTLE',     icon: AlignStartVertical, color: '#f59e0b', label: 'Shuttle / Transfer',  desc: 'Dual-listbox — move items between Available and Selected panels' },
-  { val: 'FILTER_GRID', icon: LayoutGrid,         color: '#ec4899', label: 'Filter Grid',         desc: 'Search filters + results table + add/edit in a modal' },
+  { val: 'SINGLE',      emoji: '📋', label: 'Master Form',               desc: 'Single-record entry screen' },
+  { val: 'HEAD_LINES',  emoji: '📊', label: 'Master-Detail + Grid',      desc: 'Header + multiple editable line grids' },
+  { val: 'WIZARD',      emoji: '🚂', label: 'Train Form (Wizard)',        desc: 'Multi-step sequential entry' },
+  { val: 'TABBED',      emoji: '🗂️', label: 'Tab Form',                  desc: 'Field groups across tabs' },
+  { val: 'SHUTTLE',     emoji: '↔️', label: 'Shuttle Form',              desc: 'Dual list-box transfer' },
+  { val: 'FILTER_GRID', emoji: '🔍', label: 'Grid Form',                 desc: 'Tabular list / search view' },
 ]
 
-function NewFormModal({ modules, presetModule, onClose, onNext }) {
+function NewFormModal({ modules, presetModule, onClose, onNext, creating = false }) {
+  const [step, setStep]       = useState(1)
+  const [selCols, setSelCols] = useState({}) // { [table_name]: string[] }
   const [form, setForm] = useState({
-    form_type:    'SINGLE',
-    table_code:   '',
-    display_name: '',
-    table_name:   '',
-    module_code:  presetModule || '',
+    form_type:     'SINGLE',
+    source_type:   'LIBRARY',
+    source_tables: [],
+    table_code:    '',
+    display_name:  '',
+    table_name:    '',
+    module_code:   presetModule || '',
   })
   const [errors, setErrors] = useState({})
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
+
+  // Per-form-type table count limits (null = unlimited)
+  const maxTables    = { SHUTTLE: 1, FILTER_GRID: 1, HEAD_LINES: 2 }[form.form_type] ?? null
+  const isSingleTable = maxTables === 1
+
+  const getTableRole = (selectedTables, tableName, formType) => {
+    const idx = selectedTables.indexOf(tableName)
+    if (idx === -1) return null
+    if (formType === 'HEAD_LINES') return idx === 0 ? 'HEAD' : 'LINES'
+    if (formType === 'WIZARD')     return `Step ${idx + 1}`
+    if (formType === 'TABBED')     return `Tab ${idx + 1}`
+    return null
+  }
+
+  const { data: allSourceTables = [], isLoading: tablesLoading } = useQuery({
+    queryKey: ['source-tables'],
+    queryFn: adminApi.getSourceTables,
+    enabled: form.source_type === 'TABLE',
+    staleTime: 30_000,
+  })
+
+  const moduleFilteredTables = useMemo(() => {
+    if (!form.module_code || !allSourceTables.length) return allSourceTables
+    const prefix   = `tb_${form.module_code.toLowerCase()}_`
+    const exact    = `tb_${form.module_code.toLowerCase()}`
+    const filtered = allSourceTables.filter(t =>
+      t.table_name.toLowerCase().startsWith(prefix) ||
+      t.table_name.toLowerCase() === exact
+    )
+    return filtered.length > 0 ? filtered : allSourceTables
+  }, [allSourceTables, form.module_code])
 
   const validate = () => {
     const e = {}
@@ -57,131 +184,365 @@ function NewFormModal({ modules, presetModule, onClose, onNext }) {
     return Object.keys(e).length === 0
   }
 
-  const handleNext = () => { if (validate()) onNext(form) }
+  const handleNext = () => {
+    if (step === 1) {
+      if (!validate()) return
+      if (form.source_type === 'TABLE') { setStep(2); return }
+    }
+    const colsToImport = Object.entries(selCols).flatMap(([tableName, colNames]) => {
+      const tData = moduleFilteredTables.find(t => t.table_name === tableName)
+      if (!tData) return []
+      return colNames.map(cn => {
+        const col = tData.columns.find(c => c.column_name === cn)
+        return col ? { ...col, table_name: tableName } : null
+      }).filter(Boolean)
+    })
+    onNext({ ...form, _cols_to_import: colsToImport })
+  }
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl flex flex-col max-h-[90vh]">
+
         {/* Header */}
         <div className="px-6 py-5 border-b border-slate-100">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-lg font-bold text-slate-900">New Form Setup</h2>
-              <p className="text-sm text-slate-400 mt-0.5">Form Type and Form Code cannot be changed after creation</p>
+              <h2 className="text-lg font-bold text-slate-900">
+                {step === 2 ? 'Select Source Tables' : 'New Form Setup'}
+              </h2>
+              <p className="text-sm text-slate-400 mt-0.5">
+                {step === 2
+                  ? `Tables for "${form.table_code}" — you can add more later in Form Definition`
+                  : 'Form Type and Form Code cannot be changed after creation'}
+              </p>
             </div>
             <button onClick={onClose} className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors">
               <X className="h-5 w-5" />
             </button>
           </div>
+          {/* Step indicator — only shown for TABLE source mode */}
+          {form.source_type === 'TABLE' && (
+            <div className="flex items-center gap-2 mt-4">
+              {['Form Setup', 'Source Tables'].map((label, i) => (
+                <React.Fragment key={i}>
+                  <div className={`flex items-center gap-1.5 text-[11px] font-semibold ${
+                    step === i + 1 ? 'text-purple-700' : step > i + 1 ? 'text-green-600' : 'text-slate-400'
+                  }`}>
+                    <div className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${
+                      step === i + 1 ? 'bg-purple-600 text-white'
+                      : step > i + 1 ? 'bg-green-500 text-white'
+                      : 'bg-slate-200 text-slate-500'
+                    }`}>
+                      {step > i + 1 ? '✓' : i + 1}
+                    </div>
+                    {label}
+                  </div>
+                  {i < 1 && <div className="flex-1 h-px bg-slate-200" />}
+                </React.Fragment>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Body */}
-        <div className="overflow-y-auto flex-1 px-6 py-5 space-y-5">
+        <div className="overflow-y-auto flex-1 px-6 py-5">
+          {step === 2 ? (
 
-          {/* Form Type */}
-          <div>
-            <label className="label mb-2">Form Type <span className="text-red-500">*</span></label>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-              {MODAL_FORM_TYPES.map(opt => {
-                const Icon   = opt.icon
-                const active = form.form_type === opt.val
-                return (
-                  <button
-                    key={opt.val}
-                    type="button"
-                    onClick={() => set('form_type', opt.val)}
-                    className={`relative flex flex-col gap-2 px-3.5 py-3 rounded-xl border-2 text-left transition-all ${
-                      active ? 'bg-white shadow-sm' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:shadow-sm'
-                    }`}
-                    style={active ? { borderColor: opt.color } : {}}
-                  >
-                    <div className="flex items-center gap-2">
-                      <div className="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0"
-                        style={{ background: active ? `${opt.color}18` : '#f1f5f9' }}>
-                        <Icon className="h-3.5 w-3.5" style={{ color: active ? opt.color : '#94a3b8' }} />
+            /* ── Step 2: Multi-table picker ────────────────────── */
+            <div>
+              {tablesLoading ? (
+                <div className="flex items-center gap-2 text-sm text-slate-400 py-8 justify-center">
+                  <Loader2 className="h-4 w-4 animate-spin" /> Loading tables…
+                </div>
+              ) : moduleFilteredTables.length === 0 ? (
+                <div className="text-center py-10">
+                  <p className="text-slate-500 text-sm">No tb_ tables found for module "{form.module_code}".</p>
+                  <p className="text-slate-400 text-xs mt-1">Design tables first in DB Designer, then come back.</p>
+                </div>
+              ) : (
+                <>
+                {/* Per-form-type hint */}
+                {(isSingleTable || form.form_type === 'HEAD_LINES' || form.form_type === 'WIZARD' || form.form_type === 'TABBED') && (
+                  <div className={`mb-3 px-3 py-2 rounded-lg text-xs border ${
+                    isSingleTable
+                      ? 'bg-amber-50 border-amber-200 text-amber-700'
+                      : form.form_type === 'HEAD_LINES'
+                      ? 'bg-blue-50 border-blue-200 text-blue-700'
+                      : 'bg-purple-50 border-purple-200 text-purple-700'
+                  }`}>
+                    {isSingleTable
+                      ? <><strong>1 table only</strong> — {form.form_type === 'SHUTTLE' ? 'Shuttle' : 'Grid'} forms use a single source table.</>
+                      : form.form_type === 'HEAD_LINES'
+                      ? <>Select <strong>up to 2 tables</strong> — first is the <strong>HEAD</strong> table, second is the <strong>LINES</strong> table.</>
+                      : form.form_type === 'WIZARD'
+                      ? <>Select <strong>one table per step</strong>, or one shared table for all steps.</>
+                      : <>Select <strong>one table per tab</strong>, or one shared table for all tabs.</>
+                    }
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  {moduleFilteredTables.map(t => {
+                    const checked       = (form.source_tables || []).includes(t.table_name)
+                    const tSelCols      = selCols[t.table_name] || []
+                    const allColNames   = t.columns.map(c => c.column_name)
+                    const allSelected   = allColNames.length > 0 && allColNames.every(n => tSelCols.includes(n))
+                    const limitReached  = !checked && !!maxTables && (form.source_tables || []).length >= maxTables
+                    const role          = getTableRole(form.source_tables || [], t.table_name, form.form_type)
+                    return (
+                      <div key={t.table_name} className={`rounded-xl border-2 overflow-hidden transition-all ${
+                        checked ? 'border-purple-400' : limitReached ? 'border-slate-100 opacity-50' : 'border-slate-200'
+                      }`}>
+                        {/* Table row */}
+                        <label className={`flex items-center gap-3 px-4 py-3 transition-colors ${
+                          limitReached ? 'cursor-not-allowed bg-slate-50' : checked ? 'cursor-pointer bg-purple-50' : 'cursor-pointer bg-white hover:bg-purple-50/30'
+                        }`}>
+                          <input
+                            type={isSingleTable ? 'radio' : 'checkbox'}
+                            name={isSingleTable ? 'source_table_single' : undefined}
+                            checked={checked}
+                            disabled={limitReached}
+                            onChange={() => {
+                              const cur = form.source_tables || []
+                              if (isSingleTable) {
+                                set('source_tables', [t.table_name])
+                                setSelCols(prev => ({ [t.table_name]: prev[t.table_name] || [] }))
+                              } else {
+                                if (limitReached) return
+                                set('source_tables', checked ? cur.filter(n => n !== t.table_name) : [...cur, t.table_name])
+                                if (checked) setSelCols(prev => { const n = { ...prev }; delete n[t.table_name]; return n })
+                              }
+                            }}
+                            className="h-4 w-4 flex-shrink-0 accent-purple-600"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <p className={`text-sm font-mono font-semibold ${checked ? 'text-purple-800' : 'text-slate-700'}`}>{t.table_name}</p>
+                            <p className="text-[11px] text-slate-400 mt-0.5">{t.columns.length} column{t.columns.length !== 1 ? 's' : ''}</p>
+                          </div>
+                          {role && (
+                            <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold flex-shrink-0 ${
+                              form.form_type === 'HEAD_LINES'
+                                ? 'bg-blue-200 text-blue-800'
+                                : 'bg-violet-200 text-violet-800'
+                            }`}>{role}</span>
+                          )}
+                          {checked && tSelCols.length > 0 && (
+                            <span className="text-[10px] bg-purple-200 text-purple-800 px-1.5 py-0.5 rounded-full font-semibold flex-shrink-0">
+                              {tSelCols.length} selected
+                            </span>
+                          )}
+                        </label>
+
+                        {/* Column picker — expands when table is checked */}
+                        {checked && (
+                          <div className="border-t border-purple-200">
+                            <div className="flex items-center justify-between px-4 py-1.5 bg-purple-50/60 border-b border-purple-100">
+                              <span className="text-[11px] font-semibold text-purple-700">Select columns to import</span>
+                              <button
+                                type="button"
+                                onClick={() => setSelCols(prev => ({
+                                  ...prev,
+                                  [t.table_name]: allSelected ? [] : [...allColNames],
+                                }))}
+                                className="text-[11px] text-purple-600 hover:text-purple-800 underline"
+                              >
+                                {allSelected ? 'Deselect all' : 'Select all'}
+                              </button>
+                            </div>
+                            <div className="max-h-40 overflow-y-auto divide-y divide-slate-100 bg-white">
+                              {t.columns.map(col => {
+                                const isSel = tSelCols.includes(col.column_name)
+                                return (
+                                  <label
+                                    key={col.column_name}
+                                    className="flex items-center gap-2.5 px-4 py-1.5 cursor-pointer hover:bg-purple-50 transition-colors"
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={isSel}
+                                      onChange={() => setSelCols(prev => {
+                                        const cur = prev[t.table_name] || []
+                                        return {
+                                          ...prev,
+                                          [t.table_name]: isSel
+                                            ? cur.filter(n => n !== col.column_name)
+                                            : [...cur, col.column_name],
+                                        }
+                                      })}
+                                      className="h-3 w-3 accent-purple-600 flex-shrink-0"
+                                    />
+                                    <span className="text-[11px] font-mono text-slate-700 flex-1 truncate">{col.column_name}</span>
+                                    <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded flex-shrink-0 ${
+                                      col.data_type === 'INTEGER'                            ? 'bg-blue-50 text-blue-600'   :
+                                      col.data_type === 'NUMERIC'                            ? 'bg-green-50 text-green-600' :
+                                      col.data_type === 'DATE' || col.data_type === 'TIMESTAMP' ? 'bg-orange-50 text-orange-600' :
+                                      col.data_type === 'BOOLEAN'                            ? 'bg-pink-50 text-pink-600'   :
+                                      'bg-slate-100 text-slate-500'
+                                    }`}>{col.data_type}</span>
+                                  </label>
+                                )
+                              })}
+                            </div>
+                          </div>
+                        )}
                       </div>
-                      <p className="text-xs font-bold" style={{ color: active ? opt.color : '#374151' }}>{opt.label}</p>
-                      {active && (
-                        <div className="ml-auto w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0"
-                          style={{ background: opt.color }}>
-                          <Check className="h-2.5 w-2.5 text-white" />
-                        </div>
-                      )}
-                    </div>
-                    <p className="text-[11px] leading-relaxed" style={{ color: active ? '#6b7280' : '#9ca3af' }}>{opt.desc}</p>
-                  </button>
-                )
-              })}
+                    )
+                  })}
+                </div>
+                </>
+              )}
+              {(form.source_tables || []).length > 0 && (
+                <p className="text-xs text-purple-600 mt-3 font-medium">
+                  {form.source_tables.length} table{form.source_tables.length !== 1 ? 's' : ''} selected
+                  {Object.values(selCols).flat().length > 0 && ` · ${Object.values(selCols).flat().length} columns will be imported`}
+                </p>
+              )}
             </div>
-          </div>
 
-          {/* Fields */}
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="label">Form Code <span className="text-red-500">*</span></label>
-              <input
-                className={`input font-mono ${errors.table_code ? 'border-red-400' : ''}`}
-                value={form.table_code}
-                onChange={e => {
-                  set('table_code', e.target.value.toLowerCase().replace(/[\s-]+/g, '_').replace(/[^a-z0-9_]/g, ''))
-                  setErrors(v => ({ ...v, table_code: '' }))
-                }}
-                placeholder="e.g. budget_allocation"
-              />
-              {errors.table_code
-                ? <p className="text-xs text-red-500 mt-1">{errors.table_code}</p>
-                : <p className="text-xs text-slate-400 mt-1">Lowercase, underscores only. Cannot be changed after creation.</p>
-              }
+          ) : (
+
+            /* ── Step 1: Form setup ─────────────────────────────── */
+            <div className="space-y-5">
+
+              {/* Form Type */}
+              <div>
+                <label className="label mb-2">Form Type <span className="text-red-500">*</span></label>
+                <div className="grid grid-cols-3 gap-3">
+                  {MODAL_FORM_TYPES.map(opt => {
+                    const active = form.form_type === opt.val
+                    return (
+                      <button
+                        key={opt.val}
+                        type="button"
+                        onClick={() => set('form_type', opt.val)}
+                        className={`relative flex flex-col items-center gap-2 px-2 py-4 rounded-2xl border-2 text-center transition-all ${
+                          active
+                            ? 'border-amber-400 bg-amber-50/60 shadow-sm'
+                            : 'border-slate-200 bg-white hover:border-amber-200 hover:shadow-sm'
+                        }`}
+                      >
+                        {active && (
+                          <div className="absolute top-2 right-2 w-4 h-4 rounded-full bg-amber-400 flex items-center justify-center">
+                            <Check className="h-2.5 w-2.5 text-white" />
+                          </div>
+                        )}
+                        <span className="text-3xl leading-none">{opt.emoji}</span>
+                        <div>
+                          <p className={`text-[11px] font-bold leading-snug ${active ? 'text-slate-900' : 'text-slate-700'}`}>{opt.label}</p>
+                          <p className="text-[10px] text-slate-400 mt-0.5 leading-relaxed">{opt.desc}</p>
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {/* Fields */}
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="label">Form Code <span className="text-red-500">*</span></label>
+                  <input
+                    className={`input font-mono ${errors.table_code ? 'border-red-400' : ''}`}
+                    value={form.table_code}
+                    onChange={e => {
+                      set('table_code', e.target.value.toLowerCase().replace(/[\s-]+/g, '_').replace(/[^a-z0-9_]/g, ''))
+                      setErrors(v => ({ ...v, table_code: '' }))
+                    }}
+                    placeholder="e.g. budget_allocation"
+                  />
+                  {errors.table_code
+                    ? <p className="text-xs text-red-500 mt-1">{errors.table_code}</p>
+                    : <p className="text-xs text-slate-400 mt-1">Lowercase, underscores only. Cannot be changed after creation.</p>
+                  }
+                </div>
+                <div>
+                  <label className="label">Display Name <span className="text-red-500">*</span></label>
+                  <input
+                    className={`input ${errors.display_name ? 'border-red-400' : ''}`}
+                    value={form.display_name}
+                    onChange={e => { set('display_name', e.target.value); setErrors(v => ({ ...v, display_name: '' })) }}
+                    placeholder="e.g. Budget Allocation"
+                  />
+                  {errors.display_name && <p className="text-xs text-red-500 mt-1">{errors.display_name}</p>}
+                </div>
+                <div>
+                  <label className="label">Form Name</label>
+                  <input
+                    className="input"
+                    value={form.table_name}
+                    onChange={e => set('table_name', e.target.value)}
+                    placeholder="Optional — defaults to display name"
+                  />
+                </div>
+                <div>
+                  <label className="label">Module <span className="text-red-500">*</span></label>
+                  <ModuleSelect
+                    modules={modules}
+                    value={form.module_code}
+                    onChange={code => { set('module_code', code); setErrors(v => ({ ...v, module_code: '' })) }}
+                    error={errors.module_code}
+                  />
+                  {errors.module_code && <p className="text-xs text-red-500 mt-1">{errors.module_code}</p>}
+                </div>
+              </div>
+
+              {/* Data Source toggle */}
+              <div>
+                <label className="label mb-1.5">Data Source</label>
+                <div className="flex gap-2">
+                  {[
+                    { val: 'LIBRARY', label: 'Field Library',  desc: 'Pick fields from the field library — best for new data capture' },
+                    { val: 'TABLE',   label: 'Existing Table', desc: 'Map fields from tb_ database tables already designed in DB Designer' },
+                  ].map(opt => (
+                    <button
+                      key={opt.val}
+                      type="button"
+                      onClick={() => set('source_type', opt.val)}
+                      className={`flex-1 flex flex-col gap-0.5 px-3.5 py-3 rounded-xl border-2 text-left transition-all ${
+                        form.source_type === opt.val
+                          ? 'border-purple-500 bg-purple-50'
+                          : 'border-slate-200 hover:border-slate-300'
+                      }`}
+                    >
+                      <span className={`text-xs font-bold ${form.source_type === opt.val ? 'text-purple-800' : 'text-slate-700'}`}>
+                        {opt.label}
+                      </span>
+                      <span className="text-[10px] text-slate-400 leading-relaxed">{opt.desc}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
             </div>
-            <div>
-              <label className="label">Display Name <span className="text-red-500">*</span></label>
-              <input
-                className={`input ${errors.display_name ? 'border-red-400' : ''}`}
-                value={form.display_name}
-                onChange={e => { set('display_name', e.target.value); setErrors(v => ({ ...v, display_name: '' })) }}
-                placeholder="e.g. Budget Allocation"
-              />
-              {errors.display_name && <p className="text-xs text-red-500 mt-1">{errors.display_name}</p>}
-            </div>
-            <div>
-              <label className="label">Form Name</label>
-              <input
-                className="input"
-                value={form.table_name}
-                onChange={e => set('table_name', e.target.value)}
-                placeholder="Optional — defaults to display name"
-              />
-            </div>
-            <div>
-              <label className="label">Module <span className="text-red-500">*</span></label>
-              <select
-                className={`input ${errors.module_code ? 'border-red-400' : ''}`}
-                value={form.module_code}
-                onChange={e => { set('module_code', e.target.value); setErrors(v => ({ ...v, module_code: '' })) }}
-              >
-                <option value="">— Select Module —</option>
-                {modules.map((m, i) => {
-                  const code = m.module_code || m.code
-                  const name = m.module_name || m.name || code
-                  return <option key={code || i} value={code}>{name}</option>
-                })}
-              </select>
-              {errors.module_code && <p className="text-xs text-red-500 mt-1">{errors.module_code}</p>}
-            </div>
-          </div>
+          )}
         </div>
 
         {/* Footer */}
         <div className="flex items-center justify-between px-6 py-4 border-t border-slate-100 flex-shrink-0">
-          <button type="button" onClick={onClose}
-            className="px-4 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors">
-            Cancel
+          <button
+            type="button"
+            onClick={step === 2 ? () => setStep(1) : onClose}
+            disabled={creating}
+            className="px-4 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            {step === 2 ? '← Back' : 'Cancel'}
           </button>
-          <button type="button" onClick={handleNext}
-            className="px-5 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg flex items-center gap-1.5 transition-colors">
-            Next → Configure Columns
+          <button
+            type="button"
+            onClick={handleNext}
+            disabled={creating}
+            className="px-5 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg flex items-center gap-1.5 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+          >
+            {creating && <Loader2 className="h-4 w-4 animate-spin" />}
+            {step === 2
+              ? creating ? 'Creating…' : 'Create Form →'
+              : form.source_type === 'TABLE'
+              ? 'Next → Select Tables'
+              : 'Next → Configure Columns'}
           </button>
         </div>
+
       </div>
     </div>
   )
@@ -398,6 +759,34 @@ export default function TableList() {
   const [showNewModal, setShowNewModal]   = useState(false)
   const [newModalPreset, setNewModalPreset] = useState('')
   const [search, setSearch]               = useState('')
+  const [creating, setCreating]           = useState(false)
+
+  const handleCreateForm = useCallback(async (data) => {
+    const { _cols_to_import = [], ...formData } = data
+    setCreating(true)
+    try {
+      const saved = await adminApi.createTable(formData)
+      qc.invalidateQueries(['admin-tables'])
+      for (const col of _cols_to_import) {
+        try {
+          await adminApi.addColumn(saved.table_code, {
+            column_code:  col.column_name,
+            column_label: col.column_name.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' '),
+            data_type:    col.data_type,
+            source_table: col.table_name,
+            is_required:  col.is_nullable === false,
+          })
+        } catch { /* skip duplicates silently */ }
+      }
+      toast.success(`Form "${saved.display_name}" created with ${_cols_to_import.length} column${_cols_to_import.length !== 1 ? 's' : ''} imported`)
+      setShowNewModal(false)
+      navigate(`/admin/table-designer/${saved.table_code}/builder`)
+    } catch (err) {
+      toast.error(err?.response?.data?.detail || 'Failed to create form')
+    } finally {
+      setCreating(false)
+    }
+  }, [navigate, qc])
 
   // ── Data ──────────────────────────────────────────────────────────────────
   const { data: tables = [], isLoading } = useQuery({
@@ -658,11 +1047,9 @@ export default function TableList() {
         <NewFormModal
           modules={allModules}
           presetModule={newModalPreset}
-          onClose={() => setShowNewModal(false)}
-          onNext={(data) => {
-            setShowNewModal(false)
-            navigate('/admin/table-designer/new', { state: { preset_data: data } })
-          }}
+          onClose={() => !creating && setShowNewModal(false)}
+          onNext={handleCreateForm}
+          creating={creating}
         />
       )}
 

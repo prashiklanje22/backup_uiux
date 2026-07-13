@@ -6,16 +6,18 @@ export const adminApi = {
   // Lookups
   // getModules:   modules that have at least one form (sidebar/nav)
   // getAllModules: every module in cfg_modules master table (Table Designer dropdown)
-  getModules:      () => client.get('/modules').then(r => r.data),
-  getAllModules:    () => client.get('/modules?all=true').then(r => r.data),
-  getMasterTables: () => client.get(`${BASE}/master-tables`).then(r => r.data),
+  getModules:       () => client.get('/modules').then(r => r.data),
+  getAllModules:     () => client.get('/modules?all=true').then(r => r.data),
+  getMasterTables:  () => client.get(`${BASE}/master-tables`).then(r => r.data),
+  getSourceTables:  () => client.get(`${BASE}/source-tables`).then(r => r.data),
 
   // Tables
   listTables:   ()             => client.get(`${BASE}/tables`).then(r => r.data),
   getTable:     (code)         => client.get(`${BASE}/tables/${code}`).then(r => r.data),
   createTable:  (data)         => client.post(`${BASE}/tables`, data).then(r => r.data),
-  updateTable:  (code, data)   => client.put(`${BASE}/tables/${code}`, data).then(r => r.data),
-  deleteTable:  (code)         => client.delete(`${BASE}/tables/${code}`),
+  updateTable:     (code, data)   => client.put(`${BASE}/tables/${code}`, data).then(r => r.data),
+  deleteTable:     (code)         => client.delete(`${BASE}/tables/${code}`),
+  setDisplaySql:   (code, sql)    => client.patch(`${BASE}/tables/${code}/display-sql`, { display_sql: sql || null }).then(r => r.data),
 
   // Columns
   listColumns:  (code)         => client.get(`${BASE}/tables/${code}/columns`).then(r => r.data),

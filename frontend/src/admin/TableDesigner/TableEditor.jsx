@@ -25,6 +25,10 @@ const EMPTY_TABLE = {
   grid_search_label: 'Search', grid_clear_label: 'Clear',
   grid_search_color: '', grid_search_style: 'filled',
   grid_display_columns: '',
+  // Table-source form
+  source_type: 'LIBRARY',
+  source_tables: [],
+  display_sql: null,
 }
 
 // ─── Steps / Tabs Manager (kept for reference; rendering moved to FormBuilder) ──
@@ -583,6 +587,8 @@ export default function TableEditor() {
         table_name:   presetData.table_name   || '',
         module_code:  presetData.module_code  || '',
         form_type:    presetData.form_type    || 'SINGLE',
+        source_type:  presetData.source_type  || 'LIBRARY',
+        source_tables: presetData.source_tables || [],
       }
     }
     if (copyFrom) {
@@ -600,6 +606,23 @@ export default function TableEditor() {
   const [editingCol, setEditingCol] = useState(null)   // null=closed, false=new, obj=edit
   const [showLibraryPicker, setShowLibraryPicker] = useState(false)
   const [showGridSettings, setShowGridSettings] = useState(false)
+  const [srcColSel, setSrcColSel]         = useState(() => {
+    // Pre-populate from modal selections so user can see what they picked
+    const cols = presetData?._cols_to_import || []
+    if (!cols.length) return {}
+    return cols.reduce((acc, col) => {
+      if (!acc[col.table_name]) acc[col.table_name] = []
+      acc[col.table_name].push(col.column_name)
+      return acc
+    }, {})
+  })
+  const [importingFrom, setImportingFrom] = useState(null)
+  const [expandedTables, setExpandedTables] = useState(() => {
+    // Auto-expand tables that had columns selected in modal
+    const cols = presetData?._cols_to_import || []
+    return new Set(cols.map(c => c.table_name))
+  })
+  const toggleTable = name => setExpandedTables(prev => { const n = new Set(prev); n.has(name) ? n.delete(name) : n.add(name); return n })
   const [showSqlPreview, setShowSqlPreview] = useState(false)
   const [sqlPreview, setSqlPreview]         = useState('')
   const [genResult, setGenResult] = useState(null)
@@ -644,6 +667,24 @@ export default function TableEditor() {
     staleTime: 120_000,
   })
 
+  const { data: allSourceTables = [] } = useQuery({
+    queryKey: ['source-tables'],
+    queryFn: adminApi.getSourceTables,
+    enabled: tableForm.source_type === 'TABLE',
+    staleTime: 30_000,
+  })
+
+  const moduleFilteredTables = useMemo(() => {
+    if (!tableForm.module_code || !allSourceTables.length) return allSourceTables
+    const prefix   = `tb_${tableForm.module_code.toLowerCase()}_`
+    const exact    = `tb_${tableForm.module_code.toLowerCase()}`
+    const filtered = allSourceTables.filter(t =>
+      t.table_name.toLowerCase().startsWith(prefix) ||
+      t.table_name.toLowerCase() === exact
+    )
+    return filtered.length > 0 ? filtered : allSourceTables
+  }, [allSourceTables, tableForm.module_code])
+
   // Load base table columns for Form Variant fixed-filter column picker
   const { data: baseTableData } = useQuery({
     queryKey: ['admin-table', tableForm.base_table_code],
@@ -655,7 +696,7 @@ export default function TableEditor() {
   const commonFields = fieldLibrary.filter(f => f.is_common_field)
 
   // Load existing table
-  const { data: existingTable } = useQuery({
+  const { data: existingTable, isLoading: tableLoading } = useQuery({
     queryKey: ['admin-table', tableCode],
     queryFn: () => adminApi.getTable(tableCode),
     enabled: !isNew,
@@ -695,6 +736,10 @@ export default function TableEditor() {
         grid_display_columns: existingTable.grid_display_columns
           ? JSON.stringify(existingTable.grid_display_columns, null, 2)
           : '',
+        source_type:        existingTable.source_type        || 'LIBRARY',
+        source_tables:      existingTable.source_tables      || [],
+        source_table_links: existingTable.source_table_links || {},
+        display_sql:        existingTable.display_sql        || null,
       })
       setColumns(existingTable.columns || [])
       setTableSaved(true)
@@ -706,11 +751,28 @@ export default function TableEditor() {
   // Save/create table
   const tableMutation = useMutation({
     mutationFn: (data) => isNew ? adminApi.createTable(data) : adminApi.updateTable(tableCode, data),
-    onSuccess: (saved) => {
+    onSuccess: async (saved) => {
       setTableSaved(true)
       qc.invalidateQueries(['admin-tables'])
       if (isNew) {
-        navigate(`/admin/table-designer/${saved.table_code}`, { replace: true })
+        // Auto-import columns chosen in the New Form modal
+        const colsToImport = presetData?._cols_to_import || []
+        for (const col of colsToImport) {
+          try {
+            const newCol = await adminApi.addColumn(saved.table_code, {
+              column_code:  col.column_name,
+              column_label: col.column_name.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' '),
+              data_type:    col.data_type,
+              source_table: col.table_name,
+              is_required:  col.is_nullable === false,
+            })
+            setColumns(prev => [...prev, newCol])
+          } catch (e) { toast.error(`Import failed for ${col.column_name}: ${e?.response?.data?.detail || e?.message || 'error'}`) }
+        }
+        navigate(`/admin/table-designer/${saved.table_code}`, {
+          replace: true,
+          state: { preset_data: { _cols_to_import: colsToImport } },
+        })
         toast.success('Form created successfully')
       } else {
         toast.success('Form updated successfully')
@@ -772,6 +834,33 @@ export default function TableEditor() {
     mutationFn: (id) => adminApi.deleteColumn(tc, id),
     onSuccess: (_, id) => applyToActive(c => c.filter(x => x.id !== id)),
   })
+
+  const handleImportCols = async (tableName, tableColumns, selColNames) => {
+    if (!tableSaved || !selColNames.length) return
+    setImportingFrom(tableName)
+    try {
+      const existingCodes = new Set(columns.map(c => c.column_code))
+      const toImport = tableColumns.filter(c =>
+        selColNames.includes(c.column_name) && !existingCodes.has(c.column_name)
+      )
+      for (const col of toImport) {
+        const newCol = await adminApi.addColumn(tc, {
+          column_code:  col.column_name,
+          column_label: col.column_name.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' '),
+          data_type:    col.data_type,
+          source_table: tableName,
+          is_required:  col.is_nullable === false,
+        })
+        setColumns(prev => [...prev, newCol])
+      }
+      setSrcColSel(prev => ({ ...prev, [tableName]: [] }))
+      toast.success(`${toImport.length} column${toImport.length !== 1 ? 's' : ''} imported from ${tableName}`)
+    } catch (err) {
+      toast.error(`Import failed: ${err?.message || 'Unknown error'}`)
+    } finally {
+      setImportingFrom(null)
+    }
+  }
 
   const handleColSave = (data) => {
     if (editingCol && editingCol !== false) {
@@ -863,6 +952,11 @@ export default function TableEditor() {
           {existingTable?.is_generated && (
             <span className="inline-flex items-center gap-1 text-xs text-green-700 bg-green-50 px-2 py-0.5 rounded-full">
               <CheckCircle className="h-3 w-3" /> Generated
+            </span>
+          )}
+          {tableForm.source_type === 'TABLE' && (
+            <span className="inline-flex items-center gap-1 text-xs text-purple-700 bg-purple-50 px-2 py-0.5 rounded-full border border-purple-200">
+              <Layers className="h-3 w-3" /> Table Source
             </span>
           )}
         </div>
@@ -960,46 +1054,41 @@ export default function TableEditor() {
               </span>
             )}
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-3 gap-3">
             {[
-              { val: 'SINGLE',     icon: Layout,             color: '#6366f1', label: 'Single Form',  desc: 'All fields on one page, grouped by section' },
-              { val: 'HEAD_LINES', icon: Layers,             color: '#8b5cf6', label: 'Head + Lines', desc: 'Header fields + dynamic line items grid (two tables)' },
-              { val: 'WIZARD',     icon: ListOrdered,        color: '#0ea5e9', label: 'Wizard / Steps', desc: 'Multi-step form — sections become sequential steps' },
-              { val: 'TABBED',     icon: PanelTopOpen,       color: '#10b981', label: 'Tabbed Form',  desc: 'Sections shown as horizontal tabs, all data saved together' },
-              { val: 'SHUTTLE',    icon: AlignStartVertical, color: '#f59e0b', label: 'Shuttle / Transfer', desc: 'Dual-listbox — move items between Available and Selected panels' },
-              { val: 'FILTER_GRID', icon: LayoutGrid,        color: '#ec4899', label: 'Filter Grid',   desc: 'Search filters + results table + add/edit in a modal' },
+              { val: 'SINGLE',      emoji: '📋', label: 'Master Form',          desc: 'All fields on one page, grouped by section' },
+              { val: 'HEAD_LINES',  emoji: '📊', label: 'Master-Detail + Grid', desc: 'Header fields + dynamic line items grid' },
+              { val: 'WIZARD',      emoji: '🚂', label: 'Train Form (Wizard)',   desc: 'Multi-step form — sections become sequential steps' },
+              { val: 'TABBED',      emoji: '🗂️', label: 'Tab Form',             desc: 'Sections shown as horizontal tabs' },
+              { val: 'SHUTTLE',     emoji: '↔️', label: 'Shuttle Form',         desc: 'Dual-listbox — move items between panels' },
+              { val: 'FILTER_GRID', emoji: '🔍', label: 'Grid Form',            desc: 'Search filters + results table + modal edit' },
             ].map(opt => {
-              const Icon    = opt.icon
               const active  = tableForm.form_type === opt.val
+              const locked  = !isNew || !!presetData
               return (
                 <button
                   key={opt.val}
                   type="button"
-                  onClick={() => isNew && !presetData && setT('form_type', opt.val)}
-                  disabled={!isNew || !!presetData}
-                  className={`relative flex flex-col gap-2 px-3.5 py-3 rounded-xl border-2 text-left transition-all ${
+                  onClick={() => !locked && setT('form_type', opt.val)}
+                  disabled={locked}
+                  className={`relative flex flex-col items-center gap-2 px-2 py-4 rounded-2xl border-2 text-center transition-all ${
                     active
-                      ? 'border-2 bg-white shadow-sm'
-                      : !isNew
-                      ? 'border-slate-200 bg-white text-slate-400 cursor-not-allowed opacity-40'
-                      : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:shadow-sm'
+                      ? 'border-amber-400 bg-amber-50/60 shadow-sm'
+                      : locked
+                      ? 'border-slate-200 bg-white opacity-40 cursor-not-allowed'
+                      : 'border-slate-200 bg-white hover:border-amber-200 hover:shadow-sm'
                   }`}
-                  style={active ? { borderColor: opt.color } : {}}
                 >
-                  <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0"
-                      style={{ background: active ? `${opt.color}18` : '#f1f5f9' }}>
-                      <Icon className="h-3.5 w-3.5" style={{ color: active ? opt.color : '#94a3b8' }} />
+                  {active && (
+                    <div className="absolute top-2 right-2 w-4 h-4 rounded-full bg-amber-400 flex items-center justify-center">
+                      <Check className="h-2.5 w-2.5 text-white" />
                     </div>
-                    <p className="text-xs font-bold" style={{ color: active ? opt.color : '#374151' }}>{opt.label}</p>
-                    {active && (
-                      <div className="ml-auto w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0"
-                        style={{ background: opt.color }}>
-                        <Check className="h-2.5 w-2.5 text-white" />
-                      </div>
-                    )}
+                  )}
+                  <span className="text-3xl leading-none">{opt.emoji}</span>
+                  <div>
+                    <p className={`text-[11px] font-bold leading-snug ${active ? 'text-slate-900' : 'text-slate-700'}`}>{opt.label}</p>
+                    <p className="text-[10px] text-slate-400 mt-0.5 leading-relaxed">{opt.desc}</p>
                   </div>
-                  <p className="text-[11px] leading-relaxed" style={{ color: active ? '#6b7280' : '#9ca3af' }}>{opt.desc}</p>
                 </button>
               )
             })}
@@ -1481,6 +1570,203 @@ export default function TableEditor() {
           </div>
         )}
 
+        {/* Source Tables — only selected tables, collapsible */}
+        {tableForm.source_type === 'TABLE' && (
+          <div className="mt-4 p-4 bg-purple-50 border border-purple-200 rounded-lg">
+            <div className="flex items-center justify-between mb-3">
+              <label className="label mb-0 text-purple-800">Source Tables</label>
+              <div className="flex items-center gap-2">
+                {(tableForm.form_type === 'SHUTTLE' || tableForm.form_type === 'FILTER_GRID') && (
+                  <span className="text-[10px] text-amber-600 font-medium">max 1 table</span>
+                )}
+                {tableForm.form_type === 'HEAD_LINES' && (
+                  <span className="text-[10px] text-blue-600 font-medium">HEAD + LINES (max 2)</span>
+                )}
+                {tableForm.form_type === 'WIZARD' && (
+                  <span className="text-[10px] text-violet-600 font-medium">1 per step</span>
+                )}
+                {tableForm.form_type === 'TABBED' && (
+                  <span className="text-[10px] text-violet-600 font-medium">1 per tab</span>
+                )}
+                <span className="text-[10px] text-purple-500">
+                  {(tableForm.source_tables || []).length} table{(tableForm.source_tables || []).length !== 1 ? 's' : ''} selected
+                </span>
+              </div>
+            </div>
+            {(tableForm.source_tables || []).length === 0 ? (
+              <p className="text-xs text-slate-400 text-center py-3">
+                No tables selected. Use "New Form Setup" to add source tables.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {(tableForm.source_tables || []).map((tableName, tableIndex) => {
+                  const t             = allSourceTables.find(x => x.table_name === tableName)
+                  const isOpen        = expandedTables.has(tableName)
+                  const selCols       = srcColSel[tableName] || []
+                  const existingCodes = new Set(columns.map(c => c.column_code))
+                  const importedCount = columns.filter(c => c.source_table === tableName).length
+                  const fkCol         = (tableForm.source_table_links || {})[tableName] || ''
+                  return (
+                    <div key={tableName} className="rounded-lg border border-purple-200 overflow-hidden">
+                      {/* Collapsible header */}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const wasOpen = expandedTables.has(tableName)
+                          toggleTable(tableName)
+                          // Auto-select all columns when expanding a table with no imports and no prior selection
+                          if (!wasOpen && importedCount === 0 && !srcColSel[tableName]?.length && t) {
+                            const all = t.columns.map(c => c.column_name)
+                            setSrcColSel(prev => ({ ...prev, [tableName]: all }))
+                          }
+                        }}
+                        className="w-full flex items-center gap-2.5 px-3 py-2.5 bg-purple-100 hover:bg-purple-150 transition-colors text-left"
+                      >
+                        <ChevronRight className={`h-3.5 w-3.5 text-purple-600 flex-shrink-0 transition-transform ${isOpen ? 'rotate-90' : ''}`} />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <p className="text-xs font-semibold text-slate-800 font-mono">{tableName}</p>
+                            {tableForm.form_type === 'HEAD_LINES' && (
+                              <span className={`text-[9px] px-1.5 py-0.5 rounded font-bold ${tableIndex === 0 ? 'bg-blue-200 text-blue-800' : 'bg-teal-200 text-teal-800'}`}>
+                                {tableIndex === 0 ? 'HEAD' : 'LINES'}
+                              </span>
+                            )}
+                            {tableForm.form_type === 'WIZARD' && (
+                              <span className="text-[9px] bg-violet-100 text-violet-700 px-1.5 py-0.5 rounded font-bold">Step {tableIndex + 1}</span>
+                            )}
+                            {tableForm.form_type === 'TABBED' && (
+                              <span className="text-[9px] bg-violet-100 text-violet-700 px-1.5 py-0.5 rounded font-bold">Tab {tableIndex + 1}</span>
+                            )}
+                          </div>
+                          <p className="text-[10px] text-slate-500">
+                            {t ? `${t.columns.length} column${t.columns.length !== 1 ? 's' : ''}` : 'Loading…'}
+                            {importedCount > 0 && (
+                              <span className="ml-1.5 text-green-600 font-medium">· {importedCount} imported</span>
+                            )}
+                          </p>
+                        </div>
+                        {importedCount > 0 && (
+                          <span className="text-[10px] bg-green-100 text-green-700 px-1.5 py-0.5 rounded-full font-medium flex-shrink-0">
+                            {importedCount} cols
+                          </span>
+                        )}
+                        {selCols.length > 0 && (
+                          <span className="text-[10px] bg-purple-300 text-purple-800 px-1.5 py-0.5 rounded-full font-medium flex-shrink-0">
+                            {selCols.length} to import
+                          </span>
+                        )}
+                      </button>
+
+                      {/* FK column dropdown — only for secondary tables (index > 0) */}
+                      {tableIndex > 0 && (
+                        <div className="px-3 py-2 bg-indigo-50 border-t border-purple-200 flex items-center gap-2">
+                          <span className="text-[10px] text-indigo-700 font-medium whitespace-nowrap">
+                            {tableForm.form_type === 'HEAD_LINES' ? 'Link to HEAD via:' : 'Link via column:'}
+                          </span>
+                          <select
+                            value={fkCol}
+                            onChange={e => setTableForm(prev => ({
+                              ...prev,
+                              source_table_links: {
+                                ...(prev.source_table_links || {}),
+                                [tableName]: e.target.value,
+                              },
+                            }))}
+                            className="flex-1 text-[11px] font-mono border border-purple-300 rounded px-2 py-1 bg-white focus:outline-none focus:border-indigo-500"
+                          >
+                            <option value="">— select FK column —</option>
+                            {(t?.columns || []).map(col => (
+                              <option key={col.column_name} value={col.column_name}>
+                                {col.column_name} ({col.data_type})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+
+                      {/* Column picker — visible when expanded */}
+                      {isOpen && t && (
+                        <div className="border-t border-purple-200">
+                          <div className="max-h-40 overflow-y-auto divide-y divide-purple-100">
+                            {t.columns.map(col => {
+                              const isSel  = selCols.includes(col.column_name)
+                              const isDone = existingCodes.has(col.column_name)
+                              return (
+                                <label
+                                  key={col.column_name}
+                                  className={`flex items-center gap-2.5 px-4 py-1.5 bg-white transition-colors ${
+                                    isDone ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:bg-purple-50'
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={isSel || isDone}
+                                    disabled={isDone}
+                                    onChange={() => {
+                                      if (isDone) return
+                                      setSrcColSel(prev => {
+                                        const cur = prev[tableName] || []
+                                        return {
+                                          ...prev,
+                                          [tableName]: isSel
+                                            ? cur.filter(n => n !== col.column_name)
+                                            : [...cur, col.column_name],
+                                        }
+                                      })
+                                    }}
+                                    className="h-3 w-3 text-purple-600 flex-shrink-0"
+                                  />
+                                  <span className="text-[11px] font-mono text-slate-700 flex-1 truncate">{col.column_name}</span>
+                                  <span className="text-[10px] text-slate-400 font-mono">{col.data_type}</span>
+                                  {isDone && <span className="text-[10px] text-green-600 font-medium">✓</span>}
+                                </label>
+                              )
+                            })}
+                          </div>
+
+                          {/* Import bar */}
+                          <div className="px-4 py-2 bg-purple-50 border-t border-purple-200 flex items-center justify-between gap-3">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const all    = t.columns.map(c => c.column_name).filter(n => !existingCodes.has(n))
+                                const allSel = all.every(n => selCols.includes(n))
+                                setSrcColSel(prev => ({ ...prev, [tableName]: allSel ? [] : all }))
+                              }}
+                              className="text-[11px] text-purple-600 hover:text-purple-800 underline"
+                            >
+                              {t.columns.filter(c => !existingCodes.has(c.column_name)).every(c => selCols.includes(c.column_name))
+                                ? 'Deselect all'
+                                : 'Select all'}
+                            </button>
+                            {selCols.length > 0 ? (
+                              <button
+                                type="button"
+                                onClick={() => handleImportCols(tableName, t.columns, selCols)}
+                                disabled={!tableSaved || importingFrom === tableName}
+                                className="text-[11px] font-semibold bg-purple-600 text-white px-3 py-1 rounded-lg hover:bg-purple-700 disabled:opacity-50 flex items-center gap-1"
+                              >
+                                {importingFrom === tableName
+                                  ? <><Loader2 className="h-3 w-3 animate-spin" /> Importing…</>
+                                  : `Import ${selCols.length} column${selCols.length !== 1 ? 's' : ''} →`}
+                              </button>
+                            ) : (
+                              <span className="text-[11px] text-slate-400">Select columns to import</span>
+                            )}
+                          </div>
+                          {!tableSaved && selCols.length > 0 && (
+                            <p className="px-4 pb-2 text-[10px] text-amber-600">Save the form first to import columns.</p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="mt-4 flex justify-end">
           <button onClick={handleSaveTable} disabled={tableMutation.isPending} className="btn-primary flex items-center gap-1.5">
             {tableMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
@@ -1541,12 +1827,18 @@ export default function TableEditor() {
               : `Columns (${columns.length})`}
           </h2>
           <div className="flex items-center gap-2">
-            {/* From Library button */}
+            {/* From Library button — blocked in TABLE-source mode */}
             <button
               onClick={() => setShowLibraryPicker(true)}
-              disabled={!tableSaved}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-              title="Add multiple fields from the Field Library"
+              disabled={!tableSaved || tableLoading || tableForm.source_type === 'TABLE'}
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium border transition-colors ${
+                (tableLoading || tableForm.source_type === 'TABLE')
+                  ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'
+                  : 'border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 disabled:opacity-40 disabled:cursor-not-allowed'
+              }`}
+              title={tableForm.source_type === 'TABLE'
+                ? 'Not available in Table Source mode — use Import Columns in the Source Tables section above'
+                : 'Add multiple fields from the Field Library'}
             >
               <BookOpen className="h-4 w-4" />
               From Library
@@ -1667,6 +1959,8 @@ export default function TableEditor() {
           tableCode={tc}
           formType={tableForm.form_type}
           existingColumns={activeColumns}
+          sourceType={tableForm.source_type || 'LIBRARY'}
+          formSourceTables={tableForm.source_tables || []}
           onSave={handleColSave}
           onClose={() => setEditingCol(null)}
         />

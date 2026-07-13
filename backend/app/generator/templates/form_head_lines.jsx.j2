@@ -19,7 +19,7 @@ const FIELD_CONFIG = {
 {% for col in form_columns %}
   {{ col.column_code }}: {
     code:          '{{ col.column_code }}',
-    label:         '{{ col.column_label }}',
+    label:         {{ col.column_label | tojson }},
     dataType:      '{{ col.data_type }}',
     refType:       {{ ('\''+col.ref_type+'\'') if col.ref_type else 'null' }},
     refTarget:     {{ ('\''+col.ref_target+'\'') if col.ref_target else 'null' }},
@@ -42,7 +42,7 @@ const LINES_CONFIG = [
 {% for col in lines_form_columns %}
   {
     code:          '{{ col.column_code }}',
-    label:         '{{ col.column_label }}',
+    label:         {{ col.column_label | tojson }},
     dataType:      '{{ col.data_type }}',
     refType:       {{ ('\''+col.ref_type+'\'') if col.ref_type else 'null' }},
     refTarget:     {{ ('\''+col.ref_target+'\'') if col.ref_target else 'null' }},

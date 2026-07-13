@@ -27,7 +27,7 @@ const FIELD_CONFIG = {
 {% for col in form_columns %}
   {{ col.column_code }}: {
     code:             '{{ col.column_code }}',
-    label:            '{{ col.column_label }}',
+    label:            {{ col.column_label | tojson }},
     dataType:         '{{ col.data_type }}',
     refType:          {{ ('\''+col.ref_type+'\'') if col.ref_type else 'null' }},
     refTarget:        {{ ('\''+col.ref_target+'\'') if col.ref_target else 'null' }},
@@ -68,7 +68,7 @@ const FIELD_CONFIG = {
 const SHUTTLE_FIELD = '{{ _shuttle_code.val }}'
 {% for col in form_columns %}
 {% if col.column_code == _shuttle_code.val %}
-const SHUTTLE_LABEL = '{{ col.column_label }}'
+const SHUTTLE_LABEL = {{ col.column_label | tojson }}
 const SHUTTLE_REF_TYPE = '{{ col.ref_type }}'
 const SHUTTLE_REF_TARGET = '{{ col.ref_target }}'
 const SHUTTLE_API_URL = '/{{ "masters" if col.ref_type == "MASTER" else "forms" }}/{{ col.ref_target | replace("_", "-") if col.ref_type != "MASTER" else col.ref_target }}/lookup'

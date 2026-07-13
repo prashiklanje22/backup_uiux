@@ -68,6 +68,7 @@ class TableCreate(BaseModel):
     source_tables:      Optional[list] = None   # list of tb_ table names
     source_table_links: Optional[dict] = None   # {table_name: fk_column} for secondary tables
     display_sql:        Optional[str]  = None   # single SQL; returned columns populate display-only fields by code
+    step_save_mode:     Optional[str]  = None   # STEP | FINAL (WIZARD/TABBED: save per step vs final Save button only)
 
 
 class OrderUpdate(BaseModel):
@@ -907,6 +908,7 @@ def _table_to_dict(t: CfgGenTable) -> dict:
         "source_tables":      getattr(t, 'source_tables',      None) or [],
         "source_table_links": getattr(t, 'source_table_links', None) or {},
         "display_sql":        getattr(t, 'display_sql',        None),
+        "step_save_mode":     getattr(t, 'step_save_mode',     None) or 'FINAL',
         "created_at":       t.created_at.isoformat() if t.created_at else None,
     }
 

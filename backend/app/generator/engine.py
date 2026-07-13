@@ -310,6 +310,14 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
     ordered_sections = [s for s in _saved_order if s in set(_seen_sections)] + \
                        [s for s in _seen_sections if s not in _saved_set]
 
+    # Per-section/step → source table mapping (for WIZARD/TABBED multi-table forms)
+    step_table_map: dict = {}
+    if form_type in ('WIZARD', 'TABBED') and is_table_source:
+        for _col in form_columns_visible:
+            _sec = _col['section_name']
+            if _sec not in step_table_map:
+                step_table_map[_sec] = _col.get('source_table_name') or (source_tables[0] if source_tables else '')
+
     ctx = {
         "table": {
             "table_code":          table.table_code,
@@ -381,6 +389,9 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
         "src_has_status":       primary_existing is None or 'status' in primary_existing,
         "src_has_record_number": primary_existing is None or 'record_number' in primary_existing,
         "source_table_groups":  source_table_groups if is_table_source else [],
+        # WIZARD/TABBED multi-table + save mode
+        "step_table_map":    step_table_map,
+        "step_save_mode":    getattr(table, 'step_save_mode', None) or 'FINAL',
     }
 
     # ── FILTER_GRID TARGET mode: load target form columns for the Add modal ─────

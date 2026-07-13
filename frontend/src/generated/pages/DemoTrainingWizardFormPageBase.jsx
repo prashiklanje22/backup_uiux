@@ -271,6 +271,11 @@ const FIELD_CONFIG = {
 
 const STEPS = [...new Set(Object.values(FIELD_CONFIG).map(f => f.step))]
 
+// Admin-configured: 'STEP' = save on each Next click | 'FINAL' = save only on last Save button
+const SAVE_MODE = 'FINAL'
+// Per-step → source DB table mapping (informational; actual save always uses the unified API)
+const STEP_TABLE_MAP = {"Basic Info": "tb_demo_training", "Schedule \u0026 Venue": "tb_demo_training", "Trainer \u0026 Objectives": "tb_demo_training"}
+
 const READONLY_STATUSES = ['APPROVED', 'REJECTED', 'CANCELLED', 'VERIFIED']
 
 const STATUS_BADGE = {
@@ -357,6 +362,7 @@ export function DemoTrainingWizardFormPageBase({ extraFields, onAfterSave }) {
   const [actionRemarks, setRemarks]  = useState('')
   const [showActionModal, setModal]  = useState(null)
   const [currentStep, setCurrentStep] = useState(0)
+  const [isStepSaving,  setStepSaving] = useState(false)
 
   const { data: cascadeRules = [] } = useQuery({
     queryKey: ['cascade-rules', 'demo_training_wizard'],
@@ -464,6 +470,29 @@ export function DemoTrainingWizardFormPageBase({ extraFields, onAfterSave }) {
     })
     setErrors(e => ({ ...e, ...stepErrs }))
     return Object.keys(stepErrs).length === 0
+  }
+
+  // Handles Next click: in STEP mode saves current step before advancing
+  const handleNext = async () => {
+    if (!validateStep()) return
+    if (SAVE_MODE === 'STEP' && canSave) {
+      setStepSaving(true)
+      try {
+        const _sid = isNew ? null : id
+        const saved = _sid
+          ? await demoTrainingWizardApi.update(_sid, form)
+          : await demoTrainingWizardApi.create(form)
+        qc.invalidateQueries(['demo_training_wizard'])
+        if (isNew && saved?.id) navigate(`/forms/demo-training-wizard/${saved.id}`, { replace: true })
+        toast('Step saved', 'success', 1500)
+      } catch (e) {
+        toast(apiErr(e), 'error')
+        setStepSaving(false)
+        return
+      }
+      setStepSaving(false)
+    }
+    setCurrentStep(s => s + 1)
   }
 
   const saveMutation = useMutation({
@@ -591,11 +620,18 @@ export function DemoTrainingWizardFormPageBase({ extraFields, onAfterSave }) {
                 }`}>
                   {idx < currentStep ? <CheckCircle className="h-4 w-4" /> : idx + 1}
                 </div>
-                <span className={`text-xs font-semibold hidden sm:block max-w-[80px] truncate ${
-                  idx === currentStep ? 'text-indigo-700' : idx < currentStep ? 'text-indigo-400' : 'text-slate-400'
-                }`} title={step}>
-                  {step}
-                </span>
+                <div className="hidden sm:block max-w-[90px]">
+                  <span className={`text-xs font-semibold truncate block ${
+                    idx === currentStep ? 'text-indigo-700' : idx < currentStep ? 'text-indigo-400' : 'text-slate-400'
+                  }`} title={step}>
+                    {step}
+                  </span>
+                  {STEP_TABLE_MAP[step] && (
+                    <span className="text-[9px] text-slate-400 font-mono truncate block leading-tight" title={STEP_TABLE_MAP[step]}>
+                      {STEP_TABLE_MAP[step]}
+                    </span>
+                  )}
+                </div>
               </div>
               {idx < STEPS.length - 1 && (
                 <div className={`h-0.5 flex-1 mx-2 min-w-[16px] max-w-[48px] rounded transition-colors ${
@@ -686,9 +722,11 @@ export function DemoTrainingWizardFormPageBase({ extraFields, onAfterSave }) {
 
           {currentStep < STEPS.length - 1 ? (
             <button
-              onClick={() => { if (validateStep()) setCurrentStep(s => s + 1) }}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white transition-colors">
-              Next <ChevronRight className="h-4 w-4" />
+              onClick={handleNext}
+              disabled={isStepSaving || saveMutation.isPending}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+              {isStepSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              {SAVE_MODE === 'STEP' ? 'Save & Next' : 'Next'} <ChevronRight className="h-4 w-4" />
             </button>
           ) : (
             canSave ? (

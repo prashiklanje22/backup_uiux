@@ -82,6 +82,7 @@ class CfgGenTable(Base):
     source_tables:      Mapped[Optional[list]] = mapped_column(JSON, nullable=True)   # list of tb_ table names
     source_table_links: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)   # {table_name: fk_column} for secondary tables
     display_sql:        Mapped[Optional[str]]  = mapped_column(Text, nullable=True)   # single SQL run on GET; returned columns spread into response by code
+    step_save_mode:     Mapped[Optional[str]]  = mapped_column(String(10), nullable=True)  # STEP | FINAL — WIZARD/TABBED: save per step vs on final Save only
     created_at: Mapped[DateTime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[DateTime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 

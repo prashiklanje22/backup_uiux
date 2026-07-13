@@ -29,6 +29,8 @@ const EMPTY_TABLE = {
   source_type: 'LIBRARY',
   source_tables: [],
   display_sql: null,
+  // WIZARD / TABBED save mode
+  step_save_mode: 'FINAL',
 }
 
 // ─── Steps / Tabs Manager (kept for reference; rendering moved to FormBuilder) ──
@@ -740,6 +742,7 @@ export default function TableEditor() {
         source_tables:      existingTable.source_tables      || [],
         source_table_links: existingTable.source_table_links || {},
         display_sql:        existingTable.display_sql        || null,
+        step_save_mode:     existingTable.step_save_mode     || 'FINAL',
       })
       setColumns(existingTable.columns || [])
       setTableSaved(true)
@@ -1103,6 +1106,30 @@ export default function TableEditor() {
           {(tableForm.form_type === 'WIZARD' || tableForm.form_type === 'TABBED') && tableSaved && (
             <div className="mt-4 text-xs text-indigo-500 bg-indigo-50 border border-indigo-200 rounded-lg px-3 py-2">
               Manage wizard steps in the <strong>Form Builder</strong> (click the Layout button above).
+            </div>
+          )}
+
+          {/* Step Save Mode — WIZARD/TABBED only */}
+          {(tableForm.form_type === 'WIZARD' || tableForm.form_type === 'TABBED') && (
+            <div className="mt-4">
+              <label className="label">
+                {tableForm.form_type === 'WIZARD' ? 'Step' : 'Tab'} Save Mode
+              </label>
+              <select
+                className="input"
+                value={tableForm.step_save_mode || 'FINAL'}
+                onChange={e => setT('step_save_mode', e.target.value)}
+              >
+                <option value="FINAL">Save on final Save button only</option>
+                <option value="STEP">Save on each {tableForm.form_type === 'WIZARD' ? 'step Next click' : 'tab (Save & Next Tab button)'}</option>
+              </select>
+              <p className="text-xs text-slate-400 mt-1">
+                {tableForm.step_save_mode === 'STEP'
+                  ? tableForm.form_type === 'WIZARD'
+                    ? 'Each "Next" click saves the current step\'s data immediately.'
+                    : 'Each tab shows a "Save & Next Tab" button. Final tab shows "Save All".'
+                  : 'All data is held in memory and saved in one shot on the final Save button.'}
+              </p>
             </div>
           )}
 

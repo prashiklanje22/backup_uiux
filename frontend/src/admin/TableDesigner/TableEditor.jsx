@@ -942,7 +942,8 @@ export default function TableEditor() {
   const REF_BADGE = { MASTER: 'bg-blue-50 text-blue-600', FORM: 'bg-purple-50 text-purple-600', STATIC: 'bg-slate-100 text-slate-600' }
 
   return (
-    <div className="p-6 max-w-4xl">
+    <div className="p-6 flex gap-5 items-start">
+      <div className="flex-1 min-w-0 max-w-4xl">
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-3">
@@ -1057,14 +1058,12 @@ export default function TableEditor() {
               </span>
             )}
           </div>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3">
             {[
               { val: 'SINGLE',      emoji: '📋', label: 'Master Form',          desc: 'All fields on one page, grouped by section' },
               { val: 'HEAD_LINES',  emoji: '📊', label: 'Master-Detail + Grid', desc: 'Header fields + dynamic line items grid' },
               { val: 'WIZARD',      emoji: '🚂', label: 'Train Form (Wizard)',   desc: 'Multi-step form — sections become sequential steps' },
               { val: 'TABBED',      emoji: '🗂️', label: 'Tab Form',             desc: 'Sections shown as horizontal tabs' },
-              { val: 'SHUTTLE',     emoji: '↔️', label: 'Shuttle Form',         desc: 'Dual-listbox — move items between panels' },
-              { val: 'FILTER_GRID', emoji: '🔍', label: 'Grid Form',            desc: 'Search filters + results table + modal edit' },
             ].map(opt => {
               const active  = tableForm.form_type === opt.val
               const locked  = !isNew || !!presetData
@@ -1991,6 +1990,37 @@ export default function TableEditor() {
           onSave={handleColSave}
           onClose={() => setEditingCol(null)}
         />
+      )}
+      </div>{/* end main content */}
+
+      {/* Right panel: forms built on same source tables */}
+      {(tableForm.source_tables || []).length > 0 && (
+        <div className="w-56 flex-shrink-0 sticky top-6 space-y-2">
+          <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Forms on same tables</p>
+          {(tableForm.source_tables || []).map(srcTable => {
+            const linked = allTables.filter(t =>
+              t.table_code !== tableForm.table_code &&
+              Array.isArray(t.source_tables) && t.source_tables.includes(srcTable)
+            )
+            return (
+              <div key={srcTable} className="rounded-lg border border-slate-200 bg-white p-2.5">
+                <p className="text-[10px] font-mono text-slate-400 truncate mb-1.5" title={srcTable}>{srcTable}</p>
+                {linked.length === 0 ? (
+                  <p className="text-[11px] text-slate-400 italic">No other forms</p>
+                ) : (
+                  <ul className="space-y-1.5">
+                    {linked.map(t => (
+                      <li key={t.table_code}>
+                        <p className="text-[11px] font-medium text-slate-700 leading-tight">{t.display_name}</p>
+                        <p className="text-[10px] text-slate-400 font-mono">{t.table_code}</p>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )
+          })}
+        </div>
       )}
 
       {/* Library Picker Modal */}

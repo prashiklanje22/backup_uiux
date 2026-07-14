@@ -595,10 +595,18 @@ async def delete_table(
     db: AsyncSession = Depends(get_db),
     user=Depends(get_current_user),
 ):
+    from sqlalchemy import text as _text
     t = await _get_table_or_404(table_code, db)
+
+    # Drop the physical DB table if it was generated
     if t.is_generated:
-        raise HTTPException(400, "Cannot delete a generated table. Drop the DB table manually first.")
-    await db.execute(delete(CfgGenColumn).where(CfgGenColumn.table_code == table_code))
+        physical = f"form_{t.base_table_code or table_code}"
+        await db.execute(_text(f"DROP TABLE IF EXISTS {physical} CASCADE"))
+        await db.commit()
+
+    # Delete all config rows referencing this table_code
+    for model in (CfgGenColumn, CfgGenMigration):
+        await db.execute(delete(model).where(model.table_code == table_code))
     await db.delete(t)
     await db.commit()
 

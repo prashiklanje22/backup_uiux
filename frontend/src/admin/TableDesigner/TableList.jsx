@@ -130,7 +130,7 @@ function NewFormModal({ modules, presetModule, onClose, onNext, creating = false
   const [selCols, setSelCols] = useState({}) // { [table_name]: string[] }
   const [form, setForm] = useState({
     form_type:     'SINGLE',
-    source_type:   'LIBRARY',
+    source_type:   'TABLE',
     source_tables: [],
     table_code:    '',
     display_name:  '',
@@ -491,26 +491,20 @@ function NewFormModal({ modules, presetModule, onClose, onNext, creating = false
               <div>
                 <label className="label mb-1.5">Data Source</label>
                 <div className="flex gap-2">
-                  {[
-                    { val: 'LIBRARY', label: 'Field Library',  desc: 'Pick fields from the field library — best for new data capture' },
-                    { val: 'TABLE',   label: 'Existing Table', desc: 'Map fields from tb_ database tables already designed in DB Designer' },
-                  ].map(opt => (
-                    <button
-                      key={opt.val}
-                      type="button"
-                      onClick={() => set('source_type', opt.val)}
-                      className={`flex-1 flex flex-col gap-0.5 px-3.5 py-3 rounded-xl border-2 text-left transition-all ${
-                        form.source_type === opt.val
-                          ? 'border-purple-500 bg-purple-50'
-                          : 'border-slate-200 hover:border-slate-300'
-                      }`}
-                    >
-                      <span className={`text-xs font-bold ${form.source_type === opt.val ? 'text-purple-800' : 'text-slate-700'}`}>
-                        {opt.label}
-                      </span>
-                      <span className="text-[10px] text-slate-400 leading-relaxed">{opt.desc}</span>
-                    </button>
-                  ))}
+                  <button
+                    type="button"
+                    onClick={() => set('source_type', 'TABLE')}
+                    className={`flex-1 flex flex-col gap-0.5 px-3.5 py-3 rounded-xl border-2 text-left transition-all ${
+                      form.source_type === 'TABLE'
+                        ? 'border-purple-500 bg-purple-50'
+                        : 'border-slate-200 hover:border-slate-300'
+                    }`}
+                  >
+                    <span className={`text-xs font-bold ${form.source_type === 'TABLE' ? 'text-purple-800' : 'text-slate-700'}`}>
+                      Existing Table
+                    </span>
+                    <span className="text-[10px] text-slate-400 leading-relaxed">Map fields from tb_ database tables already designed in DB Designer</span>
+                  </button>
                 </div>
               </div>
 

@@ -595,7 +595,14 @@ async def delete_table(
     db: AsyncSession = Depends(get_db),
     user=Depends(get_current_user),
 ):
+    import os
     from sqlalchemy import text as _text
+    from app.generator.engine import (
+        GENERATED_BE, FRONTEND_DIR,
+        to_pascal_case, to_camel_case,
+        _regenerate_routes_jsx,
+    )
+
     t = await _get_table_or_404(table_code, db)
 
     # Drop the physical DB table if it was generated
@@ -604,11 +611,32 @@ async def delete_table(
         await db.execute(_text(f"DROP TABLE IF EXISTS {physical} CASCADE"))
         await db.commit()
 
+    # Delete all generated files
+    class_name = to_pascal_case(table_code)
+    camel_name = to_camel_case(table_code)
+    files_to_delete = [
+        GENERATED_BE  / "models"  / f"{table_code}_model.py",
+        GENERATED_BE  / "routers" / f"{table_code}_router.py",
+        FRONTEND_DIR  / "pages"   / f"{class_name}ListPageBase.jsx",
+        FRONTEND_DIR  / "pages"   / f"{class_name}FormPageBase.jsx",
+        FRONTEND_DIR  / "pages"   / f"{class_name}ListPage.jsx",
+        FRONTEND_DIR  / "pages"   / f"{class_name}FormPage.jsx",
+        FRONTEND_DIR  / "services" / f"{camel_name}Api.js",
+    ]
+    for f in files_to_delete:
+        try:
+            os.remove(f)
+        except FileNotFoundError:
+            pass
+
     # Delete all config rows referencing this table_code
     for model in (CfgGenColumn, CfgGenMigration):
         await db.execute(delete(model).where(model.table_code == table_code))
     await db.delete(t)
     await db.commit()
+
+    # Regenerate routes.jsx to remove this form's entries
+    await _regenerate_routes_jsx(db)
 
 
 # ─── Column CRUD ─────────────────────────────────────────────────────────────

@@ -2396,15 +2396,29 @@ export default function FormBuilder() {
                 <div>
                   <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Workflow <span className="normal-case font-normal text-slate-400">(only if form is in a workflow)</span></p>
                   <div className="space-y-1">
-                    {[
-                      { v: ':workflow_code',       d: 'The workflow code linked to this form (e.g. budget_approval). Always set if the form has a workflow.' },
-                      { v: ':workflow_history_id', d: 'ID of the latest workflow action taken on this record. Null on new forms or if no action taken yet.' },
-                    ].map(r => (
-                      <div key={r.v} className="flex gap-2 items-start">
-                        <code className="shrink-0 text-[10px] bg-white border border-slate-200 text-purple-700 px-1.5 py-0.5 rounded font-mono">{r.v}</code>
-                        <span className="text-[10px] text-slate-500 leading-tight">{r.d}</span>
-                      </div>
-                    ))}
+                    <div className="flex gap-2 items-start">
+                      <code className="shrink-0 text-[10px] bg-white border border-slate-200 text-purple-700 px-1.5 py-0.5 rounded font-mono">:workflow_code</code>
+                      <span className="text-[10px] text-slate-500 leading-tight">The workflow code linked to this form (e.g. <code className="bg-slate-100 px-0.5 rounded">budget_approval</code>). Always set if the form has a workflow, null otherwise.</span>
+                    </div>
+                    <div className="flex gap-2 items-start">
+                      <code className="shrink-0 text-[10px] bg-white border border-slate-200 text-purple-700 px-1.5 py-0.5 rounded font-mono">:workflow_history_id</code>
+                      <span className="text-[10px] text-slate-500 leading-tight">
+                        The <code className="bg-slate-100 px-0.5 rounded">id</code> of the <strong>latest action</strong> in the <code className="bg-slate-100 px-0.5 rounded">gen_workflow_history</code> table for this record.
+                        Use it to join and read the last approver, remarks, stage, or action date.
+                        Is <em>null</em> on new forms or if no workflow action has been taken yet.
+                      </span>
+                    </div>
+                  </div>
+                  {/* Workflow example */}
+                  <div className="mt-2 bg-purple-50 border border-purple-100 rounded-lg p-2">
+                    <p className="text-[9px] font-bold text-purple-700 uppercase tracking-widest mb-1">Example — show last approver &amp; remarks</p>
+                    <pre className="text-[9px] font-mono text-purple-900 leading-relaxed whitespace-pre-wrap">{`SELECT h.action_by_name  AS last_approver,
+       h.remarks         AS last_remarks,
+       h.to_status       AS last_stage,
+       h.action_at       AS approved_on
+FROM gen_workflow_history h
+WHERE h.id = :workflow_history_id`}</pre>
+                    <p className="text-[9px] text-purple-600 mt-1.5">Fields like <code className="bg-purple-100 px-0.5 rounded">last_approver</code> must be marked <strong>Exclude from Save</strong> in Field Configuration so they are display-only.</p>
                   </div>
                 </div>
 

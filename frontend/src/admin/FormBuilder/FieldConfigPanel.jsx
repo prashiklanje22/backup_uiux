@@ -54,7 +54,8 @@ const RULE_TYPES = [
 const DEP_ACTIONS = [
   { value: 'AUTOFILL',       label: 'Auto-fill target from parent record' },
   { value: 'LOCK',           label: 'Lock (read-only) target field' },
-  { value: 'HIDE',           label: 'Hide target field' },
+  { value: 'HIDE',           label: 'Hide target when trigger has a value' },
+  { value: 'SHOW',           label: 'Show target only when trigger has a value (checkbox → visible)' },
   { value: 'CASCADE_FILTER', label: 'Cascade-filter target dropdown' },
 ]
 
@@ -1805,8 +1806,9 @@ function DependenciesTab({ col, tableCode, allColumns }) {
         <p className="font-semibold mb-1">How dependencies work</p>
         <ul className="space-y-1 list-disc list-inside text-blue-600">
           <li><strong>Auto-fill</strong> — copies a field from the selected parent record</li>
-          <li><strong>Lock</strong> — makes the target read-only after the trigger field is set</li>
-          <li><strong>Hide</strong> — hides the target until the trigger field is cleared</li>
+          <li><strong>Lock</strong> — makes the target read-only when the trigger has a value</li>
+          <li><strong>Hide</strong> — hides the target when the trigger has a value (e.g. non-empty text)</li>
+          <li><strong>Show</strong> — hides the target by default; reveals it only when the trigger is set/checked (ideal for BOOLEAN checkboxes)</li>
           <li><strong>Cascade Filter</strong> — narrows the target dropdown based on the trigger value</li>
         </ul>
       </div>

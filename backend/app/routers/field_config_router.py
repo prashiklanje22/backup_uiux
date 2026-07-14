@@ -107,7 +107,8 @@ def _v(r: CfgGenValidation) -> dict:
 # action values:
 #   AUTOFILL        — when source changes, copy source_field value to target
 #   LOCK            — when source has a value, make target read-only
-#   HIDE            — when source has a value, hide target
+#   HIDE            — when source has a truthy value, hide target
+#   SHOW            — target is hidden by default; shown only when source is truthy (use for checkboxes)
 #   CASCADE_FILTER  — when source changes, filter target dropdown by source value
 #   CANNOT_EXCEED   — target value must ≤ source_field value
 # ──────────────────────────────────────────────────────────────────────────────

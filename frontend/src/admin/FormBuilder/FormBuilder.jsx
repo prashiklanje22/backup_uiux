@@ -2052,6 +2052,15 @@ export default function FormBuilder() {
                             />
                             <span className="text-slate-600">Collapsible</span>
                           </label>
+                          <button
+                            onClick={handleThemeApply}
+                            disabled={generating}
+                            className="w-full py-1 rounded text-[11px] font-semibold text-white flex items-center justify-center gap-1 disabled:opacity-50"
+                            style={{ background: 'linear-gradient(135deg,#7c3aed,#6366f1)' }}
+                          >
+                            {generating ? <Loader2 className="h-3 w-3 animate-spin" /> : <Zap className="h-3 w-3" />}
+                            Apply &amp; Regenerate
+                          </button>
                         </div>
                       )}
                     </div>

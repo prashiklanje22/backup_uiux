@@ -12,6 +12,7 @@ from datetime import datetime, timezone, date
 from typing import Optional
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
+from app.models.history_models import GenWorkflowHistory
 
 router = APIRouter(
     prefix="/forms/{{ kebab_name }}",
@@ -189,6 +190,34 @@ async def list_records(
     }
 
 
+@router.get("/records/new")
+async def new_record_context(
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """Pre-load context for a new (unsaved) form — runs display_sql with user scope only."""
+    _base = {
+        'id':                 None,
+        'tenant_id':          getattr(user, 'tenant_id', None),
+        'entity_id':          getattr(user, 'entity_id', None),
+        'branch_id':          getattr(user, 'branch_id', None),
+        'user_id':            user.id,
+        'workflow_code':      {{ table.workflow_code | tojson }},
+        'workflow_history_id': None,
+    }
+{% if table.display_sql %}
+    try:
+        _dsql   = {{ table.display_sql | tojson }}
+        _dparams = {k: v for k, v in _base.items() if (':' + k) in _dsql}
+        _drow   = (await db.execute(_text(_dsql), _dparams)).fetchone()
+        if _drow:
+            _base.update(dict(_drow._mapping))
+    except Exception:
+        pass
+{% endif %}
+    return _base
+
+
 @router.get("/records/{record_id}")
 async def get_record(
     record_id: int,
@@ -215,7 +244,12 @@ async def get_record(
 {% if table.display_sql %}
     try:
         _dsql = {{ table.display_sql | tojson }}
-        _dctx = {**_result_dict, 'tenant_id': getattr(user, 'tenant_id', None), 'entity_id': getattr(user, 'entity_id', None), 'branch_id': getattr(user, 'branch_id', None)}
+        _wh_id = (await db.execute(
+            select(GenWorkflowHistory.id)
+            .where(GenWorkflowHistory.table_code == "{{ table.table_code }}", GenWorkflowHistory.record_id == record_id)
+            .order_by(GenWorkflowHistory.action_at.desc()).limit(1)
+        )).scalar_one_or_none() if ':workflow_history_id' in _dsql else None
+        _dctx = {**_result_dict, 'tenant_id': getattr(user, 'tenant_id', None), 'entity_id': getattr(user, 'entity_id', None), 'branch_id': getattr(user, 'branch_id', None), 'user_id': user.id, 'workflow_code': {{ table.workflow_code | tojson }}, 'workflow_history_id': _wh_id}
         _dparams = {k: v for k, v in _dctx.items() if (':' + k) in _dsql}
         _drow = (await db.execute(_text(_dsql), _dparams)).fetchone()
         if _drow:
@@ -233,7 +267,12 @@ async def get_record(
     _row = _to_dict(row)
     try:
         _dsql = {{ table.display_sql | tojson }}
-        _dctx = {**_row, 'tenant_id': getattr(user, 'tenant_id', None), 'entity_id': getattr(user, 'entity_id', None), 'branch_id': getattr(user, 'branch_id', None)}
+        _wh_id = (await db.execute(
+            select(GenWorkflowHistory.id)
+            .where(GenWorkflowHistory.table_code == "{{ table.table_code }}", GenWorkflowHistory.record_id == record_id)
+            .order_by(GenWorkflowHistory.action_at.desc()).limit(1)
+        )).scalar_one_or_none() if ':workflow_history_id' in _dsql else None
+        _dctx = {**_row, 'tenant_id': getattr(user, 'tenant_id', None), 'entity_id': getattr(user, 'entity_id', None), 'branch_id': getattr(user, 'branch_id', None), 'user_id': user.id, 'workflow_code': {{ table.workflow_code | tojson }}, 'workflow_history_id': _wh_id}
         _dparams = {k: v for k, v in _dctx.items() if (':' + k) in _dsql}
         _drow = (await db.execute(_text(_dsql), _dparams)).fetchone()
         if _drow:

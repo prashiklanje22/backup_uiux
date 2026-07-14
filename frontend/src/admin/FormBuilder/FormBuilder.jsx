@@ -2347,13 +2347,74 @@ export default function FormBuilder() {
               })()}
 
               {/* Bind vars reference */}
-              <div className="px-4 py-2 border-b border-slate-100 bg-slate-50 flex-shrink-0">
-                <p className="text-[9px] text-slate-500 font-bold uppercase tracking-widest mb-1">Available bind vars</p>
-                <div className="flex flex-wrap gap-1">
-                  {[':id', ':entity_id', ':tenant_id', ':branch_id'].map(v => (
-                    <code key={v} className="text-[10px] bg-white border border-slate-200 text-slate-600 px-1.5 py-0.5 rounded font-mono">{v}</code>
-                  ))}
-                  <span className="text-[10px] text-slate-400 self-center">+ any saved column code</span>
+              <div className="px-4 py-3 border-b border-slate-100 bg-slate-50 flex-shrink-0 space-y-2.5 overflow-y-auto max-h-64">
+                <p className="text-[9px] text-slate-500 font-bold uppercase tracking-widest">How it works</p>
+                <p className="text-[10px] text-slate-500 leading-relaxed">
+                  Write a <code className="bg-slate-200 px-1 rounded text-[10px]">SELECT</code> query that returns extra values.
+                  The system automatically injects variables (called <em>bind vars</em>) — use them in your <code className="bg-slate-200 px-1 rounded text-[10px]">WHERE</code> clause with a colon prefix.
+                  Results are merged into the form and fill the <strong>Exclude from Save</strong> fields.
+                </p>
+
+                {/* Record */}
+                <div>
+                  <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Record</p>
+                  <div className="space-y-1">
+                    {[
+                      { v: ':id',          w: 'New form',   d: 'The saved record\'s ID. Is null when form is still new (not saved yet).' },
+                    ].map(r => (
+                      <div key={r.v} className="flex gap-2 items-start">
+                        <code className="shrink-0 text-[10px] bg-white border border-slate-200 text-amber-700 px-1.5 py-0.5 rounded font-mono">{r.v}</code>
+                        <span className="text-[10px] text-slate-500 leading-tight">{r.d} <em className="text-slate-400">({r.w} → null)</em></span>
+                      </div>
+                    ))}
+                    <div className="flex gap-2 items-start">
+                      <code className="shrink-0 text-[10px] bg-white border border-slate-200 text-amber-700 px-1.5 py-0.5 rounded font-mono">:column_code</code>
+                      <span className="text-[10px] text-slate-500 leading-tight">Any field code on this form — e.g. <code className="bg-slate-100 px-0.5 rounded">:department_id</code> injects the value the user selected for that field.</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Logged-in user */}
+                <div>
+                  <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Logged-in user <span className="normal-case font-normal text-green-600">(always available — even on new forms)</span></p>
+                  <div className="space-y-1">
+                    {[
+                      { v: ':user_id',    d: 'ID of the person currently logged in.' },
+                      { v: ':entity_id',  d: 'The organisation entity the user belongs to.' },
+                      { v: ':tenant_id',  d: 'The tenant (top-level group) of the user.' },
+                      { v: ':branch_id',  d: 'The branch the user is assigned to. Use this to auto-fill branch details on new forms.' },
+                    ].map(r => (
+                      <div key={r.v} className="flex gap-2 items-start">
+                        <code className="shrink-0 text-[10px] bg-white border border-slate-200 text-indigo-700 px-1.5 py-0.5 rounded font-mono">{r.v}</code>
+                        <span className="text-[10px] text-slate-500 leading-tight">{r.d}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Workflow */}
+                <div>
+                  <p className="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Workflow <span className="normal-case font-normal text-slate-400">(only if form is in a workflow)</span></p>
+                  <div className="space-y-1">
+                    {[
+                      { v: ':workflow_code',       d: 'The workflow code linked to this form (e.g. budget_approval). Always set if the form has a workflow.' },
+                      { v: ':workflow_history_id', d: 'ID of the latest workflow action taken on this record. Null on new forms or if no action taken yet.' },
+                    ].map(r => (
+                      <div key={r.v} className="flex gap-2 items-start">
+                        <code className="shrink-0 text-[10px] bg-white border border-slate-200 text-purple-700 px-1.5 py-0.5 rounded font-mono">{r.v}</code>
+                        <span className="text-[10px] text-slate-500 leading-tight">{r.d}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Example */}
+                <div className="bg-amber-50 border border-amber-100 rounded-lg p-2.5">
+                  <p className="text-[9px] font-bold text-amber-700 uppercase tracking-widest mb-1">Example — auto-fill branch name on new form</p>
+                  <pre className="text-[9px] font-mono text-amber-900 leading-relaxed whitespace-pre-wrap">{`SELECT b.branch_name, b.city
+FROM branch_master b
+WHERE b.branch_id = :branch_id`}</pre>
+                  <p className="text-[9px] text-amber-600 mt-1.5">This runs even before the user saves, so <code className="bg-amber-100 px-0.5 rounded">branch_name</code> is pre-filled as soon as the form opens.</p>
                 </div>
               </div>
 

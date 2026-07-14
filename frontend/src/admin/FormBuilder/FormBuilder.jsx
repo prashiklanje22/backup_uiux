@@ -80,7 +80,7 @@ function buildColConfig(col) {
 function FieldCard({
   col, isSelected, onSelect,
   onMoveUp, onMoveDown, canMoveUp, canMoveDown,
-  onMoveToSection, sections, isDragging, onDragStart, onDragOver, onDrop,
+  onMoveToSection, sections, isDragging, isDropTarget, onDragStart, onDragOver, onDrop, onDragEnd,
   onDeleteField,
 }) {
   const typeCls  = REF_BADGE[col.ref_type] || FIELD_TYPE_COLORS[col.data_type] || 'bg-slate-100 text-slate-500'
@@ -90,16 +90,21 @@ function FieldCard({
   return (
     <div
       draggable
-      onDragStart={() => onDragStart(col.id)}
-      onDragOver={(e) => { e.preventDefault(); onDragOver(col.id) }}
-      onDrop={(e) => { e.preventDefault(); onDrop(col.id) }}
+      onDragStart={(e) => { e.stopPropagation(); onDragStart(col.id) }}
+      onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); onDragOver(col.id) }}
+      onDrop={(e) => { e.preventDefault(); e.stopPropagation(); onDrop(col.id) }}
+      onDragEnd={onDragEnd}
       onClick={() => onSelect(col)}
-      className={`group relative rounded-lg border-2 px-3 py-2.5 cursor-pointer transition-all select-none
+      className={`group relative rounded-lg border-2 px-3 py-2.5 cursor-grab active:cursor-grabbing select-none
+        transition-[opacity,box-shadow,border-color,background-color] duration-150
         ${spanVal === 1 ? 'col-span-1' : spanVal === 3 ? 'col-span-3' : spanVal === 4 ? 'col-span-4' : 'col-span-2'}
-        ${isSelected
+        ${isDragging
+          ? 'opacity-30 border-dashed border-indigo-300 bg-indigo-50/30'
+          : isDropTarget
+          ? 'border-indigo-400 bg-indigo-50 shadow-lg ring-2 ring-indigo-300/60 ring-offset-1 scale-[1.02]'
+          : isSelected
           ? 'border-indigo-500 bg-indigo-50 shadow-sm'
           : 'border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50'}
-        ${isDragging ? 'opacity-40' : ''}
       `}
     >
       {/* Drag handle */}
@@ -171,7 +176,7 @@ function FieldCard({
 
 function SectionBlock({
   sectionName, displayName, fields, selectedField, onSelect,
-  onMoveField, onMoveToSection, sections, draggingId, onDragStart, onDragOver, onDrop,
+  onMoveField, onMoveToSection, sections, draggingId, dragOverId, onDragStart, onDragOver, onDrop, onDragEnd,
   onRenameSection, onDeleteSection, canDelete, onDeleteField, onSortFields,
 }) {
   const shownName = displayName || sectionName
@@ -273,9 +278,11 @@ function SectionBlock({
               onMoveToSection={onMoveToSection}
               sections={sections}
               isDragging={draggingId === col.id}
+              isDropTarget={dragOverId === col.id && draggingId !== col.id}
               onDragStart={onDragStart}
               onDragOver={onDragOver}
               onDrop={onDrop}
+              onDragEnd={onDragEnd}
               onDeleteField={onDeleteField}
             />
           ))
@@ -870,6 +877,9 @@ export default function FormBuilder() {
   const [selectedField, setSelectedField] = useState(null)
   const [draggingId, setDraggingId] = useState(null)
   const [dragOverId, setDragOverId] = useState(null)
+  const draggingIdRef  = useRef(null)   // ref copy — readable inside functional state updaters
+  const dragOverRef    = useRef(null)   // throttle: skip setState when hovering same card
+  const dragSnapshotRef = useRef(null)  // snapshot for rollback on cancelled drag
   const [preview, setPreview] = useState(false)
   const [localColumns, setLocalColumns] = useState([])
   const [linesLocalColumns, setLinesLocalColumns] = useState([])
@@ -1071,39 +1081,113 @@ export default function FormBuilder() {
   }
 
   // ── Drag and drop ─────────────────────────────────────────────────────────
-  const handleDragStart = (id) => { setDraggingId(id) }
-  const handleDragOver  = (id) => { setDragOverId(id) }
+  const clearDragState = () => {
+    setDraggingId(null)
+    setDragOverId(null)
+    draggingIdRef.current   = null
+    dragOverRef.current     = null
+    dragSnapshotRef.current = null
+  }
+
+  const handleDragStart = (id) => {
+    draggingIdRef.current   = id
+    dragSnapshotRef.current = effectiveLocalColumns.map(c => ({ ...c }))
+    setDraggingId(id)
+  }
+
+  const handleDragOver = (id) => {
+    // Skip re-render when still hovering the same card (dragover fires on every frame)
+    if (dragOverRef.current === id) return
+    dragOverRef.current = id
+    setDragOverId(id)
+
+    const dragging = draggingIdRef.current
+    if (!dragging || dragging === id || typeof id === 'string') return
+
+    // Optimistic visual reorder within the same section — no API call yet
+    setEffectiveLocalColumns(prev => {
+      const dragCol = prev.find(c => c.id === dragging)
+      const overCol = prev.find(c => c.id === id)
+      if (!dragCol || !overCol) return prev
+      if ((dragCol.section_name || 'Details') !== (overCol.section_name || 'Details')) return prev
+
+      const sec     = dragCol.section_name || 'Details'
+      const secCols = prev
+        .filter(c => (c.section_name || 'Details') === sec)
+        .sort((a, b) => a.order_index - b.order_index)
+
+      const fromIdx = secCols.findIndex(c => c.id === dragging)
+      const toIdx   = secCols.findIndex(c => c.id === id)
+      if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return prev
+
+      const reordered = [...secCols]
+      const [moved]   = reordered.splice(fromIdx, 1)
+      reordered.splice(toIdx, 0, moved)
+
+      const others = prev.filter(c => (c.section_name || 'Details') !== sec)
+      return [...others, ...reordered.map((c, i) => ({ ...c, order_index: i * 10 }))]
+        .sort((a, b) => a.order_index - b.order_index)
+    })
+  }
+
+  // Fires after drop OR on cancelled drag (escape / dropped outside)
+  const handleDragEnd = () => {
+    if (draggingIdRef.current && dragSnapshotRef.current) {
+      // draggingIdRef still set means handleDrop never ran — rollback optimistic changes
+      setEffectiveLocalColumns(dragSnapshotRef.current)
+    }
+    clearDragState()
+  }
 
   const handleDrop = async (targetId) => {
-    if (!draggingId || draggingId === targetId) { setDraggingId(null); return }
+    const dragging = draggingIdRef.current
+    if (!dragging) { clearDragState(); return }
 
-    // If target is a section placeholder
+    // Clear ref immediately so handleDragEnd (which fires next) skips rollback
+    draggingIdRef.current = null
+
+    // Section placeholder
     if (typeof targetId === 'string' && targetId.startsWith('section:')) {
       const newSection = targetId.replace('section:', '')
-      await handleMoveToSection(draggingId, newSection)
-      setDraggingId(null)
+      await handleMoveToSection(dragging, newSection)
+      clearDragState()
       return
     }
 
-    // Swap within same section
-    const dragCol  = effectiveLocalColumns.find(c => c.id === draggingId)
-    const dropCol  = effectiveLocalColumns.find(c => c.id === targetId)
-    if (!dragCol || !dropCol) { setDraggingId(null); return }
+    if (dragging === targetId) { clearDragState(); return }
+
+    const dragCol = effectiveLocalColumns.find(c => c.id === dragging)
+    const dropCol = effectiveLocalColumns.find(c => c.id === targetId)
+    if (!dragCol || !dropCol) { clearDragState(); return }
 
     if (dragCol.section_name !== dropCol.section_name) {
-      // Move to target's section
-      await handleSaveField(draggingId, { section_name: dropCol.section_name || 'Details' })
+      // Cross-section move
+      await handleSaveField(dragging, { section_name: dropCol.section_name || 'Details' })
     } else {
-      // Swap order_index within section
-      const dragIdx = dragCol.order_index
-      const dropIdx = dropCol.order_index
-      await Promise.all([
-        handleSaveField(draggingId, { order_index: dropIdx }),
-        handleSaveField(targetId,   { order_index: dragIdx }),
-      ])
+      // Same section: visual reorder already done — persist current order to server
+      const sec     = dragCol.section_name || 'Details'
+      const secCols = effectiveLocalColumns
+        .filter(c => (c.section_name || 'Details') === sec)
+        .sort((a, b) => a.order_index - b.order_index)
+
+      setSaving(dragging)
+      try {
+        await Promise.all(
+          secCols.map((c, i) =>
+            adminApi.updateColumn(effectiveTc, c.id, { ...c, order_index: i * 10 })
+          )
+        )
+        qc.invalidateQueries(['admin-table', effectiveTc])
+        setNeedsRegen(true)
+      } catch (e) {
+        alert('Failed to save field order: ' + (e?.response?.data?.detail || e?.message || 'Unknown'))
+        if (dragSnapshotRef.current) setEffectiveLocalColumns(dragSnapshotRef.current)
+        qc.invalidateQueries(['admin-table', effectiveTc])
+      } finally {
+        setSaving(null)
+      }
     }
-    setDraggingId(null)
-    setDragOverId(null)
+    clearDragState()
   }
 
   // ── Section management ────────────────────────────────────────────────────
@@ -2029,9 +2113,11 @@ export default function FormBuilder() {
                         onMoveToSection={handleMoveToSection}
                         sections={sections}
                         draggingId={draggingId}
+                        dragOverId={dragOverId}
                         onDragStart={handleDragStart}
                         onDragOver={handleDragOver}
                         onDrop={handleDrop}
+                        onDragEnd={handleDragEnd}
                         onRenameSection={(oldFull, newDisplay) => {
                           const newFull = displayName != null
                             ? `${step} || ${newDisplay}`
@@ -2058,9 +2144,11 @@ export default function FormBuilder() {
                     onMoveToSection={handleMoveToSection}
                     sections={sections}
                     draggingId={draggingId}
+                    dragOverId={dragOverId}
                     onDragStart={handleDragStart}
                     onDragOver={handleDragOver}
                     onDrop={handleDrop}
+                    onDragEnd={handleDragEnd}
                     onRenameSection={handleRenameSection}
                     onDeleteSection={handleDeleteSection}
                     canDelete={sections.length > 1}

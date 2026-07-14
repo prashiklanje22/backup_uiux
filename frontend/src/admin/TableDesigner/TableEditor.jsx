@@ -1071,7 +1071,7 @@ export default function TableEditor() {
               </span>
             )}
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 gap-3">
             {[
               { val: 'SINGLE',      emoji: '📋', label: 'Master Form',          desc: 'All fields on one page, grouped by section' },
               { val: 'HEAD_LINES',  emoji: '📊', label: 'Master-Detail + Grid', desc: 'Header fields + dynamic line items grid' },

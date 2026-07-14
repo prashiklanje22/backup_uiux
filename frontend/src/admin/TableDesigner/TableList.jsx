@@ -761,9 +761,20 @@ export default function TableList() {
     try {
       const saved = await adminApi.createTable(formData)
       qc.invalidateQueries(['admin-tables'])
+
+      // For HEAD_LINES: columns from the first source table go to HEAD,
+      // columns from any other source table go to the LINES sub-table.
+      const headSourceTable = (formData.source_tables || [])[0]
+      const linesCode = saved.form_type === 'HEAD_LINES'
+        ? `${saved.table_code}_lines`
+        : null
+
       for (const col of _cols_to_import) {
+        const targetTc = (linesCode && col.table_name !== headSourceTable)
+          ? linesCode
+          : saved.table_code
         try {
-          await adminApi.addColumn(saved.table_code, {
+          await adminApi.addColumn(targetTc, {
             column_code:  col.column_name,
             column_label: col.column_name.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' '),
             data_type:    col.data_type,

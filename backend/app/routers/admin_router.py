@@ -366,34 +366,8 @@ async def create_table(
         # Master-data / directory grid — start clean with only admin-chosen columns
         return _table_to_dict(table)
 
-    if getattr(table, 'source_type', 'LIBRARY') == 'TABLE':
-        # TABLE-source form — columns come from real tb_ tables; no auto-add
-        return _table_to_dict(table)
-
-    from app.models.config_models import CfgFieldLibrary
-    lib_result = await db.execute(
-        select(CfgFieldLibrary)
-        .where(CfgFieldLibrary.is_common_field == True)  # noqa: E712
-        .order_by(CfgFieldLibrary.order_hint)
-    )
-    common_fields = lib_result.scalars().all()
-    for idx, fld in enumerate(common_fields):
-        db.add(CfgGenColumn(
-            table_code=table.table_code,
-            column_code=fld.field_code,
-            column_label=fld.field_label,
-            data_type=fld.data_type,
-            ref_type=fld.ref_type,
-            ref_target=fld.ref_target,
-            is_required=fld.is_required,
-            show_in_list=fld.show_in_list,
-            show_in_form=True,
-            order_index=idx,
-        ))
-    if common_fields:
-        await db.commit()
-
     # ── HEAD_LINES: auto-create the lines sub-table ───────────────────────
+    # Must run regardless of source_type (TABLE or LIBRARY)
     if table.form_type == 'HEAD_LINES' and table.lines_table_code:
         lines_code = table.lines_table_code
         existing_lines = await db.execute(
@@ -427,6 +401,31 @@ async def create_table(
                 show_in_list=False,
                 order_index=0,
             ))
+            await db.commit()
+
+    # ── Auto-add common fields from field library (LIBRARY-source forms only) ──
+    if getattr(table, 'source_type', 'LIBRARY') != 'TABLE':
+        from app.models.config_models import CfgFieldLibrary
+        lib_result = await db.execute(
+            select(CfgFieldLibrary)
+            .where(CfgFieldLibrary.is_common_field == True)  # noqa: E712
+            .order_by(CfgFieldLibrary.order_hint)
+        )
+        common_fields = lib_result.scalars().all()
+        for idx, fld in enumerate(common_fields):
+            db.add(CfgGenColumn(
+                table_code=table.table_code,
+                column_code=fld.field_code,
+                column_label=fld.field_label,
+                data_type=fld.data_type,
+                ref_type=fld.ref_type,
+                ref_target=fld.ref_target,
+                is_required=fld.is_required,
+                show_in_list=fld.show_in_list,
+                show_in_form=True,
+                order_index=idx,
+            ))
+        if common_fields:
             await db.commit()
 
     return _table_to_dict(table)
@@ -473,6 +472,40 @@ async def update_table(
 
     await db.commit()
     await db.refresh(t)
+
+    # ── HEAD_LINES: ensure lines sub-table exists (idempotent) ───────────
+    if t.form_type == 'HEAD_LINES' and t.lines_table_code:
+        existing_lines = await db.execute(
+            select(CfgGenTable).where(CfgGenTable.table_code == t.lines_table_code)
+        )
+        if not existing_lines.scalar_one_or_none():
+            lines_tbl = CfgGenTable(
+                table_code=t.lines_table_code,
+                table_name=f"{t.display_name} Lines",
+                display_name=f"{t.display_name} Lines",
+                module_code=t.module_code,
+                form_type='LINES',
+                number_prefix=f"{(t.number_prefix or t.table_code.upper())}-LN",
+                is_generated=False,
+                is_active=True,
+                order_index=0,
+            )
+            db.add(lines_tbl)
+            await db.flush()
+            db.add(CfgGenColumn(
+                table_code=t.lines_table_code,
+                column_code='head_id',
+                column_label='Head Reference',
+                data_type='INTEGER',
+                ref_type='FORM',
+                ref_target=t.table_code,
+                is_required=True,
+                is_nullable=False,
+                show_in_form=False,
+                show_in_list=False,
+                order_index=0,
+            ))
+            await db.commit()
 
     # Keep routes.jsx in sync when module/display changes on an already-generated form
     if t.is_generated:
@@ -774,12 +807,6 @@ async def delete_column(
     physical_table = f"form_{tbl.base_table_code or table_code}"
 
     await db.delete(col)
-    await db.commit()
-
-    # Drop the column from the physical table if it exists
-    await db.execute(_text(
-        f"ALTER TABLE {physical_table} DROP COLUMN IF EXISTS {column_code}"
-    ))
     await db.commit()
 
 

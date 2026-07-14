@@ -758,18 +758,28 @@ export default function TableEditor() {
       setTableSaved(true)
       qc.invalidateQueries(['admin-tables'])
       if (isNew) {
-        // Auto-import columns chosen in the New Form modal
-        const colsToImport = presetData?._cols_to_import || []
+        // Import columns pre-selected in the New Form wizard,
+        // routing HEAD-table cols to HEAD and LINES-table cols to the _lines sub-table.
+        const colsToImport    = presetData?._cols_to_import || []
+        const headSourceTable = (tableForm.source_tables || [])[0]
+        const linesCode       = tableForm.form_type === 'HEAD_LINES'
+          ? `${saved.table_code}_lines`
+          : null
         for (const col of colsToImport) {
+          const targetTc = (linesCode && col.table_name !== headSourceTable)
+            ? linesCode
+            : saved.table_code
+          const isLines = targetTc === linesCode
           try {
-            const newCol = await adminApi.addColumn(saved.table_code, {
+            const newCol = await adminApi.addColumn(targetTc, {
               column_code:  col.column_name,
               column_label: col.column_name.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' '),
               data_type:    col.data_type,
               source_table: col.table_name,
               is_required:  col.is_nullable === false,
             })
-            setColumns(prev => [...prev, newCol])
+            if (isLines) setLinesColumns(prev => [...prev, newCol])
+            else         setColumns(prev => [...prev, newCol])
           } catch (e) { toast.error(`Import failed for ${col.column_name}: ${e?.response?.data?.detail || e?.message || 'error'}`) }
         }
         navigate(`/admin/table-designer/${saved.table_code}`, {
@@ -838,23 +848,26 @@ export default function TableEditor() {
     onSuccess: (_, id) => applyToActive(c => c.filter(x => x.id !== id)),
   })
 
-  const handleImportCols = async (tableName, tableColumns, selColNames) => {
+  const handleImportCols = async (tableName, tableColumns, selColNames, tableIndex = 0) => {
     if (!tableSaved || !selColNames.length) return
     setImportingFrom(tableName)
+    const isLines = tableForm.form_type === 'HEAD_LINES' && tableIndex > 0
+    const targetTc = isLines ? linesTc : headTc
     try {
-      const existingCodes = new Set(columns.map(c => c.column_code))
+      const existingCodes = new Set((isLines ? linesColumns : columns).map(c => c.column_code))
       const toImport = tableColumns.filter(c =>
         selColNames.includes(c.column_name) && !existingCodes.has(c.column_name)
       )
       for (const col of toImport) {
-        const newCol = await adminApi.addColumn(tc, {
+        const newCol = await adminApi.addColumn(targetTc, {
           column_code:  col.column_name,
           column_label: col.column_name.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' '),
           data_type:    col.data_type,
           source_table: tableName,
           is_required:  col.is_nullable === false,
         })
-        setColumns(prev => [...prev, newCol])
+        if (isLines) setLinesColumns(prev => [...prev, newCol])
+        else         setColumns(prev => [...prev, newCol])
       }
       setSrcColSel(prev => ({ ...prev, [tableName]: [] }))
       toast.success(`${toImport.length} column${toImport.length !== 1 ? 's' : ''} imported from ${tableName}`)
@@ -1064,6 +1077,8 @@ export default function TableEditor() {
               { val: 'HEAD_LINES',  emoji: '📊', label: 'Master-Detail + Grid', desc: 'Header fields + dynamic line items grid' },
               { val: 'WIZARD',      emoji: '🚂', label: 'Train Form (Wizard)',   desc: 'Multi-step form — sections become sequential steps' },
               { val: 'TABBED',      emoji: '🗂️', label: 'Tab Form',             desc: 'Sections shown as horizontal tabs' },
+              { val: 'SHUTTLE',     emoji: '🔀', label: 'Shuttle Form',          desc: 'Two-panel pick-list selection form' },
+              { val: 'FILTER_GRID', emoji: '🔍', label: 'Filter Grid',           desc: 'Search filters + results grid, no save form' },
             ].map(opt => {
               const active  = tableForm.form_type === opt.val
               const locked  = !isNew || !!presetData
@@ -1629,8 +1644,10 @@ export default function TableEditor() {
                   const t             = allSourceTables.find(x => x.table_name === tableName)
                   const isOpen        = expandedTables.has(tableName)
                   const selCols       = srcColSel[tableName] || []
-                  const existingCodes = new Set(columns.map(c => c.column_code))
-                  const importedCount = columns.filter(c => c.source_table === tableName).length
+                  const isLinesTable  = tableForm.form_type === 'HEAD_LINES' && tableIndex > 0
+                  const targetColumns = isLinesTable ? linesColumns : columns
+                  const existingCodes = new Set(targetColumns.map(c => c.column_code))
+                  const importedCount = targetColumns.filter(c => c.source_table === tableName).length
                   const fkCol         = (tableForm.source_table_links || {})[tableName] || ''
                   return (
                     <div key={tableName} className="rounded-lg border border-purple-200 overflow-hidden">
@@ -1768,7 +1785,7 @@ export default function TableEditor() {
                             {selCols.length > 0 ? (
                               <button
                                 type="button"
-                                onClick={() => handleImportCols(tableName, t.columns, selCols)}
+                                onClick={() => handleImportCols(tableName, t.columns, selCols, tableIndex)}
                                 disabled={!tableSaved || importingFrom === tableName}
                                 className="text-[11px] font-semibold bg-purple-600 text-white px-3 py-1 rounded-lg hover:bg-purple-700 disabled:opacity-50 flex items-center gap-1"
                               >

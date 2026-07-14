@@ -285,6 +285,12 @@ async def run_migrations():
             assigned_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
             CONSTRAINT uq_portal_user_system_role UNIQUE (portal_user_id, role_id)
         )""",
+        # ── TABLE-source forms + step save mode ──────────────────────────────
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS source_type VARCHAR(20) DEFAULT 'LIBRARY'",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS source_tables JSONB DEFAULT NULL",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS source_table_links JSONB DEFAULT NULL",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS step_save_mode VARCHAR(10) DEFAULT NULL",
+        "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS source_table VARCHAR(100) DEFAULT NULL",
         "DROP TABLE IF EXISTS entity_form_permissions CASCADE",
         # Drop obsolete portal role tables (portal_role_permissions depends on portal_roles,
         # portal_user_roles depends on portal_roles, so drop them first)

@@ -2,7 +2,12 @@
 Custom Master Data — admin-defined lookup tables.
 
 Each master definition creates its own physical table:
-  master_<code>  (id, code, name, description, is_active, created_at  [+ extra columns])
+  master_<code>  (id, code, name, description, is_active, created_at,
+                  tenant_id, entity_id, branch_id, created_by, updated_by, updated_at
+                  [+ user-defined extra columns])
+
+System columns are auto-populated from the logged-in user context and are
+never exposed in the UI or editable via the column manager.
 
 Superusers can add/drop extra columns at any time via DDL.
 Column definitions are tracked in cfg_custom_master_columns.
@@ -80,6 +85,31 @@ COLUMN_BASE_TYPES: dict[str, str] = {
     "BOOLEAN":  "BOOLEAN",
     "SELECT":   "VARCHAR(100)",
 }
+
+# System columns auto-populated from user context; never visible in UI or cfg table
+_SYSTEM_COLS: list[tuple[str, str]] = [
+    ("tenant_id",  "INTEGER"),
+    ("entity_id",  "INTEGER"),
+    ("branch_id",  "INTEGER"),
+    ("created_by", "INTEGER"),
+    ("updated_by", "INTEGER"),
+    ("updated_at", "TIMESTAMP WITH TIME ZONE"),
+]
+_SYSTEM_COL_CODES: frozenset[str] = frozenset(c for c, _ in _SYSTEM_COLS)
+
+# All reserved column codes (built-in + system audit)
+_ALL_RESERVED: frozenset[str] = frozenset({
+    "id", "code", "name", "description", "is_active", "created_at",
+}) | _SYSTEM_COL_CODES
+
+
+async def _ensure_system_cols(table_name: str, db: AsyncSession) -> None:
+    """Idempotent: add system audit columns to any master table that predates them."""
+    for col_code, col_type in _SYSTEM_COLS:
+        await db.execute(text(
+            f"ALTER TABLE {table_name} ADD COLUMN IF NOT EXISTS {col_code} {col_type}"
+        ))
+
 
 def _coerce_extra(column_type: str, value):
     """Convert JSON-deserialized strings to the Python type asyncpg expects."""
@@ -268,7 +298,13 @@ async def create_master(
             name        VARCHAR(200) NOT NULL,
             description TEXT,
             is_active   BOOLEAN DEFAULT TRUE,
-            created_at  TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+            created_at  TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+            tenant_id   INTEGER,
+            entity_id   INTEGER,
+            branch_id   INTEGER,
+            created_by  INTEGER,
+            updated_by  INTEGER,
+            updated_at  TIMESTAMP WITH TIME ZONE
         )
     """))
     master = CfgCustomMaster(
@@ -284,7 +320,7 @@ async def create_master(
         col_code = _safe_code(cp.column_code)
         if not col_code:
             continue
-        if col_code in ("id", "code", "name", "description", "is_active", "created_at"):
+        if col_code in _ALL_RESERVED:
             continue
         if col_code in seen_col_codes:
             continue
@@ -412,7 +448,7 @@ async def add_column(
     master = await _get_master_or_404(master_code, db)
 
     col_code = _safe_code(payload.column_code)
-    if col_code in ("id", "code", "name", "description", "is_active", "created_at"):
+    if col_code in _ALL_RESERVED:
         raise HTTPException(400, f"'{col_code}' is a reserved system column name")
 
     # Check not already exists
@@ -610,11 +646,17 @@ async def create_record(
 ):
     master     = await _get_master_or_404(master_code, db)
     extra_cols = await _get_extra_columns(master_code, db)
+    await _ensure_system_cols(master.table_name, db)
 
-    col_names = ["code", "name", "description", "is_active"]
+    col_names = ["code", "name", "description", "is_active",
+                 "tenant_id", "entity_id", "branch_id", "created_by"]
     params: dict = {
         "code": payload.code, "name": payload.name,
         "description": payload.description, "is_active": payload.is_active,
+        "tenant_id":  getattr(user, "tenant_id", None),
+        "entity_id":  getattr(user, "entity_id", None),
+        "branch_id":  getattr(user, "branch_id", None),
+        "created_by": user.id,
     }
     for ec in extra_cols:
         col_names.append(ec.column_code)
@@ -642,12 +684,17 @@ async def update_record(
 ):
     master     = await _get_master_or_404(master_code, db)
     extra_cols = await _get_extra_columns(master_code, db)
+    await _ensure_system_cols(master.table_name, db)
 
-    set_clauses = ["code=:code", "name=:name", "description=:description", "is_active=:is_active"]
+    set_clauses = [
+        "code=:code", "name=:name", "description=:description", "is_active=:is_active",
+        "updated_by=:updated_by", "updated_at=NOW()",
+    ]
     params: dict = {
         "code": payload.code, "name": payload.name,
         "description": payload.description, "is_active": payload.is_active,
         "id": record_id,
+        "updated_by": user.id,
     }
     for ec in extra_cols:
         set_clauses.append(f"{ec.column_code}=:{ec.column_code}")

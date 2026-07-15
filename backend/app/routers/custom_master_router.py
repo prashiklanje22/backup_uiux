@@ -13,6 +13,8 @@ Extra columns support:
 """
 from __future__ import annotations
 import json
+from datetime import date as _date
+from decimal import Decimal
 from typing import Optional, Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -78,6 +80,31 @@ COLUMN_BASE_TYPES: dict[str, str] = {
     "BOOLEAN":  "BOOLEAN",
     "SELECT":   "VARCHAR(100)",
 }
+
+def _coerce_extra(column_type: str, value):
+    """Convert JSON-deserialized strings to the Python type asyncpg expects."""
+    if value is None or value == '':
+        return None
+    ct = column_type.upper()
+    if ct == 'DATE' and isinstance(value, str):
+        try:
+            return _date.fromisoformat(value)
+        except (ValueError, TypeError):
+            return None
+    if ct == 'INTEGER' and not isinstance(value, int):
+        try:
+            return int(value)
+        except (ValueError, TypeError):
+            return None
+    if ct == 'DECIMAL' and not isinstance(value, (int, float, Decimal)):
+        try:
+            return Decimal(str(value))
+        except (ValueError, TypeError):
+            return None
+    if ct == 'BOOLEAN' and not isinstance(value, bool):
+        return str(value).lower() in ('true', '1', 'yes')
+    return value
+
 
 # Known safe built-in master tables (for FK validation)
 BUILTIN_MASTER_TABLES = {
@@ -591,7 +618,7 @@ async def create_record(
     }
     for ec in extra_cols:
         col_names.append(ec.column_code)
-        params[ec.column_code] = payload.extra_fields.get(ec.column_code)
+        params[ec.column_code] = _coerce_extra(ec.column_type, payload.extra_fields.get(ec.column_code))
 
     cols_sql   = ", ".join(col_names)
     params_sql = ", ".join(f":{c}" for c in col_names)
@@ -624,7 +651,7 @@ async def update_record(
     }
     for ec in extra_cols:
         set_clauses.append(f"{ec.column_code}=:{ec.column_code}")
-        params[ec.column_code] = payload.extra_fields.get(ec.column_code)
+        params[ec.column_code] = _coerce_extra(ec.column_type, payload.extra_fields.get(ec.column_code))
 
     result = await db.execute(text(f"""
         UPDATE {master.table_name}

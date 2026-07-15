@@ -45,6 +45,18 @@ def _evaluate_condition(record, field: str, operator: str, value: str) -> bool:
     return False
 
 
+def _record_to_payload(record, event: str, status_to: str | None) -> dict:
+    payload = {}
+    try:
+        for col in record.__table__.columns:
+            payload[col.key] = getattr(record, col.key, None)
+    except Exception:
+        payload = {'id': record.id}
+    payload['_event'] = event
+    payload['_status_to'] = status_to
+    return payload
+
+
 async def run_form_rules(
     form_code: str,
     event: str,
@@ -81,7 +93,19 @@ async def run_form_rules(
             if not _evaluate_condition(record, rule.condition_field, rule.condition_operator, rule.condition_value or ''):
                 continue
 
-        # Build params
+        action_type = getattr(rule, 'action_type', 'SQL') or 'SQL'
+
+        if action_type == 'FIRE_EVENT':
+            event_code = getattr(rule, 'notif_event_code', None)
+            if event_code:
+                from app.notifications.event_bus import fire_event as _fe
+                payload = _record_to_payload(record, event, status_to)
+                await _fe(event_code, payload, db, tenant_id=getattr(record, 'tenant_id', None))
+            continue
+
+        # SQL action
+        if not rule.sql:
+            continue
         param_names = _extract_params(rule.sql)
         params: dict = {}
         for p in param_names:

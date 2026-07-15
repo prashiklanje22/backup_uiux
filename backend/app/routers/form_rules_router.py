@@ -18,7 +18,9 @@ class FormRuleIn(BaseModel):
     condition_field: Optional[str] = None
     condition_operator: Optional[str] = None
     condition_value: Optional[str] = None
-    sql: str
+    action_type: str = 'SQL'               # SQL | FIRE_EVENT
+    notif_event_code: Optional[str] = None # used when action_type = FIRE_EVENT
+    sql: Optional[str] = None
     description: Optional[str] = None
     order_index: int = 0
     is_active: bool = True
@@ -33,6 +35,8 @@ def _to_dict(r: CfgFormRule) -> dict:
         "condition_field": r.condition_field,
         "condition_operator": r.condition_operator,
         "condition_value": r.condition_value,
+        "action_type": getattr(r, "action_type", "SQL") or "SQL",
+        "notif_event_code": getattr(r, "notif_event_code", None),
         "sql": r.sql,
         "description": r.description,
         "order_index": r.order_index,

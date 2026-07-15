@@ -48,6 +48,8 @@ class TransitionCreate(BaseModel):
     condition_operator: Optional[str] = None
     condition_value: Optional[str] = None
     condition_value2: Optional[str] = None
+    # Notification hook
+    hook_event_code: Optional[str] = None
 
 
 class TransitionUpdate(BaseModel):
@@ -66,6 +68,8 @@ class TransitionUpdate(BaseModel):
     condition_operator: Optional[str] = None
     condition_value: Optional[str] = None
     condition_value2: Optional[str] = None
+    # Notification hook
+    hook_event_code: Optional[str] = None
 
 
 class ReorderItem(BaseModel):
@@ -105,6 +109,7 @@ def _tr(row: CfgWorkflowTransition) -> dict:
         "condition_operator": getattr(row, "condition_operator", None),
         "condition_value":   getattr(row, "condition_value", None),
         "condition_value2":  getattr(row, "condition_value2", None),
+        "hook_event_code":   getattr(row, "hook_event_code", None),
     }
 
 

@@ -22,6 +22,7 @@ const api = {
   procedures: ()      => client.get('/admin/procedures').then(r => r.data),
   params:     (id)    => client.get(`/admin/procedures/${id}/params`).then(r => r.data),
   formCols:   (fc)    => client.get(`/admin/tables/${fc}`).then(r => r.data?.columns || []),
+  notifEvents: ()     => client.get('/notif/admin/events').then(r => r.data),
 }
 
 const EVENTS = [
@@ -43,6 +44,7 @@ const SYSTEM_PARAMS = [
 const BLANK_RULE = {
   form_code: '', event: 'after_create', status_to: '',
   condition_field: '', condition_operator: '', condition_value: '',
+  action_type: 'SQL', notif_event_code: '',
   sql: '', description: '', order_index: 0, is_active: true,
 }
 
@@ -217,6 +219,11 @@ function RuleEditor({ rule, formCode, onSave, onCancel }) {
     enabled: !!formCode,
   })
 
+  const { data: notifEvents = [] } = useQuery({
+    queryKey: ['notif-events'],
+    queryFn: api.notifEvents,
+  })
+
   const handleSave = async () => {
     setSaving(true)
     try { await onSave(form) } finally { setSaving(false) }
@@ -305,30 +312,62 @@ function RuleEditor({ rule, formCode, onSave, onCancel }) {
           </div>
         </div>
 
-        {/* Action with mode toggle */}
+        {/* Action type selector */}
         <div>
-          <div className="flex items-center justify-between mb-2">
-            <label className="text-xs font-semibold text-slate-600">Action SQL</label>
-            <div className="flex rounded-lg border border-slate-200 overflow-hidden text-xs">
-              <button onClick={() => setMode('builder')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 font-semibold transition-colors ${mode === 'builder' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-500 hover:bg-slate-50'}`}>
-                <Wand2 className="h-3 w-3" /> Procedure Builder
-              </button>
-              <button onClick={() => setMode('raw')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 font-semibold transition-colors ${mode === 'raw' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-500 hover:bg-slate-50'}`}>
-                <Code2 className="h-3 w-3" /> Raw SQL
-              </button>
-            </div>
+          <label className="block text-xs font-semibold text-slate-600 mb-2">Action Type</label>
+          <div className="flex rounded-lg border border-slate-200 overflow-hidden text-xs w-fit">
+            <button onClick={() => set('action_type', 'SQL')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 font-semibold transition-colors ${form.action_type !== 'FIRE_EVENT' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-500 hover:bg-slate-50'}`}>
+              <Code2 className="h-3 w-3" /> Execute SQL
+            </button>
+            <button onClick={() => set('action_type', 'FIRE_EVENT')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 font-semibold transition-colors ${form.action_type === 'FIRE_EVENT' ? 'bg-violet-600 text-white' : 'bg-white text-slate-500 hover:bg-slate-50'}`}>
+              <Zap className="h-3 w-3" /> Fire Notification
+            </button>
           </div>
-          {mode === 'builder' ? (
-            <ProcedureBuilder formCode={formCode} initialSql={form.sql} onChange={sql => set('sql', sql)} />
-          ) : (
-            <textarea value={form.sql} onChange={e => set('sql', e.target.value)}
-              rows={4} spellCheck={false}
-              placeholder="CALL my_procedure(:param1, :param2) or any SQL..."
-              className="w-full border border-slate-200 rounded-xl px-3 py-3 text-sm font-mono bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-400 resize-none" />
-          )}
         </div>
+
+        {/* Action body — SQL or FIRE_EVENT */}
+        {form.action_type === 'FIRE_EVENT' ? (
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1.5">Notification Event</label>
+            <select value={form.notif_event_code} onChange={e => set('notif_event_code', e.target.value)}
+              className="w-full border border-slate-200 rounded-xl px-3 py-2.5 text-sm bg-slate-50 focus:outline-none focus:ring-2 focus:ring-violet-400">
+              <option value="">— select event —</option>
+              {notifEvents.map(ev => (
+                <option key={ev.code} value={ev.code}>{ev.name} ({ev.code})</option>
+              ))}
+            </select>
+            <p className="mt-2 text-xs text-slate-400 flex items-start gap-1.5">
+              <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0 text-violet-400" />
+              The record's fields are automatically sent as the notification payload. No SQL needed.
+            </p>
+          </div>
+        ) : (
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <label className="text-xs font-semibold text-slate-600">Action SQL</label>
+              <div className="flex rounded-lg border border-slate-200 overflow-hidden text-xs">
+                <button onClick={() => setMode('builder')}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 font-semibold transition-colors ${mode === 'builder' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-500 hover:bg-slate-50'}`}>
+                  <Wand2 className="h-3 w-3" /> Procedure Builder
+                </button>
+                <button onClick={() => setMode('raw')}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 font-semibold transition-colors ${mode === 'raw' ? 'bg-indigo-600 text-white' : 'bg-white text-slate-500 hover:bg-slate-50'}`}>
+                  <Code2 className="h-3 w-3" /> Raw SQL
+                </button>
+              </div>
+            </div>
+            {mode === 'builder' ? (
+              <ProcedureBuilder formCode={formCode} initialSql={form.sql} onChange={sql => set('sql', sql)} />
+            ) : (
+              <textarea value={form.sql} onChange={e => set('sql', e.target.value)}
+                rows={4} spellCheck={false}
+                placeholder="CALL my_procedure(:param1, :param2) or any SQL..."
+                className="w-full border border-slate-200 rounded-xl px-3 py-3 text-sm font-mono bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-400 resize-none" />
+            )}
+          </div>
+        )}
 
         {/* Order + active */}
         <div className="flex items-center justify-between pt-1 border-t border-slate-100">

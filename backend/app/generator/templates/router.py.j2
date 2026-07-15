@@ -624,6 +624,18 @@ async def workflow_action(
     from app.services.audit_service import log_audit as _la; await _la(db, "{{ table.table_code }}", record_id, "STAGE_CHANGE", user, stage_from=from_status, stage_to=to_status, remarks=remarks)
     from app.core.rule_engine import run_form_rules as _run_rules
     await _run_rules("{{ table.table_code }}", "after_status_change", db, record, status_to=to_status)
+    if wf_code and transition and getattr(transition, "hook_event_code", None):
+        from app.notifications.event_bus import fire_event as _fe
+        _payload = {}
+        try:
+            for _col in record.__table__.columns:
+                _payload[_col.key] = getattr(record, _col.key, None)
+        except Exception:
+            _payload = {"id": record_id}
+        _payload.update({"_from_status": from_status, "_to_status": to_status,
+                         "_action_code": action_code, "_action_by": user.id,
+                         "_action_by_name": user.full_name})
+        await _fe(transition.hook_event_code, _payload, db, tenant_id=getattr(user, "tenant_id", None))
     return _to_dict(record)
 
 

@@ -41,6 +41,7 @@ const api = {
   updateTransition:   (code, id, d)  => client.put(`/workflow-admin/workflows/${code}/transitions/${id}`, d).then(r => r.data),
   deleteTransition:   (code, id)     => client.delete(`/workflow-admin/workflows/${code}/transitions/${id}`),
   listRoles:          ()             => client.get('/workflow-admin/available-roles').then(r => r.data),
+  notifEvents:        ()             => client.get('/notif/admin/events').then(r => r.data),
   getStageActions:    (wfCode)       => client.get('/workflow-admin/stage-actions', { params: { workflow_code: wfCode } }).then(r => r.data),
   setStageActions:    (wfCode, d)    => client.put('/workflow-admin/stage-actions', d, { params: { workflow_code: wfCode } }).then(r => r.data),
   getStageSla:        (wfCode, sc)   => client.get(`/workflow-admin/workflows/${wfCode}/stages/${sc}/sla`).then(r => r.data),
@@ -475,11 +476,13 @@ function TransitionModal({ workflowCode, transition, roles, onClose }) {
     has_condition: transition.has_condition ?? false, condition_form: transition.condition_form || '',
     condition_field: transition.condition_field || '', condition_operator: transition.condition_operator || 'EQ',
     condition_value: transition.condition_value || '', condition_value2: transition.condition_value2 || '',
+    hook_event_code: transition.hook_event_code || '',
   } : {
     from_status: '', to_status: '', action_code: '', action_label: '',
     required_role: '', requires_remarks: false, is_active: true, order_index: 0,
     has_condition: false, condition_form: '', condition_field: '',
     condition_operator: 'EQ', condition_value: '', condition_value2: '',
+    hook_event_code: '',
   })
 
   const set = (k, v) => setForm(p => ({ ...p, [k]: v }))
@@ -501,6 +504,8 @@ function TransitionModal({ workflowCode, transition, roles, onClose }) {
     },
     onError: (e) => toast.error(errMsg(e, 'Failed to save transition')),
   })
+
+  const { data: notifEvents = [] } = useQuery({ queryKey: ['notif-events'], queryFn: api.notifEvents })
 
   const handleSubmit = (e) => {
     e.preventDefault()
@@ -638,6 +643,25 @@ function TransitionModal({ workflowCode, transition, roles, onClose }) {
                   )}
                 </div>
               </div>
+            )}
+          </div>
+
+          {/* Notification hook */}
+          <div className="rounded-xl p-4" style={{ border: '1px solid #ede9fe', background: '#faf5ff' }}>
+            <p className="text-xs font-semibold text-violet-700 mb-2 flex items-center gap-1.5">
+              <AlertCircle className="h-3.5 w-3.5" /> Fire Notification on Transition
+            </p>
+            <select value={form.hook_event_code} onChange={e => set('hook_event_code', e.target.value)}
+              className="w-full border border-violet-200 rounded-xl px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-violet-400">
+              <option value="">— none —</option>
+              {notifEvents.map(ev => (
+                <option key={ev.code} value={ev.code}>{ev.name} ({ev.code})</option>
+              ))}
+            </select>
+            {form.hook_event_code && (
+              <p className="mt-1.5 text-xs text-violet-500">
+                Event <strong>{form.hook_event_code}</strong> will fire automatically when this transition executes.
+              </p>
             )}
           </div>
 

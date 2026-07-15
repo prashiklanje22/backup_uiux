@@ -352,6 +352,10 @@ async def run_migrations():
         )""",
         "CREATE INDEX IF NOT EXISTS idx_notif_outbox_user_channel ON notif_outbox (user_id, channel, status)",
         "CREATE INDEX IF NOT EXISTS idx_notif_outbox_created ON notif_outbox (created_at DESC)",
+        # ── Notification trigger columns ─────────────────────────────────────────
+        "ALTER TABLE cfg_form_rules ADD COLUMN IF NOT EXISTS action_type VARCHAR(20) NOT NULL DEFAULT 'SQL'",
+        "ALTER TABLE cfg_form_rules ADD COLUMN IF NOT EXISTS notif_event_code VARCHAR(100)",
+        "ALTER TABLE cfg_workflow_transitions ADD COLUMN IF NOT EXISTS hook_event_code VARCHAR(100)",
     ]
     async with engine.begin() as conn:
         for sql in migrations:

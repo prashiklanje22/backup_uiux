@@ -5,13 +5,14 @@ from __future__ import annotations
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, update, or_
+from sqlalchemy import select, func, update, or_, text as _text
 from sqlalchemy.exc import IntegrityError
 from pydantic import BaseModel
 from datetime import datetime, timezone, date
 from typing import Optional
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
+from app.models.history_models import GenWorkflowHistory
 
 router = APIRouter(
     prefix="/forms/test-form",
@@ -24,6 +25,7 @@ _ENCRYPTED_COLS: set = set()
 def _model():
     from app.generated.models.test_form_model import FormTestForm
     return FormTestForm
+
 
 
 # ─── Schemas ─────────────────────────────────────────────────────────────────
@@ -96,6 +98,24 @@ async def list_records(
         "page_size": page_size,
         "items": [_to_dict(r) for r in rows],
     }
+
+
+@router.get("/records/new")
+async def new_record_context(
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """Pre-load context for a new (unsaved) form — runs display_sql with user scope only."""
+    _base = {
+        'id':                 None,
+        'tenant_id':          getattr(user, 'tenant_id', None),
+        'entity_id':          getattr(user, 'entity_id', None),
+        'branch_id':          getattr(user, 'branch_id', None),
+        'user_id':            user.id,
+        'workflow_code':      "GLOBAL",
+        'workflow_history_id': None,
+    }
+    return _base
 
 
 @router.get("/records/{record_id}")
@@ -435,11 +455,11 @@ async def lookup_records(
 
 def _to_dict(record) -> dict:
     d = {}
-    for col in record.__table__.columns:
-        val = getattr(record, col.name)
-        if _ENCRYPTED_COLS and col.name in _ENCRYPTED_COLS and isinstance(val, str):
+    for attr in record.__mapper__.column_attrs:
+        val = getattr(record, attr.key)
+        if _ENCRYPTED_COLS and attr.key in _ENCRYPTED_COLS and isinstance(val, str):
             val = _decrypt(val)
         elif hasattr(val, "isoformat"):
             val = val.isoformat()
-        d[col.name] = val
+        d[attr.key] = val
     return d

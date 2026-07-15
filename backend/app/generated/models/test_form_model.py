@@ -10,7 +10,6 @@ from sqlalchemy.orm import mapped_column, Mapped
 from sqlalchemy.sql import func
 from app.models.base import Base
 
-
 class FormTestForm(Base):
     __tablename__ = "form_test_form"
 

@@ -166,6 +166,55 @@ async def create_group(
     }
 
 
+# ─── Groups — rename / update ────────────────────────────────────────────────
+
+@router.put("/groups/{code_mst_id}")
+async def update_group(
+    code_mst_id: int,
+    body: GroupIn,
+    db:   AsyncSession = Depends(get_db),
+    _cu:  AuthUser     = Depends(get_current_user),
+):
+    """Rename a code group (updates the parent record's code_desc)."""
+    if not _cu.is_superuser:
+        raise HTTPException(403, "Superuser only")
+    if not body.group_name.strip():
+        raise HTTPException(400, "group_name is required")
+
+    result = await db.execute(
+        select(CodeMaster).where(
+            CodeMaster.code_mst_id == code_mst_id,
+            CodeMaster.parent_flag == 'Y',
+        )
+    )
+    parent = result.scalar_one_or_none()
+    if not parent:
+        raise HTTPException(404, f"Code group {code_mst_id} not found")
+
+    parent.code_desc = body.group_name.strip()
+    if body.entity is not None:
+        parent.entity = body.entity or None
+    await db.commit()
+    await db.refresh(parent)
+
+    cgid = _children_gid(parent)
+    cnt = await db.scalar(
+        select(func.count(CodeMaster.code_mst_id)).where(
+            CodeMaster.code_group_id == cgid,
+            CodeMaster.parent_flag   != 'Y',
+        )
+    )
+    return {
+        "code_mst_id":       parent.code_mst_id,
+        "code_group_id":     parent.code_group_id,
+        "code_sub_group_id": parent.code_sub_group_id,
+        "children_group_id": cgid,
+        "group_name":        parent.code_desc,
+        "entity":            parent.entity,
+        "count":             cnt or 0,
+    }
+
+
 # ─── List codes (excludes parent/group records) ───────────────────────────────
 
 @router.get("")

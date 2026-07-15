@@ -2,11 +2,13 @@ import React, { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { customMasterApi } from '../../core/api/customMasterApi'
+import { masterCrudApi } from '../../core/api/masterCrudApi'
+import CodeGroupPicker from '../shared/CodeGroupPicker'
 import { useAuth } from '../../core/auth/AuthContext'
 import {
   Calendar, Building2, Layers, MapPin, Database, Globe, Map, Navigation,
   Plus, Trash2, X, Loader2, AlertTriangle, ChevronRight,
-  Link2, Settings2, Sparkles, Code2,
+  Link2, Settings2, Sparkles, Code2, BookOpen, Tag, Search,
 } from 'lucide-react'
 import TourButton from '../TourButton'
 
@@ -20,6 +22,7 @@ const COL_TYPES = [
   { value: 'DATE',    label: 'Date'     },
   { value: 'BOOLEAN', label: 'Yes / No' },
   { value: 'SELECT',  label: 'Dropdown' },
+  { value: 'CODE_MASTER', label: 'Code Master' },
 ]
 
 const BUILTIN_FK_TABLES = [
@@ -46,6 +49,9 @@ function prepareCol(c, idx) {
       const opts = c.select_options.split(',').map(s => s.trim()).filter(Boolean)
       select_options = JSON.stringify(opts.map(o => ({ value: o, label: o })))
     }
+  } else if (c.column_type === 'CODE_MASTER' && c.select_options) {
+    // For Code Master columns, select_options holds the code sub-group id.
+    select_options = String(c.select_options)
   }
   return {
     ...c,
@@ -111,6 +117,9 @@ const BUILTIN_GROUPS = [
       },
     ],
   },
+  // 'Budget Masters' group removed — account heads & program categories are now
+  // custom masters (master_account_heads, master_program_categories) and appear
+  // automatically in the Custom Masters section below.
   {
     groupLabel: 'Geographic Masters',
     groupDesc:  'Country → State → City hierarchy for addresses and geo lookups',
@@ -191,6 +200,14 @@ function ColumnBuilder({ columns, setColumns, customMasters }) {
     staleTime: 60_000,
   })
 
+  // Code Master groups — for the CODE_MASTER column picker
+  const { data: codeGroups = [] } = useQuery({
+    queryKey: ['code-master-groups'],
+    queryFn:  () => masterCrudApi.listCodeMasterGroups(),
+    enabled:  colForm.column_type === 'CODE_MASTER',
+    staleTime: 120_000,
+  })
+
   const toggleFK = (checked) => {
     setColForm(p => ({ ...p, is_foreign_key: checked, column_type: checked ? 'INTEGER' : p.column_type, fk_ref_table: '', fk_ref_column: '' }))
   }
@@ -205,6 +222,9 @@ function ColumnBuilder({ columns, setColumns, customMasters }) {
     if (!colForm.column_label.trim())  { alert('Column Label is required'); return }
     if (colForm.is_foreign_key && !colForm.fk_ref_table) {
       alert('Select a Reference Table for the foreign key'); return
+    }
+    if (colForm.column_type === 'CODE_MASTER' && !colForm.select_options) {
+      alert('Select a Code Master group for this column'); return
     }
     if (columns.some(c => c.column_code === code)) {
       alert(`Column '${code}' already in list`); return
@@ -382,6 +402,18 @@ function ColumnBuilder({ columns, setColumns, customMasters }) {
                 placeholder="Option A, Option B, Option C" />
             </div>
           )}
+          {!colForm.is_foreign_key && colForm.column_type === 'CODE_MASTER' && (
+            <div>
+              <label className="label text-xs">Code Master Group
+                <span className="ml-1 text-[10px] font-normal text-slate-400">(dropdown values come from this group)</span>
+              </label>
+              <CodeGroupPicker
+                groups={codeGroups}
+                value={colForm.select_options}
+                onChange={v => setC('select_options', v)}
+              />
+            </div>
+          )}
           <div className="flex gap-2 justify-end">
             <button type="button" onClick={() => { setShowForm(false); setColForm(EMPTY_COL) }}
               className="btn-secondary text-xs py-1.5 px-3">Cancel</button>
@@ -532,6 +564,7 @@ export default function MasterHub() {
   const { user } = useAuth()
   const [showNew,       setShowNew]       = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState(null)
+  const [search,        setSearch]        = useState('')
 
   const { data: customMasters = [], isLoading } = useQuery({
     queryKey: ['custom-masters'],
@@ -547,13 +580,24 @@ export default function MasterHub() {
   const totalBuiltin  = BUILTIN_GROUPS.reduce((n, g) => n + g.masters.length, 0)
   const totalCustom   = customMasters.length
 
+  // ── Search filter (matches title/name, code, description) ──────────────────
+  const q = search.trim().toLowerCase()
+  const hit = (...vals) => !q || vals.some(v => (v || '').toLowerCase().includes(q))
+
+  const filteredGroups = BUILTIN_GROUPS
+    .map(g => ({ ...g, masters: g.masters.filter(m => hit(m.title, m.desc)) }))
+    .filter(g => g.masters.length > 0)
+
+  const filteredCustom = customMasters.filter(m =>
+    hit(m.master_name, m.master_code, m.description, m.module_code))
+
   return (
     <div className="min-h-full bg-slate-50/70">
 
       {/* ── Page header ────────────────────────────────────────────────── */}
       <div id="md-header" className="bg-white border-b border-slate-200 shadow-sm px-6 py-3">
         <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 flex-shrink-0">
             <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-md shadow-indigo-200">
               <Database className="h-4.5 w-4.5 text-white" style={{ width: 18, height: 18 }} />
             </div>
@@ -565,8 +609,29 @@ export default function MasterHub() {
             </div>
           </div>
 
+          {/* Search bar — centered in header */}
+          <div className="relative flex-1 max-w-md hidden md:block">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
+            <input
+              type="text"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              placeholder="Search masters by name, code or description…"
+              className="w-full pl-9 pr-9 py-2 text-sm border border-slate-200 rounded-xl bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition-all"
+            />
+            {search && (
+              <button
+                onClick={() => setSearch('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-md transition-colors"
+                title="Clear search"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
           {/* Stats */}
-          <div id="md-stats" className="hidden sm:flex items-center gap-3">
+          <div id="md-stats" className="hidden sm:flex items-center gap-3 flex-shrink-0">
             <TourButton pageKey="masters" />
             <div className="text-center px-4 py-2 bg-indigo-50 rounded-xl ring-1 ring-indigo-100">
               <p className="text-lg font-bold text-indigo-700">{totalBuiltin}</p>
@@ -584,7 +649,7 @@ export default function MasterHub() {
       <div id="md-builtin-section" className="px-6 py-8 space-y-10 max-w-6xl">
 
         {/* Built-in groups */}
-        {BUILTIN_GROUPS.map(group => (
+        {filteredGroups.map(group => (
           <section key={group.groupLabel}>
 
             {/* Group header */}
@@ -656,9 +721,16 @@ export default function MasterHub() {
                 </button>
               )}
             </div>
+          ) : filteredCustom.length === 0 ? (
+            <div className="bg-white rounded-2xl ring-1 ring-slate-200/80 shadow-sm p-10 text-center">
+              <div className="h-14 w-14 rounded-2xl bg-slate-100 flex items-center justify-center mx-auto mb-3">
+                <Search className="h-6 w-6 text-slate-300" />
+              </div>
+              <p className="text-sm font-medium text-slate-500">No custom masters match “{search}”.</p>
+            </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {customMasters.map(m => (
+              {filteredCustom.map(m => (
                 <div
                   key={m.master_code}
                   className="group relative bg-white rounded-2xl ring-1 ring-slate-200/80 shadow-sm hover:shadow-xl hover:-translate-y-0.5 transition-all duration-200 overflow-hidden cursor-pointer"

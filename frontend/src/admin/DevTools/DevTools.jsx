@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { Database, RefreshCw, Trash2, BarChart2, CheckCircle, XCircle, Loader2, ChevronDown, ChevronRight, Power, Wifi, WifiOff, Globe, BookMarked } from 'lucide-react'
+import { Database, RefreshCw, Trash2, BarChart2, CheckCircle, XCircle, Loader2, ChevronDown, ChevronRight, Power, Wifi, WifiOff, Globe, BookMarked, Layers } from 'lucide-react'
 import client from '../../core/api/client'
 
 // ── Utility ──────────────────────────────────────────────────────────────────
@@ -296,6 +296,107 @@ export default function DevTools() {
           dangerous
           onRun={async () => {
             const r = await client.post('/admin/seed/field-library-los')
+            return r.data
+          }}
+        />
+      </div>
+
+      {/* ── Budget ──────────────────────────────────────────────────────── */}
+      <div className="mb-2">
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-3">Budget</p>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+        <ActionCard
+          icon={Database}
+          iconBg="bg-orange-500"
+          title="Create Budget DB Tables"
+          description={
+            <>
+              Creates all <strong>9 budget transaction tables</strong> in DB Designer format (<code className="bg-slate-100 px-1 rounded text-[11px]">tb_</code> prefix).
+              <br /><br />
+              <strong>Tables:</strong> Estimates, Allocations, Distributions, Re-appropriations, Surrenders, Supplementary Requests, Control Rules, Freeze Periods, Balance Snapshots.
+              <br />
+              Safe to re-run — existing tables are skipped automatically.
+            </>
+          }
+          buttonLabel="Create Tables"
+          buttonColor="bg-orange-600 hover:bg-orange-700 text-white"
+          onRun={async () => {
+            const r = await client.post('/admin/seed/budget-db-tables')
+            return r.data
+          }}
+        />
+
+        <ActionCard
+          icon={Layers}
+          iconBg="bg-amber-500"
+          title="Seed Budget Field Library"
+          description={
+            <>
+              Wipes all <code className="bg-slate-100 px-1 rounded text-[11px]">BGT_*</code> entries and reseeds the Field Library from the Budget module schema.
+              <br /><br />
+              <strong>Categories:</strong> Budget, Budget Estimate, Budget Allocation, Budget Distribution, Budget Re-appropriation, Budget Surrender, Budget Supplementary, Budget Control Rule, Budget Freeze.
+              <br />
+              <strong>Fields:</strong> ~55 fields including master lookups for Account Heads and Program Categories.
+            </>
+          }
+          buttonLabel="Seed Budget Fields"
+          buttonColor="bg-amber-600 hover:bg-amber-700 text-white"
+          dangerous
+          onRun={async () => {
+            const r = await client.post('/admin/seed/budget-field-library')
+            return r.data
+          }}
+        />
+      </div>
+
+      {/* ── Sanction ────────────────────────────────────────────────────── */}
+      <div className="mb-2">
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-3">Sanction</p>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+        <ActionCard
+          icon={Database}
+          iconBg="bg-orange-500"
+          title="Create Sanction DB Tables"
+          description={
+            <>
+              Creates all <strong>7 sanction tables</strong> in DB Designer format (<code className="bg-slate-100 px-1 rounded text-[11px]">tb_</code> prefix).
+              <br /><br />
+              <strong>Tables:</strong> Workflow, Request, Order, Approval Note, Revision, Cancellation, Release Schedule.
+              <br />
+              Master lookups (Department, Office, Account Head) are wired as foreign keys.
+              Safe to re-run — existing tables are skipped automatically.
+            </>
+          }
+          buttonLabel="Create Tables"
+          buttonColor="bg-orange-600 hover:bg-orange-700 text-white"
+          onRun={async () => {
+            const r = await client.post('/admin/seed/sanction-db-tables')
+            return r.data
+          }}
+        />
+
+        <ActionCard
+          icon={Layers}
+          iconBg="bg-amber-500"
+          title="Seed Sanction Field Library"
+          description={
+            <>
+              Wipes all <code className="bg-slate-100 px-1 rounded text-[11px]">SNC_*</code> entries and reseeds the Field Library from the Sanction module schema.
+              <br /><br />
+              <strong>Categories:</strong> Sanction Workflow, Request, Order, Approval Note, Revision, Cancellation, Release Schedule.
+              <br />
+              <strong>Fields:</strong> ~55 fields including master lookups (Department, Office, Account Head) and status dropdowns.
+            </>
+          }
+          buttonLabel="Seed Sanction Fields"
+          buttonColor="bg-amber-600 hover:bg-amber-700 text-white"
+          dangerous
+          onRun={async () => {
+            const r = await client.post('/admin/seed/sanction-field-library')
             return r.data
           }}
         />

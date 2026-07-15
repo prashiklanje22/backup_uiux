@@ -12,6 +12,8 @@ import React, { useState, useMemo } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { customMasterApi } from '../../core/api/customMasterApi'
+import { masterCrudApi } from '../../core/api/masterCrudApi'
+import CodeGroupPicker from '../shared/CodeGroupPicker'
 import { useAuth } from '../../core/auth/AuthContext'
 import {
   Plus, Edit2, Trash2, X, Loader2, ArrowLeft,
@@ -28,6 +30,7 @@ const COL_TYPES = [
   { value: 'DATE',    label: 'Date',     hint: 'YYYY-MM-DD' },
   { value: 'BOOLEAN', label: 'Yes / No', hint: 'Checkbox' },
   { value: 'SELECT',  label: 'Dropdown', hint: 'Fixed options' },
+  { value: 'CODE_MASTER', label: 'Code Master', hint: 'From a code group' },
 ]
 
 // Built-in master tables available as FK targets
@@ -56,6 +59,14 @@ function ColumnManager({ masterCode, columns, isLoading, customMasters, onClose 
   const [dropConfirm, setDropConfirm] = useState(null)
   const [addForm, setAddForm]         = useState(EMPTY_ADD_FORM)
   const setA = (k, v) => setAddForm(p => ({ ...p, [k]: v }))
+
+  // Code Master groups — for the CODE_MASTER column picker
+  const { data: codeGroups = [] } = useQuery({
+    queryKey: ['code-master-groups'],
+    queryFn:  () => masterCrudApi.listCodeMasterGroups(),
+    enabled:  addForm.column_type === 'CODE_MASTER',
+    staleTime: 120_000,
+  })
 
   // Fetch columns of the selected FK reference table
   const { data: refCols = [], isFetching: refColsFetching } = useQuery({
@@ -116,6 +127,10 @@ function ColumnManager({ masterCode, columns, isLoading, customMasters, onClose 
       if (!data.fk_ref_table) { alert('Please select a reference table for the foreign key.'); return }
       data.column_type  = 'INTEGER'
       data.select_options = null
+    } else if (data.column_type === 'CODE_MASTER') {
+      // select_options holds the chosen code sub-group id
+      if (!addForm.select_options) { alert('Please select a Code Master group.'); return }
+      data.select_options = String(addForm.select_options)
     } else if (data.column_type === 'SELECT' && addForm.select_options.trim()) {
       try {
         JSON.parse(addForm.select_options)
@@ -409,6 +424,20 @@ function ColumnManager({ masterCode, columns, isLoading, customMasters, onClose 
                 </div>
               )}
 
+              {/* CODE_MASTER group picker — only when type=CODE_MASTER and not FK */}
+              {!addForm.is_foreign_key && addForm.column_type === 'CODE_MASTER' && (
+                <div>
+                  <label className="label">Code Master Group
+                    <span className="ml-1 text-[10px] font-normal text-slate-400">(dropdown values come from this group)</span>
+                  </label>
+                  <CodeGroupPicker
+                    groups={codeGroups}
+                    value={addForm.select_options}
+                    onChange={v => setA('select_options', v)}
+                  />
+                </div>
+              )}
+
               <div className="flex gap-2 justify-end">
                 <button type="button" onClick={() => { setShowAdd(false); setAddForm(EMPTY_ADD_FORM) }}
                   className="btn-secondary text-sm">
@@ -478,6 +507,31 @@ function DynamicField({ col, value, onChange }) {
     if (col.column_type !== 'SELECT' || !col.select_options) return []
     try { return JSON.parse(col.select_options) } catch { return [] }
   }, [col])
+
+  // CODE_MASTER columns store the code sub-group id in select_options and pull
+  // their options from /code-master/by-group/<id>.
+  const codeGroupId = col.column_type === 'CODE_MASTER' ? col.select_options : null
+  const { data: codeOptions = [] } = useQuery({
+    queryKey: ['cm-code-group', codeGroupId],
+    queryFn:  () => masterCrudApi.listCodesByGroup(codeGroupId),
+    enabled:  !!codeGroupId,
+    staleTime: 60_000,
+  })
+
+  if (col.column_type === 'CODE_MASTER') {
+    return (
+      <select className="input text-sm" value={value ?? ''}
+        onChange={e => onChange(e.target.value)}
+        required={col.is_required}>
+        <option value="">— Select —</option>
+        {codeOptions.map(c => (
+          <option key={c.code_mst_id} value={c.code_desc}>
+            {c.display_code ? `${c.code_desc} (${c.display_code})` : c.code_desc}
+          </option>
+        ))}
+      </select>
+    )
+  }
 
   if (col.column_type === 'BOOLEAN') {
     return (

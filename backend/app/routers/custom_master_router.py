@@ -84,6 +84,9 @@ COLUMN_BASE_TYPES: dict[str, str] = {
     "DATE":     "DATE",
     "BOOLEAN":  "BOOLEAN",
     "SELECT":   "VARCHAR(100)",
+    # CODE_MASTER — dropdown sourced from a Code Master sub-group; the sub-group
+    # id is stored in select_options and consumed by /code-master/by-group/<id>.
+    "CODE_MASTER": "VARCHAR(100)",
 }
 
 # System columns auto-populated from user context; never visible in UI or cfg table

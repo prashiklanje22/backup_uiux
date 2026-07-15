@@ -7,7 +7,7 @@ import {
   ChevronRight, ChevronUp, ChevronDown, ChevronsUpDown,
   Search, SlidersHorizontal, RotateCcw,
   Calendar, Building2, Layers, MapPin, Globe, Map, Navigation,
-  AlertTriangle, Database, Code2,
+  AlertTriangle, Database, Code2, BookOpen, Tag,
 } from 'lucide-react'
 
 
@@ -346,6 +346,7 @@ function FormModal({ title, item, fields, queryKey, onCreate, onUpdate, onClose,
       let v = form[f.key]
       if (f.type === 'checkbox') v = !!v
       if (f.type === 'api-select') v = v === '' || v == null ? null : Number(v)
+      else if (f.type === 'code-master') v = v === '' || v == null ? null : v
       else if (v === '') v = f.nullable ? null : v
       data[f.key] = v
     })
@@ -370,6 +371,15 @@ function FormModal({ title, item, fields, queryKey, onCreate, onUpdate, onClose,
     if (f.type === 'api-select') return (
       <ApiSelect
         queryKey={f.queryKey}
+        fetchFn={f.fetchFn}
+        value={form[f.key] ?? ''}
+        onChange={v => setForm(p => ({ ...p, [f.key]: v }))}
+        required={f.required}
+      />
+    )
+    if (f.type === 'code-master') return (
+      <ApiSelect
+        queryKey={f.queryKey || `cm-${f.key}`}
         fetchFn={f.fetchFn}
         value={form[f.key] ?? ''}
         onChange={v => setForm(p => ({ ...p, [f.key]: v }))}
@@ -688,6 +698,10 @@ const MASTER_CONFIGS = {
       { key: 'is_active', label: 'Active', type: 'checkbox', checkLabel: 'Active', default: true },
     ],
   },
+
+  // 'account-heads' & 'program-categories' moved to custom masters
+  // (master_account_heads / master_program_categories) — managed via the
+  // Custom Masters block, not this built-in registry.
 
   't-codes': {
     title:    'Transaction Type Codes',

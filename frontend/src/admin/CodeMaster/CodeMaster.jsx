@@ -18,14 +18,25 @@ const inpSt = {
 }
 const selSt = { ...inpSt, cursor: 'pointer' }
 
-function Label({ children, req }) {
+function Label({ children, req, count, max }) {
+  const showCount = typeof count === 'number' && typeof max === 'number'
+  const atLimit   = showCount && count >= max
   return (
-    <label className="block text-[11px] font-bold uppercase tracking-wide mb-1"
+    <label className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wide mb-1"
       style={{ color: 'var(--section-label,#94a3b8)' }}>
-      {children}{req && <span className="text-red-500 ml-0.5">*</span>}
+      <span>{children}{req && <span className="text-red-500 ml-0.5">*</span>}</span>
+      {showCount && (
+        <span className="tabular-nums font-semibold ml-2 flex-shrink-0"
+          style={{ color: atLimit ? '#ef4444' : 'var(--section-label,#94a3b8)' }}>
+          {count}/{max}
+        </span>
+      )}
     </label>
   )
 }
+
+// Max lengths mirror the code_master column definitions (see config_models.py)
+const CM_MAXLEN = { code_desc: 200, display_code: 30, enter_desc: 100, varchar_1: 200, varchar_2: 200, varchar_3: 200 }
 
 function EntitySelect({ value, onChange, placeholder = 'Select entity…' }) {
   const { data: entities = [], isLoading } = useQuery({
@@ -133,8 +144,9 @@ function CodeForm({ groupId, initial, parentCodes = [], onDone, onCancel }) {
 
       {/* Description row */}
       <div className="grid grid-cols-2 gap-3">
-        <div><Label req>Description</Label>
+        <div><Label req count={f.code_desc.length} max={CM_MAXLEN.code_desc}>Description</Label>
           <input type="text" className={INP} style={inpSt} placeholder="Label shown in dropdown"
+            maxLength={CM_MAXLEN.code_desc}
             autoFocus value={f.code_desc} onChange={e => set('code_desc', e.target.value)} /></div>
         <div><Label>Description (Other Language)</Label>
           <input type="text" className={INP} style={inpSt} value={f.code_desc_ol}
@@ -143,8 +155,9 @@ function CodeForm({ groupId, initial, parentCodes = [], onDone, onCancel }) {
 
       {/* Display + Identify + Position */}
       <div className="grid grid-cols-3 gap-3">
-        <div><Label>Display Code</Label>
+        <div><Label count={f.display_code.length} max={CM_MAXLEN.display_code}>Display Code</Label>
           <input type="text" className={INP} style={inpSt} value={f.display_code}
+            maxLength={CM_MAXLEN.display_code}
             onChange={e => set('display_code', e.target.value)} /></div>
         <div><Label>Identify Code</Label>
           <input type="number" className={INP} style={inpSt} value={f.identify_code}
@@ -166,16 +179,18 @@ function CodeForm({ groupId, initial, parentCodes = [], onDone, onCancel }) {
           </select></div>
         <div><Label>Entity</Label>
           <EntitySelect value={f.entity ?? ''} onChange={v => set('entity', v)} /></div>
-        <div><Label>Entry Note</Label>
+        <div><Label count={f.enter_desc.length} max={CM_MAXLEN.enter_desc}>Entry Note</Label>
           <input type="text" className={INP} style={inpSt} value={f.enter_desc}
+            maxLength={CM_MAXLEN.enter_desc}
             onChange={e => set('enter_desc', e.target.value)} /></div>
       </div>
 
       {/* Spare */}
       <div className="grid grid-cols-3 gap-3">
         {['varchar_1','varchar_2','varchar_3'].map(k => (
-          <div key={k}><Label>{k}</Label>
+          <div key={k}><Label count={f[k].length} max={CM_MAXLEN[k]}>{k}</Label>
             <input type="text" className={INP} style={inpSt} value={f[k]}
+              maxLength={CM_MAXLEN[k]}
               onChange={e => set(k, e.target.value)} /></div>
         ))}
       </div>
@@ -256,6 +271,77 @@ function NewGroupModal({ onClose, onCreated }) {
               className="flex-1 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-60"
               style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
               {mut.isPending ? 'Creating…' : 'Create Group'}
+            </button>
+            <button onClick={onClose}
+              className="px-4 py-2 rounded-lg text-sm font-medium transition-all"
+              style={{ border: '1px solid var(--card-border,#e2e8f0)', color: 'var(--nav-text)' }}
+              onMouseEnter={e => e.currentTarget.style.background = 'var(--nav-bg-hover)'}
+              onMouseLeave={e => e.currentTarget.style.background = ''}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ── Edit Group modal ──────────────────────────────────────────────────────────
+
+function EditGroupModal({ group, onClose }) {
+  const qc = useQueryClient()
+  const [name, setName]     = useState(group.group_name || '')
+  const [entity, setEntity] = useState(group.entity || '')
+
+  const mut = useMutation({
+    mutationFn: () => codeMasterApi.updateGroup(group.code_mst_id, name.trim(), entity.trim() || null),
+    onSuccess: (data) => {
+      qc.invalidateQueries({ queryKey: ['cm-groups'] })
+      toast.success(`Group "${data.group_name}" updated`)
+      onClose()
+    },
+    onError: (e) => toast.error(e?.response?.data?.detail || 'Failed'),
+  })
+
+  const submit = () => {
+    if (!name.trim()) return toast.error('Group name is required')
+    mut.mutate()
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center"
+      style={{ background: 'rgba(0,0,0,0.4)', backdropFilter: 'blur(4px)' }}>
+      <div className="w-96 rounded-2xl shadow-2xl overflow-hidden"
+        style={{ background: 'var(--card-bg,#fff)', border: '1px solid var(--card-border,#e2e8f0)' }}>
+        <div className="flex items-center justify-between px-5 py-4"
+          style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
+          <div className="flex items-center gap-2">
+            <Pencil className="w-4 h-4 text-white" />
+            <span className="text-white font-bold text-sm">Edit Group</span>
+          </div>
+          <button onClick={onClose} className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-white/20 transition-all">
+            <X className="w-4 h-4 text-white" />
+          </button>
+        </div>
+        <div className="px-5 py-5 space-y-4">
+          <div>
+            <Label req>Group Name</Label>
+            <input type="text" className={INP} style={inpSt} placeholder="e.g. Gender, State, Employment Type"
+              autoFocus value={name} onChange={e => setName(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && submit()} />
+            <p className="text-[11px] mt-1.5" style={{ color: 'var(--nav-icon-color)' }}>
+              Group ID stays the same — only the name / entity change.
+            </p>
+          </div>
+          <div>
+            <Label>Entity</Label>
+            <EntitySelect value={entity} onChange={setEntity} placeholder="Select entity (optional)" />
+          </div>
+          <div className="flex gap-2">
+            <button onClick={submit} disabled={mut.isPending}
+              className="flex-1 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-60"
+              style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}>
+              {mut.isPending ? 'Saving…' : 'Save Changes'}
             </button>
             <button onClick={onClose}
               className="px-4 py-2 rounded-lg text-sm font-medium transition-all"
@@ -622,6 +708,8 @@ export default function CodeMaster() {
   const [importOpen, setImportOpen]       = useState(false)
   const [groupSearch, setGroupSearch]     = useState('')
 
+  const [editGroup, setEditGroup] = useState(null)
+
   const { data: allGroups = [] } = useQuery({
     queryKey: ['cm-groups'],
     queryFn:  codeMasterApi.groups,
@@ -716,9 +804,9 @@ export default function CodeMaster() {
             {filteredGroups.map(g => {
               const active = selectedGroup === g.children_group_id
               return (
-                <button key={g.children_group_id}
+                <div key={g.children_group_id}
                   onClick={() => setSelectedGroup(g.children_group_id)}
-                  className="w-full flex items-center justify-between px-3 py-2.5 text-left transition-all"
+                  className="group w-full flex items-center justify-between px-3 py-2.5 text-left transition-all cursor-pointer"
                   style={{
                     background:  active ? 'var(--nav-active-bg,rgba(99,102,241,0.1))' : 'transparent',
                     borderLeft:  active ? '3px solid #6366f1' : '3px solid transparent',
@@ -730,16 +818,31 @@ export default function CodeMaster() {
                     {active
                       ? <FolderOpen className="w-3.5 h-3.5 flex-shrink-0" style={{ color: '#6366f1' }} />
                       : <Folder    className="w-3.5 h-3.5 flex-shrink-0" style={{ color: 'var(--nav-icon-color)' }} />}
-                    <span className="text-sm font-medium truncate">{g.group_name}</span>
+                    <span className="flex flex-col min-w-0">
+                      <span className="text-sm font-medium truncate">{g.group_name}</span>
+                      {g.entity && (
+                        <span className="text-[10px] truncate" style={{ color: 'var(--nav-icon-color)' }}>
+                          {g.entity}
+                        </span>
+                      )}
+                    </span>
                   </span>
-                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full flex-shrink-0 ml-1"
-                    style={{
-                      background: active ? '#6366f125' : 'var(--badge-bg,#f1f5f9)',
-                      color:      active ? '#6366f1'   : 'var(--nav-icon-color)',
-                    }}>
-                    {g.count}
+                  <span className="flex items-center gap-1 flex-shrink-0 ml-1">
+                    <button
+                      onClick={e => { e.stopPropagation(); setEditGroup(g) }}
+                      title="Edit group (name / entity)"
+                      className="p-1 rounded opacity-0 group-hover:opacity-100 transition-opacity hover:bg-indigo-50">
+                      <Pencil className="w-3 h-3" style={{ color: '#6366f1' }} />
+                    </button>
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full"
+                      style={{
+                        background: active ? '#6366f125' : 'var(--badge-bg,#f1f5f9)',
+                        color:      active ? '#6366f1'   : 'var(--nav-icon-color)',
+                      }}>
+                      {g.count}
+                    </span>
                   </span>
-                </button>
+                </div>
               )
             })}
           </div>
@@ -780,6 +883,11 @@ export default function CodeMaster() {
       {/* Import TSV modal */}
       {importOpen && (
         <ImportTsvModal onClose={() => setImportOpen(false)} />
+      )}
+
+      {/* Edit group modal */}
+      {editGroup && (
+        <EditGroupModal group={editGroup} onClose={() => setEditGroup(null)} />
       )}
     </div>
   )

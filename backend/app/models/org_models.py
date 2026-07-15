@@ -121,6 +121,10 @@ class BudgetHead(Base):
     created_at: Mapped[DateTime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+# AccountHead / ProgramCategory moved to custom masters
+# (master_account_heads, master_program_categories) — see custom_master_router.
+
+
 class Country(Base):
     __tablename__ = "countries"
 

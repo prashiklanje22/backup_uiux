@@ -266,10 +266,15 @@ async def seed_initial_data():
 ON CONFLICT DO NOTHING""",
             # ── Code Master: entity field ────────────────────────────────────────
             "ALTER TABLE code_master ADD COLUMN IF NOT EXISTS entity VARCHAR(100)",
+            # Widen display_code 20 → 30 chars
+            "ALTER TABLE code_master ALTER COLUMN display_code TYPE VARCHAR(30)",
             # ── Table-source form designer ───────────────────────────────────────
             "ALTER TABLE cfg_gen_tables  ADD COLUMN IF NOT EXISTS source_type   VARCHAR(20) DEFAULT 'LIBRARY'",
             "ALTER TABLE cfg_gen_tables  ADD COLUMN IF NOT EXISTS source_tables JSON        DEFAULT NULL",
             "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS source_table  VARCHAR(100) DEFAULT NULL",
+            # ── Budget masters (account_heads, program_categories) are now custom
+            #    masters — master_account_heads / master_program_categories —
+            #    seeded via /admin/seed/budget-masters, not created here.
         ]
         for sql in migrations:
             try:
@@ -434,99 +439,6 @@ ON CONFLICT DO NOTHING""",
                 is_active=True,
             ))
             await db.flush()
-
-        # ── 8. Field Library ──────────────────────────────────────────────
-        from app.models.config_models import CfgFieldLibrary
-        # (code, label, dtype, ref_type, ref_target, required, show_list, is_common, category, order, help)
-        all_library_fields = [
-            # Common fields — auto-added to every new form
-            ("financial_year_id",     "Financial Year",               "INTEGER", "MASTER", "financial_years", True,  True,  True,  "COMMON",                  1,  None),
-            ("department_id",         "Department",                   "INTEGER", "MASTER", "departments",     True,  True,  True,  "COMMON",                  2,  None),
-            ("office_id",             "Office",                       "INTEGER", "MASTER", "offices",         True,  True,  True,  "COMMON",                  3,  None),
-            ("transaction_date",      "Transaction Date",             "DATE",    None,     None,              True,  True,  True,  "COMMON",                  4,  None),
-            ("narration",             "Narration / Purpose",          "TEXT",    None,     None,              True,  False, True,  "COMMON",                  5,  None),
-            ("amount",                "Amount",                       "NUMERIC", None,     None,              False, True,  True,  "COMMON",                  6,  None),
-            # Budget-wide shared fields
-            ("budget_head_id",        "Budget Head / Account Head",   "INTEGER", "MASTER", "budget_heads",    True,  True,  False, "BUDGET",                  10, "Select the budget head / account head"),
-            ("remarks",               "Remarks",                      "TEXT",    None,     None,              False, False, False, "BUDGET",                  11, None),
-            ("justification",         "Justification",                "TEXT",    None,     None,              False, False, False, "BUDGET",                  12, None),
-            ("available_balance",     "Available Balance (Rs.)",      "NUMERIC", None,     None,              False, False, False, "BUDGET",                  13, "Current uncommitted balance (auto-calculated)"),
-            ("document_reference",    "Document Reference No.",       "VARCHAR", None,     None,              False, False, False, "BUDGET",                  14, None),
-            ("effective_date",        "Effective Date",               "DATE",    None,     None,              False, True,  False, "BUDGET",                  15, None),
-            ("approved_by",           "Approved By",                  "VARCHAR", None,     None,              False, False, False, "BUDGET",                  16, None),
-            ("applicable_module",     "Applicable Module",            "VARCHAR", "STATIC", None,              False, True,  False, "BUDGET",                  17, None),
-            # Budget Allocation
-            ("source_authority",      "Source Authority",             "VARCHAR", None,     None,              True,  False, False, "BUDGET_ALLOCATION",        20, "Sanctioning/allotting authority name or reference"),
-            ("allocation_date",       "Allocation Date",              "DATE",    None,     None,              False, True,  False, "BUDGET_ALLOCATION",        21, None),
-            ("release_tranche",       "Release Tranche",              "VARCHAR", "STATIC", None,              False, False, False, "BUDGET_ALLOCATION",        22, None),
-            ("conditions",            "Conditions / Restrictions",    "TEXT",    None,     None,              False, False, False, "BUDGET_ALLOCATION",        23, None),
-            ("utilization_rule",      "Utilization Rule",             "VARCHAR", "STATIC", None,              False, False, False, "BUDGET_ALLOCATION",        24, None),
-            ("freeze_flag",           "Freeze on Approval",           "BOOLEAN", None,     None,              False, False, False, "BUDGET_ALLOCATION",        25, "Lock from modification after approval"),
-            # Budget Estimate
-            ("proposed_amount",       "Proposed Amount (Rs.)",        "NUMERIC", None,     None,              True,  True,  False, "BUDGET_ESTIMATE",          30, None),
-            ("basis_of_estimate",     "Basis of Estimate",            "TEXT",    None,     None,              True,  False, False, "BUDGET_ESTIMATE",          31, None),
-            ("program_category",      "Program / Category",           "VARCHAR", "STATIC", None,              True,  True,  False, "BUDGET_ESTIMATE",          32, None),
-            ("prior_year_actual",     "Prior Year Actual (Rs.)",      "NUMERIC", None,     None,              False, False, False, "BUDGET_ESTIMATE",          33, "Auto-filled if available"),
-            ("demand_number",         "Demand Number",                "VARCHAR", None,     None,              False, False, False, "BUDGET_ESTIMATE",          34, "Grant/Demand number if applicable"),
-            ("current_year_sanctioned","Current Year Sanctioned (Rs.)","NUMERIC",None,    None,              False, False, False, "BUDGET_ESTIMATE",          35, "Sanctioned amount for current year"),
-            ("priority",              "Priority",                     "VARCHAR", "STATIC", None,              False, False, False, "BUDGET_ESTIMATE",          36, None),
-            ("is_recurring",          "Nature of Expenditure",        "VARCHAR", "STATIC", None,              False, False, False, "BUDGET_ESTIMATE",          37, None),
-            # Budget Distribution
-            ("parent_allocation_id",  "Parent Allocation",            "INTEGER", "FORM",   "budget_allocation",True, True,  False, "BUDGET_DISTRIBUTION",      40, "Link to the parent approved allocation"),
-            ("distribution_amount",   "Distribution Amount (Rs.)",    "NUMERIC", None,     None,              True,  True,  False, "BUDGET_DISTRIBUTION",      41, None),
-            ("distribution_percentage","Distribution Percentage (%)", "NUMERIC", None,     None,              False, False, False, "BUDGET_DISTRIBUTION",      42, "Percentage of parent allocation being distributed"),
-            ("purpose",               "Purpose / Description",        "TEXT",    None,     None,              False, False, False, "BUDGET_DISTRIBUTION",      43, None),
-            ("valid_from",            "Valid From",                   "DATE",    None,     None,              False, False, False, "BUDGET_DISTRIBUTION",      44, None),
-            ("valid_to",              "Valid To",                     "DATE",    None,     None,              False, False, False, "BUDGET_DISTRIBUTION",      45, None),
-            ("budget_control_level",  "Budget Control Level",         "VARCHAR", "STATIC", None,              False, False, False, "BUDGET_DISTRIBUTION",      46, None),
-            # Budget Control Rule
-            ("rule_code",             "Rule Code",                    "VARCHAR", None,     None,              True,  True,  False, "BUDGET_CONTROL_RULE",      50, "Unique code e.g. BCR-001"),
-            ("rule_name",             "Rule Name",                    "VARCHAR", None,     None,              True,  True,  False, "BUDGET_CONTROL_RULE",      51, None),
-            ("transaction_type",      "Transaction Type",             "VARCHAR", "STATIC", None,              False, False, False, "BUDGET_CONTROL_RULE",      52, None),
-            ("control_type",          "Control Type",                 "VARCHAR", "STATIC", None,              False, True,  False, "BUDGET_CONTROL_RULE",      53, None),
-            ("warning_threshold",     "Warning Threshold (%)",        "NUMERIC", None,     None,              False, False, False, "BUDGET_CONTROL_RULE",      54, "Show warning when utilization exceeds this %"),
-            ("hard_stop_threshold",   "Hard Stop Threshold (%)",      "NUMERIC", None,     None,              False, False, False, "BUDGET_CONTROL_RULE",      55, "Block transaction when utilization exceeds this %"),
-            ("is_active",             "Active Status",                "BOOLEAN", None,     None,              False, True,  False, "BUDGET_CONTROL_RULE",      56, None),
-            # Budget Freeze
-            ("period",                "Period",                       "VARCHAR", None,     None,              True,  True,  False, "BUDGET_FREEZE",            60, "e.g. April 2025, Q1 2025-26, Full Year"),
-            ("freeze_type",           "Freeze Type",                  "VARCHAR", "STATIC", None,              False, True,  False, "BUDGET_FREEZE",            61, None),
-            ("reason",                "Freeze Reason",                "TEXT",    None,     None,              False, False, False, "BUDGET_FREEZE",            62, None),
-            ("allowed_exceptions",    "Allowed Exceptions",           "TEXT",    None,     None,              False, False, False, "BUDGET_FREEZE",            63, "Transactions permitted during freeze"),
-            ("effective_timestamp",   "Effective From (Timestamp)",   "TIMESTAMP",None,   None,              False, True,  False, "BUDGET_FREEZE",            64, None),
-            ("unfreeze_rule",         "Unfreeze Rule / Condition",    "TEXT",    None,     None,              False, False, False, "BUDGET_FREEZE",            65, "Condition under which freeze is lifted"),
-            # Budget Re-appropriation
-            ("from_office_id",        "From Office",                  "INTEGER", "MASTER", "offices",         True,  False, False, "BUDGET_REAPPROPRIATION",   70, None),
-            ("from_head_id",          "From Budget Head",             "INTEGER", "MASTER", "budget_heads",    True,  True,  False, "BUDGET_REAPPROPRIATION",   71, None),
-            ("to_head_id",            "To Budget Head",               "INTEGER", "MASTER", "budget_heads",    True,  True,  False, "BUDGET_REAPPROPRIATION",   72, None),
-            ("to_office_id",          "To Office",                    "INTEGER", "MASTER", "offices",         True,  False, False, "BUDGET_REAPPROPRIATION",   73, None),
-            ("transfer_amount",       "Transfer Amount (Rs.)",        "NUMERIC", None,     None,              True,  True,  False, "BUDGET_REAPPROPRIATION",   74, None),
-            ("transfer_date",         "Transfer Date",                "DATE",    None,     None,              False, True,  False, "BUDGET_REAPPROPRIATION",   75, None),
-            ("rule_reference",        "Rule / Delegation Reference",  "VARCHAR", None,     None,              False, False, False, "BUDGET_REAPPROPRIATION",   76, "Applicable delegation or financial rule reference"),
-            ("impact_note",           "Impact Note",                  "TEXT",    None,     None,              False, False, False, "BUDGET_REAPPROPRIATION",   77, "Impact on other programmes if funds are re-appropriated"),
-            # Supplementary Budget
-            ("existing_provision",    "Existing Provision (Rs.)",     "NUMERIC", None,     None,              True,  True,  False, "BUDGET_SUPPLEMENTARY",     80, "Current year approved budget provision"),
-            ("additional_amount",     "Additional Requirement (Rs.)", "NUMERIC", None,     None,              True,  True,  False, "BUDGET_SUPPLEMENTARY",     81, "Additional amount being requested"),
-            ("urgency_category",      "Urgency Category",             "VARCHAR", "STATIC", None,              False, False, False, "BUDGET_SUPPLEMENTARY",     82, None),
-            ("expected_utilization",  "Expected Utilization Plan",    "TEXT",    None,     None,              False, False, False, "BUDGET_SUPPLEMENTARY",     83, "How the additional amount will be utilized"),
-            # Budget Surrender
-            ("surrender_amount",      "Surrender Amount (Rs.)",       "NUMERIC", None,     None,              True,  True,  False, "BUDGET_SURRENDER",         90, None),
-            ("reason_category",       "Reason Category",              "VARCHAR", "STATIC", None,              True,  True,  False, "BUDGET_SURRENDER",         91, None),
-            ("surrender_date",        "Surrender Date",               "DATE",    None,     None,              False, True,  False, "BUDGET_SURRENDER",         92, None),
-            ("linked_allocation_id",  "Linked Allocation",            "INTEGER", "FORM",   "budget_allocation",False,False, False, "BUDGET_SURRENDER",         93, "Link to the original approved allocation being surrendered"),
-            ("supporting_note",       "Supporting Note",              "TEXT",    None,     None,              False, False, False, "BUDGET_SURRENDER",         94, None),
-        ]
-        for fc, fl, dt, rt, rtgt, req, sil, common, cat, order, help_text in all_library_fields:
-            ex = await db.execute(
-                select(CfgFieldLibrary).where(CfgFieldLibrary.field_code == fc)
-            )
-            if not ex.scalar_one_or_none():
-                db.add(CfgFieldLibrary(
-                    field_code=fc, field_label=fl, data_type=dt,
-                    ref_type=rt, ref_target=rtgt,
-                    is_required=req, show_in_list=sil,
-                    is_common_field=common, category=cat,
-                    order_hint=order, help_text=help_text,
-                ))
 
         # ── 9. Sample custom pages ────────────────────────────────────────
         from app.models.config_models import CfgCustomPage

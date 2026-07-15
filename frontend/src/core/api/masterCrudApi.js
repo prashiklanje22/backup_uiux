@@ -49,4 +49,11 @@ export const masterCrudApi = {
   createTCode:          (data)     => client.post(`${B}/t-codes`, data).then(r => r.data),
   updateTCode:          (id, data) => client.put(`${B}/t-codes/${id}`, data).then(r => r.data),
   deleteTCode:          (id)       => client.delete(`${B}/t-codes/${id}`),
+
+  // Account Heads & Program Categories are now custom masters
+  // (master_account_heads / master_program_categories) — use customMasterApi.
+
+  // Code Master lookups (for form dropdowns backed by Code Master)
+  listCodeMasterGroups: ()      => client.get('/code-master/groups').then(r => r.data),
+  listCodesByGroup:     (gid)   => client.get(`/code-master/by-group/${gid}`).then(r => r.data),
 }

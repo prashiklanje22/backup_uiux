@@ -458,6 +458,13 @@ def _tcode(r):
     }
 
 
+# ══════════════════════════════════════════════════════════════════════════════
+# ACCOUNT HEADS / PROGRAM CATEGORIES
+# ══════════════════════════════════════════════════════════════════════════════
+# Moved to custom masters (master_account_heads, master_program_categories).
+# Managed via /custom-masters and the Custom Masters block in Master Data.
+
+
 # ─── Shared helper ────────────────────────────────────────────────────────────
 
 async def _get_or_404(model, id: int, db: AsyncSession):

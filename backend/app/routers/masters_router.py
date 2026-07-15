@@ -45,6 +45,8 @@ MASTER_CONFIG: dict[str, dict] = {
         "filter":  "is_active = true",
         "order":   "head_code",
     },
+    # account_heads / program_categories moved to custom masters
+    # (master_account_heads, master_program_categories) — served generically below.
     "app_users": {
         "display": "full_name || ' (' || login_id || ')'",
         "search":  "full_name || ' ' || login_id",

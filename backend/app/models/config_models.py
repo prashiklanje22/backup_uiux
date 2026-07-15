@@ -242,6 +242,7 @@ class CfgWorkflowTransition(Base):
     condition_operator: Mapped[Optional[str]] = mapped_column(String(20), nullable=True) # EQ NEQ GT LT GTE LTE BETWEEN
     condition_value: Mapped[Optional[str]] = mapped_column(Text, nullable=True)         # comparison value (string)
     condition_value2: Mapped[Optional[str]] = mapped_column(Text, nullable=True)        # second value for BETWEEN
+    hook_event_code: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)  # fire notification event on transition
 
 
 # ─── Report Builder Config ───────────────────────────────────────────────────
@@ -584,7 +585,9 @@ class CfgFormRule(Base):
     condition_field: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     condition_operator: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)  # = != > < >= <= IS NULL IS NOT NULL
     condition_value: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    sql: Mapped[str] = mapped_column(Text, nullable=False)
+    action_type: Mapped[str] = mapped_column(String(20), nullable=False, default='SQL')  # SQL | FIRE_EVENT
+    notif_event_code: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    sql: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     order_index: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -603,7 +606,7 @@ class CodeMaster(Base):
     code_sub_group_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     code_desc:         Mapped[str]           = mapped_column(String(200), nullable=False)
     code_desc_ol:      Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    display_code:      Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    display_code:      Mapped[Optional[str]] = mapped_column(String(30), nullable=True)
     identify_code:     Mapped[int]           = mapped_column(Integer, nullable=False, default=0)
     print_position:    Mapped[float]         = mapped_column(Numeric(13, 3), nullable=False, server_default='0')
     active_flag:       Mapped[Optional[str]] = mapped_column(String(1), nullable=True, server_default='Y', default='Y')

@@ -1865,3 +1865,1151 @@ async def seed_los_field_library(
         "by_category": cats,
         "message": f"LOS field library seeded: {len(fields)} fields across {len(cats)} categories.",
     }
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Budget DB Designer Tables Seed
+# ─────────────────────────────────────────────────────────────────────────────
+
+# Column tuple: (field_code, sql_type, not_null, default_value_sql)
+# Standard columns (id, tenant_id, entity_id, branch_id, is_active,
+# created_at, updated_at, created_by, updated_by) are added automatically.
+
+_BUDGET_DB_TABLES = [
+
+    # ── 1. Budget Estimates ───────────────────────────────────────────────────
+    {
+        "name": "tb_budget_estimates",
+        "cols": [
+            ("estimate_number",         "VARCHAR(50)",              True,  None),
+            ("financial_year_id",       "INTEGER",                  True,  None),
+            ("department_id",           "INTEGER",                  True,  None),
+            ("office_id",               "INTEGER",                  True,  None),
+            ("account_head_id",         "INTEGER",                  True,  None),
+            ("program_category_id",     "INTEGER",                  False, None),
+            ("demand_number",           "VARCHAR(20)",              False, None),
+            ("previous_year_actual",    "NUMERIC(18,2)",            False, "0"),
+            ("current_year_sanctioned", "NUMERIC(18,2)",            False, "0"),
+            ("proposed_estimate",       "NUMERIC(18,2)",            True,  None),
+            ("justification",           "TEXT",                     False, None),
+            ("supporting_doc_ref",      "VARCHAR(255)",             False, None),
+            ("submission_status",       "VARCHAR(20)",              True,  "'DRAFT'"),
+            ("submitted_at",            "TIMESTAMP WITH TIME ZONE", False, None),
+            ("approved_at",             "TIMESTAMP WITH TIME ZONE", False, None),
+            ("approved_by",             "INTEGER",                  False, None),
+            ("workflow_remarks",        "TEXT",                     False, None),
+            ("is_locked",               "BOOLEAN",                  True,  "FALSE"),
+            ("version_number",          "INTEGER",                  True,  "1"),
+        ],
+        "fks": [
+            ("financial_year_id",   "financial_years",    "id"),
+            ("department_id",       "departments",         "id"),
+            ("office_id",           "offices",             "id"),
+            ("account_head_id",     "master_account_heads",       "id"),
+            ("program_category_id", "master_program_categories",  "id"),
+        ],
+        "idx": ["financial_year_id", "department_id", "office_id", "account_head_id", "submission_status"],
+        "unique": ["estimate_number"],
+    },
+
+    # ── 2. Budget Allocations ─────────────────────────────────────────────────
+    {
+        "name": "tb_budget_allocations",
+        "cols": [
+            ("allocation_number",       "VARCHAR(50)",              True,  None),
+            ("financial_year_id",       "INTEGER",                  True,  None),
+            ("source_authority",        "VARCHAR(100)",             True,  None),
+            ("receiving_department_id", "INTEGER",                  True,  None),
+            ("account_head_id",         "INTEGER",                  True,  None),
+            ("total_allocation",        "NUMERIC(18,2)",            True,  None),
+            ("allocation_date",         "DATE",                     False, "CURRENT_DATE"),
+            ("release_tranche",         "VARCHAR(50)",              False, None),
+            ("conditions",              "TEXT",                     False, None),
+            ("utilization_rule",        "TEXT",                     False, None),
+            ("freeze_flag",             "BOOLEAN",                  True,  "FALSE"),
+            ("document_reference",      "VARCHAR(255)",             False, None),
+            ("approval_status",         "VARCHAR(20)",              True,  "'DRAFT'"),
+            ("approved_at",             "TIMESTAMP WITH TIME ZONE", False, None),
+            ("approved_by",             "INTEGER",                  False, None),
+            ("workflow_remarks",        "TEXT",                     False, None),
+            ("is_locked",               "BOOLEAN",                  True,  "FALSE"),
+            ("version_number",          "INTEGER",                  True,  "1"),
+        ],
+        "fks": [
+            ("financial_year_id",       "financial_years", "id"),
+            ("receiving_department_id", "departments",     "id"),
+            ("account_head_id",         "master_account_heads",   "id"),
+        ],
+        "idx": ["financial_year_id", "receiving_department_id", "account_head_id", "approval_status"],
+        "unique": ["allocation_number"],
+    },
+
+    # ── 3. Budget Distributions ───────────────────────────────────────────────
+    {
+        "name": "tb_budget_distributions",
+        "cols": [
+            ("distribution_number",      "VARCHAR(50)",              True,  None),
+            ("parent_allocation_id",     "BIGINT",                   True,  None),
+            ("receiving_office_id",      "INTEGER",                  True,  None),
+            ("amount_distributed",       "NUMERIC(18,2)",            True,  None),
+            ("distribution_percentage",  "NUMERIC(6,4)",             False, None),
+            ("purpose",                  "TEXT",                     False, None),
+            ("valid_from",               "DATE",                     False, None),
+            ("valid_to",                 "DATE",                     False, None),
+            ("budget_control_level",     "VARCHAR(50)",              False, None),
+            ("remarks",                  "TEXT",                     False, None),
+            ("approval_status",          "VARCHAR(20)",              True,  "'DRAFT'"),
+            ("approved_at",              "TIMESTAMP WITH TIME ZONE", False, None),
+            ("approved_by",              "INTEGER",                  False, None),
+            ("workflow_remarks",         "TEXT",                     False, None),
+            ("is_locked",                "BOOLEAN",                  True,  "FALSE"),
+        ],
+        "fks": [
+            ("parent_allocation_id", "tb_budget_allocations", "id"),
+            ("receiving_office_id",  "offices",               "id"),
+        ],
+        "idx": ["parent_allocation_id", "receiving_office_id", "approval_status"],
+        "unique": ["distribution_number"],
+    },
+
+    # ── 4. Budget Re-appropriations ───────────────────────────────────────────
+    {
+        "name": "tb_budget_reappropriations",
+        "cols": [
+            ("proposal_number",      "VARCHAR(50)",              True,  None),
+            ("financial_year_id",    "INTEGER",                  True,  None),
+            ("from_account_head_id", "INTEGER",                  True,  None),
+            ("to_account_head_id",   "INTEGER",                  True,  None),
+            ("from_office_id",       "INTEGER",                  True,  None),
+            ("to_office_id",         "INTEGER",                  True,  None),
+            ("available_balance",    "NUMERIC(18,2)",            True,  None),
+            ("amount_proposed",      "NUMERIC(18,2)",            True,  None),
+            ("reason",               "TEXT",                     False, None),
+            ("rule_reference",       "VARCHAR(100)",             False, None),
+            ("impact_note",          "TEXT",                     False, None),
+            ("approval_status",      "VARCHAR(20)",              True,  "'DRAFT'"),
+            ("approved_at",          "TIMESTAMP WITH TIME ZONE", False, None),
+            ("workflow_remarks",     "TEXT",                     False, None),
+            ("is_locked",            "BOOLEAN",                  True,  "FALSE"),
+        ],
+        "fks": [
+            ("financial_year_id",    "financial_years", "id"),
+            ("from_account_head_id", "master_account_heads",   "id"),
+            ("to_account_head_id",   "master_account_heads",   "id"),
+            ("from_office_id",       "offices",         "id"),
+            ("to_office_id",         "offices",         "id"),
+        ],
+        "idx": ["financial_year_id", "from_account_head_id", "to_account_head_id", "approval_status"],
+        "unique": ["proposal_number"],
+    },
+
+    # ── 5. Budget Surrenders ──────────────────────────────────────────────────
+    {
+        "name": "tb_budget_surrenders",
+        "cols": [
+            ("surrender_number",  "VARCHAR(50)",              True,  None),
+            ("financial_year_id", "INTEGER",                  True,  None),
+            ("account_head_id",   "INTEGER",                  True,  None),
+            ("office_id",         "INTEGER",                  True,  None),
+            ("available_balance", "NUMERIC(18,2)",            True,  None),
+            ("amount_surrendered","NUMERIC(18,2)",            True,  None),
+            ("reason",            "TEXT",                     False, None),
+            ("surrender_date",    "DATE",                     False, "CURRENT_DATE"),
+            ("supporting_note",   "TEXT",                     False, None),
+            ("approval_status",   "VARCHAR(20)",              True,  "'DRAFT'"),
+            ("approved_at",       "TIMESTAMP WITH TIME ZONE", False, None),
+            ("approved_by",       "INTEGER",                  False, None),
+            ("workflow_remarks",  "TEXT",                     False, None),
+            ("is_locked",         "BOOLEAN",                  True,  "FALSE"),
+        ],
+        "fks": [
+            ("financial_year_id", "financial_years", "id"),
+            ("account_head_id",   "master_account_heads",   "id"),
+            ("office_id",         "offices",         "id"),
+        ],
+        "idx": ["financial_year_id", "account_head_id", "office_id", "approval_status"],
+        "unique": ["surrender_number"],
+    },
+
+    # ── 6. Budget Supplementary Requests ──────────────────────────────────────
+    {
+        "name": "tb_budget_supplementary_requests",
+        "cols": [
+            ("proposal_number",        "VARCHAR(50)",              True,  None),
+            ("financial_year_id",      "INTEGER",                  True,  None),
+            ("account_head_id",        "INTEGER",                  True,  None),
+            ("department_id",          "INTEGER",                  True,  None),
+            ("existing_provision",     "NUMERIC(18,2)",            True,  "0"),
+            ("additional_requirement", "NUMERIC(18,2)",            True,  None),
+            ("urgency_category",       "VARCHAR(20)",              True,  "'NORMAL'"),
+            ("justification",          "TEXT",                     False, None),
+            ("expected_utilization",   "NUMERIC(18,2)",            False, None),
+            ("supporting_doc_ref",     "VARCHAR(255)",             False, None),
+            ("approval_status",        "VARCHAR(20)",              True,  "'DRAFT'"),
+            ("approved_at",            "TIMESTAMP WITH TIME ZONE", False, None),
+            ("approved_by",            "INTEGER",                  False, None),
+            ("workflow_remarks",       "TEXT",                     False, None),
+            ("is_locked",              "BOOLEAN",                  True,  "FALSE"),
+        ],
+        "fks": [
+            ("financial_year_id", "financial_years", "id"),
+            ("account_head_id",   "master_account_heads",   "id"),
+            ("department_id",     "departments",     "id"),
+        ],
+        "idx": ["financial_year_id", "account_head_id", "department_id", "approval_status"],
+        "unique": ["proposal_number"],
+    },
+
+    # ── 7. Budget Control Rules ───────────────────────────────────────────────
+    {
+        "name": "tb_budget_control_rules",
+        "cols": [
+            ("rule_code",               "VARCHAR(30)",   True,  None),
+            ("rule_name",               "VARCHAR(150)",  True,  None),
+            ("applicable_module",       "VARCHAR(50)",   True,  None),
+            ("account_head_scope_id",   "INTEGER",       False, None),
+            ("office_scope_id",         "INTEGER",       False, None),
+            ("transaction_type",        "VARCHAR(50)",   False, None),
+            ("control_type",            "VARCHAR(20)",   True,  "'HARD_STOP'"),
+            ("warning_threshold_pct",   "NUMERIC(5,2)",  False, None),
+            ("hard_stop_threshold_pct", "NUMERIC(5,2)",  False, "100.00"),
+            ("effective_date",          "DATE",          True,  "CURRENT_DATE"),
+            ("expiry_date",             "DATE",          False, None),
+            ("override_role",           "VARCHAR(100)",  False, None),
+        ],
+        "fks": [
+            ("account_head_scope_id", "master_account_heads", "id"),
+            ("office_scope_id",       "offices",       "id"),
+        ],
+        "idx": ["applicable_module", "account_head_scope_id"],
+        "unique": ["rule_code"],
+    },
+
+    # ── 8. Budget Freeze Periods ──────────────────────────────────────────────
+    {
+        "name": "tb_budget_freeze_periods",
+        "cols": [
+            ("freeze_request_number", "VARCHAR(50)",              True,  None),
+            ("financial_year_id",     "INTEGER",                  True,  None),
+            ("period_label",          "VARCHAR(30)",              True,  None),
+            ("period_start",          "DATE",                     True,  None),
+            ("period_end",            "DATE",                     True,  None),
+            ("module_scope",          "VARCHAR(50)",              True,  "'ALL'"),
+            ("office_scope_id",       "INTEGER",                  False, None),
+            ("freeze_type",           "VARCHAR(30)",              True,  "'FULL_FREEZE'"),
+            ("freeze_reason",         "TEXT",                     False, None),
+            ("allowed_exceptions",    "TEXT",                     False, None),
+            ("approved_by_id",        "INTEGER",                  False, None),
+            ("effective_timestamp",   "TIMESTAMP WITH TIME ZONE", False, None),
+            ("unfreeze_rule",         "TEXT",                     False, None),
+        ],
+        "fks": [
+            ("financial_year_id", "financial_years", "id"),
+            ("office_scope_id",   "offices",         "id"),
+        ],
+        "idx": ["financial_year_id", "module_scope"],
+        "unique": ["freeze_request_number"],
+    },
+
+    # ── 9. Budget Balance Snapshots (live ledger) ─────────────────────────────
+    {
+        "name": "tb_budget_balance_snapshots",
+        "cols": [
+            ("financial_year_id",     "INTEGER",       True,  None),
+            ("account_head_id",       "INTEGER",       True,  None),
+            ("office_id",             "INTEGER",       True,  None),
+            ("department_id",         "INTEGER",       True,  None),
+            ("opening_provision",     "NUMERIC(18,2)", True,  "0"),
+            ("total_allocation",      "NUMERIC(18,2)", True,  "0"),
+            ("total_distribution",    "NUMERIC(18,2)", True,  "0"),
+            ("supplementary_addition","NUMERIC(18,2)", True,  "0"),
+            ("reappropriation_in",    "NUMERIC(18,2)", True,  "0"),
+            ("reappropriation_out",   "NUMERIC(18,2)", True,  "0"),
+            ("surrendered_amount",    "NUMERIC(18,2)", True,  "0"),
+            ("committed_amount",      "NUMERIC(18,2)", True,  "0"),
+            ("expenditure_amount",    "NUMERIC(18,2)", True,  "0"),
+            ("last_updated_at",       "TIMESTAMP WITH TIME ZONE", True, "NOW()"),
+            ("snapshot_timestamp",    "TIMESTAMP WITH TIME ZONE", True, "NOW()"),
+        ],
+        "computed": [
+            (
+                "available_balance",
+                "NUMERIC(18,2)",
+                "total_allocation + supplementary_addition + reappropriation_in"
+                " - reappropriation_out - surrendered_amount - committed_amount - expenditure_amount",
+            ),
+        ],
+        "fks": [
+            ("financial_year_id", "financial_years", "id"),
+            ("account_head_id",   "master_account_heads",   "id"),
+            ("office_id",         "offices",         "id"),
+            ("department_id",     "departments",     "id"),
+        ],
+        "idx": [],
+        "unique_together": ["financial_year_id", "account_head_id", "office_id"],
+        "include_is_active": False,
+    },
+]
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Budget Custom Masters Seed  (account heads + program categories)
+# These were formerly built-in master tables; they are now standard custom
+# masters (master_<code>) so they live under the Custom Masters block and are
+# managed like any other custom master.
+# ─────────────────────────────────────────────────────────────────────────────
+
+# head_type is a Code Master dropdown sourced from code sub-group id 1.
+_HEAD_TYPE_CODE_GROUP_ID = 1
+_BUDGET_CUSTOM_MASTERS = [
+    {
+        "master_code": "account_heads",
+        "master_name": "Account Heads",
+        "table_name":  "master_account_heads",
+        "description": "Major, minor, sub, and object heads of account for budget classification.",
+        "module_code": "BUDGET",
+        "columns": [
+            # (column_code, label, type, is_required, code_group_id, is_fk)
+            #   code_group_id → for CODE_MASTER columns, the /code-master/by-group/<id> sub-group
+            ("head_type",      "Head Type",      "CODE_MASTER", False, _HEAD_TYPE_CODE_GROUP_ID, False),
+            ("demand_number",  "Demand Number",  "TEXT",        False, None,                     False),
+            ("parent_head_id", "Parent Head",    "INTEGER",     False, None,                     True),
+        ],
+    },
+    {
+        "master_code": "program_categories",
+        "master_name": "Program Categories",
+        "table_name":  "master_program_categories",
+        "description": "Revenue, capital, development and other budget program categories.",
+        "module_code": "BUDGET",
+        "columns": [],
+    },
+]
+
+
+async def _ensure_budget_custom_masters(db: AsyncSession) -> list[str]:
+    """Idempotently create the account-head / program-category custom masters
+    (cfg_custom_masters + cfg_custom_master_columns + master_<code> table).
+    Returns the list of master_codes that were newly created."""
+    import json
+
+    created: list[str] = []
+    for spec in _BUDGET_CUSTOM_MASTERS:
+        code       = spec["master_code"]
+        table_name = spec["table_name"]
+
+        already = (await db.execute(text(
+            "SELECT 1 FROM cfg_custom_masters WHERE master_code = :c"
+        ), {"c": code})).scalar()
+        if already:
+            continue
+
+        # 1. Physical table — mirrors custom_master_router.create_master DDL
+        await db.execute(text(f"""
+            CREATE TABLE IF NOT EXISTS {table_name} (
+                id          SERIAL PRIMARY KEY,
+                code        VARCHAR(50)  UNIQUE NOT NULL,
+                name        VARCHAR(200) NOT NULL,
+                description TEXT,
+                is_active   BOOLEAN DEFAULT TRUE,
+                created_at  TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+                tenant_id   INTEGER,
+                entity_id   INTEGER,
+                branch_id   INTEGER,
+                created_by  INTEGER,
+                updated_by  INTEGER,
+                updated_at  TIMESTAMP WITH TIME ZONE
+            )
+        """))
+
+        # 2. Registry row
+        await db.execute(text("""
+            INSERT INTO cfg_custom_masters (master_code, master_name, table_name, description, module_code, is_active)
+            VALUES (:code, :name, :table, :desc, :mod, TRUE)
+        """), {"code": code, "name": spec["master_name"], "table": table_name,
+               "desc": spec["description"], "mod": spec["module_code"]})
+
+        # 3. Extra columns
+        for idx, (col_code, label, ctype, req, code_group_id, is_fk) in enumerate(spec["columns"]):
+            base = {"SELECT": "VARCHAR(100)", "TEXT": "VARCHAR(500)",
+                    "INTEGER": "INTEGER", "CODE_MASTER": "VARCHAR(100)"}[ctype]
+            await db.execute(text(
+                f"ALTER TABLE {table_name} ADD COLUMN IF NOT EXISTS {col_code} {base}"
+            ))
+            if is_fk:
+                fk_name = f"fk_{table_name}_{col_code}"
+                try:
+                    await db.execute(text(
+                        f"ALTER TABLE {table_name} ADD CONSTRAINT {fk_name} "
+                        f"FOREIGN KEY ({col_code}) REFERENCES {table_name}(id) ON DELETE SET NULL"
+                    ))
+                except Exception:
+                    pass  # constraint may already exist
+            # For CODE_MASTER columns, select_options stores the code sub-group id
+            # consumed by /code-master/by-group/<id> in the record form.
+            select_options = str(code_group_id) if ctype == "CODE_MASTER" and code_group_id else None
+            await db.execute(text("""
+                INSERT INTO cfg_custom_master_columns
+                    (master_code, column_code, column_label, column_type, is_required,
+                     select_options, order_index, is_foreign_key, fk_ref_table, fk_ref_column)
+                VALUES (:mc, :cc, :cl, :ct, :req, :opts, :idx, :fk, :fkt, :fkc)
+            """), {"mc": code, "cc": col_code, "cl": label, "ct": ctype, "req": req,
+                   "opts": select_options, "idx": idx, "fk": is_fk,
+                   "fkt": table_name if is_fk else None, "fkc": "id" if is_fk else None})
+
+        created.append(code)
+
+    await db.commit()
+    return created
+
+
+@router.post("/budget-masters")
+async def seed_budget_masters(
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """Create the Account Heads + Program Categories custom masters (idempotent).
+    Run this before /budget-db-tables so the FK targets exist."""
+    if not user.is_superuser:
+        raise HTTPException(403, "Admin only")
+    created = await _ensure_budget_custom_masters(db)
+    return {
+        "ok": True,
+        "created": created,
+        "message": (
+            f"{len(created)} budget master(s) created: {', '.join(created)}"
+            if created else "Budget masters already exist — nothing to do."
+        ),
+    }
+
+
+@router.post("/budget-db-tables")
+async def seed_budget_db_tables(
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """
+    Create all 9 Budget module transaction tables in DB Designer format (tb_ prefix).
+    Idempotent — existing tables are skipped.
+    The account-head / program-category masters are custom masters
+    (master_account_heads, master_program_categories) — seed them first via
+    POST /admin/seed/budget-masters so the FK targets exist.
+    """
+    if not user.is_superuser:
+        raise HTTPException(403, "Admin only")
+
+    created = []
+    skipped = []
+    failed  = []
+
+    COMMON_COLS_BEFORE = [
+        "id BIGSERIAL PRIMARY KEY",
+        "tenant_id INTEGER",
+        "entity_id INTEGER",
+        "branch_id INTEGER",
+    ]
+    COMMON_COLS_AFTER = [
+        "created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()",
+        "updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()",
+        "created_by INTEGER",
+        "updated_by INTEGER",
+    ]
+
+    for tdef in _BUDGET_DB_TABLES:
+        tname = tdef["name"]
+
+        # idempotency check
+        exists = (await db.execute(text(
+            "SELECT 1 FROM information_schema.tables "
+            "WHERE table_schema='public' AND table_name=:t"
+        ), {"t": tname})).scalar()
+        if exists:
+            skipped.append(tname)
+            continue
+
+        col_defs = list(COMMON_COLS_BEFORE)
+
+        if tdef.get("include_is_active", True):
+            col_defs.append("is_active BOOLEAN DEFAULT TRUE")
+
+        for (fname, ftype, not_null, default) in tdef.get("cols", []):
+            null_clause    = " NOT NULL" if not_null else ""
+            default_clause = f" DEFAULT {default}" if default else ""
+            col_defs.append(f'  "{fname}" {ftype}{null_clause}{default_clause}')
+
+        # computed (GENERATED ALWAYS AS … STORED)
+        for (cname, ctype, expr) in tdef.get("computed", []):
+            col_defs.append(
+                f'  "{cname}" {ctype} GENERATED ALWAYS AS ({expr}) STORED'
+            )
+
+        col_defs.extend(COMMON_COLS_AFTER)
+
+        # unique constraints
+        for ucol in tdef.get("unique", []):
+            col_defs.append(f'  CONSTRAINT "uq_{tname}_{ucol}" UNIQUE ("{ucol}")')
+
+        # unique-together constraint
+        if "unique_together" in tdef:
+            uc_cols = ", ".join(f'"{c}"' for c in tdef["unique_together"])
+            col_defs.append(f'  CONSTRAINT "uq_{tname}_combo" UNIQUE ({uc_cols})')
+
+        # foreign keys
+        for (col, ref_table, ref_col) in tdef.get("fks", []):
+            cname = f"fk_{tname}_{col}"
+            col_defs.append(
+                f'  CONSTRAINT "{cname}" FOREIGN KEY ("{col}") '
+                f'REFERENCES "{ref_table}"("{ref_col}") ON DELETE RESTRICT'
+            )
+
+        ddl = f'CREATE TABLE "{tname}" (\n  ' + ',\n  '.join(col_defs) + '\n)'
+        try:
+            await db.execute(text(ddl))
+            await db.commit()
+            created.append(tname)
+        except Exception as e:
+            await db.rollback()
+            failed.append({"table": tname, "error": str(e)[:300]})
+            continue
+
+        # indexes
+        for icol in tdef.get("idx", []):
+            iname = f"idx_{tname}_{icol}"
+            try:
+                await db.execute(text(
+                    f'CREATE INDEX IF NOT EXISTS "{iname}" ON "{tname}" ("{icol}")'
+                ))
+                await db.commit()
+            except Exception:
+                await db.rollback()
+
+    return {
+        "ok":      len(failed) == 0,
+        "created": created,
+        "skipped": skipped,
+        "failed":  failed,
+        "message": (
+            f"{len(created)} table(s) created, {len(skipped)} already existed"
+            + (f", {len(failed)} failed" if failed else "") + "."
+        ),
+    }
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Budget Field Library Seed
+# ─────────────────────────────────────────────────────────────────────────────
+
+_BGT_OPTS: dict[str, list] = {
+    "head_type": [
+        {"value": "MAJOR",  "label": "Major Head"},
+        {"value": "MINOR",  "label": "Minor Head"},
+        {"value": "SUB",    "label": "Sub Head"},
+        {"value": "OBJECT", "label": "Object Head"},
+    ],
+    "release_tranche": [
+        {"value": "FIRST",   "label": "First Tranche"},
+        {"value": "SECOND",  "label": "Second Tranche"},
+        {"value": "THIRD",   "label": "Third Tranche"},
+        {"value": "FOURTH",  "label": "Fourth Tranche"},
+        {"value": "SPECIAL", "label": "Special / Supplementary"},
+    ],
+    "utilization_rule": [
+        {"value": "GENERAL",  "label": "General Use"},
+        {"value": "SPECIFIC", "label": "Specific Use Only"},
+        {"value": "CAPITAL",  "label": "Capital Expenditure Only"},
+        {"value": "REVENUE",  "label": "Revenue Expenditure Only"},
+    ],
+    "control_type": [
+        {"value": "WARNING",   "label": "Warning Only"},
+        {"value": "SOFT_STOP", "label": "Soft Stop (Allow with Override)"},
+        {"value": "HARD_STOP", "label": "Hard Stop (Block Transaction)"},
+    ],
+    "freeze_type": [
+        {"value": "FULL",           "label": "Full Freeze"},
+        {"value": "PARTIAL",        "label": "Partial Freeze"},
+        {"value": "NEW_COMMITMENT", "label": "New Commitment Freeze"},
+        {"value": "PAYMENT",        "label": "Payment Freeze"},
+    ],
+    "urgency_category": [
+        {"value": "EMERGENCY", "label": "Emergency"},
+        {"value": "URGENT",    "label": "Urgent"},
+        {"value": "NORMAL",    "label": "Normal"},
+    ],
+}
+
+
+@router.post("/budget-field-library")
+async def seed_budget_field_library(
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """
+    Wipe all BGT_* entries from cfg_field_library and reseed with the
+    Budget module field dictionary (9 categories, ~50 fields).
+    """
+    if not user.is_superuser:
+        raise HTTPException(403, "Admin only")
+
+    from app.models.config_models import CfgFieldLibrary
+
+    r = await db.execute(
+        delete(CfgFieldLibrary).where(CfgFieldLibrary.field_code.like("BGT_%"))
+    )
+    deleted = r.rowcount
+    await db.commit()
+
+    def _fld(
+        code, label, dtype, category, order, *,
+        req=False, ref_type=None, ref_target=None, opts_key=None, help_text=None,
+    ):
+        return CfgFieldLibrary(
+            field_code=code, field_label=label, data_type=dtype,
+            ref_type=ref_type,
+            ref_target=ref_target,
+            ref_filter=None,
+            ref_display_fields=None,
+            static_options=_BGT_OPTS.get(opts_key) if opts_key else None,
+            is_required=req, show_in_list=False, show_in_form=True,
+            is_common_field=False, default_value=None,
+            category=category, order_hint=order, help_text=help_text,
+        )
+
+    fields = [
+        # ── Budget (common / shared) ──────────────────────────────────────────
+        _fld("BGT_FINANCIAL_YEAR_ID",  "Financial Year",          "INTEGER",  "Budget",                  10, req=True,  ref_type="MASTER", ref_target="financial_years"),
+        _fld("BGT_DEPARTMENT_ID",      "Department",              "INTEGER",  "Budget",                  20, req=True,  ref_type="MASTER", ref_target="departments"),
+        _fld("BGT_OFFICE_ID",          "Office",                  "INTEGER",  "Budget",                  30, req=True,  ref_type="MASTER", ref_target="offices"),
+        _fld("BGT_ACCOUNT_HEAD_ID",    "Account Head",            "INTEGER",  "Budget",                  40, req=True,  ref_type="MASTER", ref_target="master_account_heads", help_text="Budget account head / object head"),
+        _fld("BGT_PROGRAM_CATEGORY_ID","Program Category",        "INTEGER",  "Budget",                  50,            ref_type="MASTER", ref_target="master_program_categories"),
+        _fld("BGT_DEMAND_NUMBER",      "Demand Number",           "VARCHAR",  "Budget",                  60),
+        _fld("BGT_NARRATION",          "Narration / Purpose",     "TEXT",     "Budget",                  70, req=True),
+        _fld("BGT_REMARKS",            "Remarks",                 "TEXT",     "Budget",                  80),
+
+        # ── Budget Estimate ───────────────────────────────────────────────────
+        _fld("BGT_EST_NUMBER",         "Estimate Number",         "VARCHAR",  "Budget Estimate",         10, req=True,  help_text="Auto-generated from numbering rule"),
+        _fld("BGT_EST_PREV_ACTUAL",    "Previous Year Actual (Rs.)","NUMERIC","Budget Estimate",         20,            help_text="Read-only reference from ledger"),
+        _fld("BGT_EST_CURR_SANCTIONED","Current Year Sanctioned (Rs.)","NUMERIC","Budget Estimate",      30,            help_text="Read-only reference from budget"),
+        _fld("BGT_EST_PROPOSED",       "Proposed Estimate (Rs.)", "NUMERIC",  "Budget Estimate",         40, req=True),
+        _fld("BGT_EST_JUSTIFICATION",  "Justification",           "TEXT",     "Budget Estimate",         50),
+        _fld("BGT_EST_DOC_REF",        "Supporting Document Ref", "VARCHAR",  "Budget Estimate",         60),
+
+        # ── Budget Allocation ─────────────────────────────────────────────────
+        _fld("BGT_ALC_NUMBER",         "Allocation Number",       "VARCHAR",  "Budget Allocation",       10, req=True,  help_text="Auto-generated from numbering rule"),
+        _fld("BGT_ALC_SOURCE_AUTH",    "Source Authority",        "VARCHAR",  "Budget Allocation",       20, req=True,  help_text="Sanctioning / allotting authority name"),
+        _fld("BGT_ALC_AMOUNT",         "Allocation Amount (Rs.)", "NUMERIC",  "Budget Allocation",       30, req=True),
+        _fld("BGT_ALC_DATE",           "Allocation Date",         "DATE",     "Budget Allocation",       40),
+        _fld("BGT_ALC_TRANCHE",        "Release Tranche",         "VARCHAR",  "Budget Allocation",       50,            ref_type="STATIC", opts_key="release_tranche"),
+        _fld("BGT_ALC_UTIL_RULE",      "Utilization Rule",        "VARCHAR",  "Budget Allocation",       60,            ref_type="STATIC", opts_key="utilization_rule"),
+        _fld("BGT_ALC_CONDITIONS",     "Conditions / Restrictions","TEXT",    "Budget Allocation",       70),
+        _fld("BGT_ALC_FREEZE_ON_APR",  "Freeze on Approval",      "BOOLEAN",  "Budget Allocation",       80,            help_text="Lock from modification after approval"),
+        _fld("BGT_ALC_DOC_REF",        "Document Reference No.",  "VARCHAR",  "Budget Allocation",       90),
+
+        # ── Budget Distribution ───────────────────────────────────────────────
+        _fld("BGT_DIST_NUMBER",        "Distribution Number",     "VARCHAR",  "Budget Distribution",     10, req=True),
+        _fld("BGT_DIST_AMOUNT",        "Amount Distributed (Rs.)","NUMERIC",  "Budget Distribution",     20, req=True),
+        _fld("BGT_DIST_PERCENTAGE",    "Distribution Percentage", "NUMERIC",  "Budget Distribution",     30,            help_text="e.g. 25.50 for 25.5%"),
+        _fld("BGT_DIST_PURPOSE",       "Purpose",                 "TEXT",     "Budget Distribution",     40),
+        _fld("BGT_DIST_VALID_FROM",    "Valid From",              "DATE",     "Budget Distribution",     50),
+        _fld("BGT_DIST_VALID_TO",      "Valid To",                "DATE",     "Budget Distribution",     60),
+
+        # ── Budget Re-appropriation ───────────────────────────────────────────
+        _fld("BGT_REAP_NUMBER",        "Proposal Number",         "VARCHAR",  "Budget Re-appropriation", 10, req=True),
+        _fld("BGT_REAP_FROM_HEAD_ID",  "From Account Head",       "INTEGER",  "Budget Re-appropriation", 20, req=True,  ref_type="MASTER", ref_target="master_account_heads"),
+        _fld("BGT_REAP_TO_HEAD_ID",    "To Account Head",         "INTEGER",  "Budget Re-appropriation", 30, req=True,  ref_type="MASTER", ref_target="master_account_heads"),
+        _fld("BGT_REAP_FROM_OFFICE_ID","From Office",             "INTEGER",  "Budget Re-appropriation", 40, req=True,  ref_type="MASTER", ref_target="offices"),
+        _fld("BGT_REAP_TO_OFFICE_ID",  "To Office",               "INTEGER",  "Budget Re-appropriation", 50, req=True,  ref_type="MASTER", ref_target="offices"),
+        _fld("BGT_REAP_AVAIL_BAL",     "Available Balance (Rs.)", "NUMERIC",  "Budget Re-appropriation", 60, req=True),
+        _fld("BGT_REAP_AMOUNT",        "Amount Proposed (Rs.)",   "NUMERIC",  "Budget Re-appropriation", 70, req=True),
+        _fld("BGT_REAP_REASON",        "Reason",                  "TEXT",     "Budget Re-appropriation", 80),
+        _fld("BGT_REAP_RULE_REF",      "Rule / Order Reference",  "VARCHAR",  "Budget Re-appropriation", 90,            help_text="Government rule or order number"),
+
+        # ── Budget Surrender ──────────────────────────────────────────────────
+        _fld("BGT_SUR_NUMBER",         "Surrender Number",        "VARCHAR",  "Budget Surrender",        10, req=True),
+        _fld("BGT_SUR_AVAIL_BAL",      "Available Balance (Rs.)", "NUMERIC",  "Budget Surrender",        20, req=True),
+        _fld("BGT_SUR_AMOUNT",         "Amount Surrendered (Rs.)","NUMERIC",  "Budget Surrender",        30, req=True),
+        _fld("BGT_SUR_DATE",           "Surrender Date",          "DATE",     "Budget Surrender",        40),
+        _fld("BGT_SUR_REASON",         "Reason",                  "TEXT",     "Budget Surrender",        50),
+
+        # ── Budget Supplementary ──────────────────────────────────────────────
+        _fld("BGT_SUP_NUMBER",         "Proposal Number",         "VARCHAR",  "Budget Supplementary",    10, req=True),
+        _fld("BGT_SUP_EXISTING",       "Existing Provision (Rs.)","NUMERIC",  "Budget Supplementary",    20, req=True),
+        _fld("BGT_SUP_ADDITIONAL",     "Additional Requirement (Rs.)","NUMERIC","Budget Supplementary",  30, req=True),
+        _fld("BGT_SUP_URGENCY",        "Urgency Category",        "VARCHAR",  "Budget Supplementary",    40,            ref_type="STATIC", opts_key="urgency_category"),
+        _fld("BGT_SUP_JUSTIFICATION",  "Justification",           "TEXT",     "Budget Supplementary",    50),
+
+        # ── Budget Control Rule ───────────────────────────────────────────────
+        _fld("BGT_CTRL_CODE",          "Rule Code",               "VARCHAR",  "Budget Control Rule",     10, req=True),
+        _fld("BGT_CTRL_NAME",          "Rule Name",               "VARCHAR",  "Budget Control Rule",     20, req=True),
+        _fld("BGT_CTRL_TYPE",          "Control Type",            "VARCHAR",  "Budget Control Rule",     30, req=True, ref_type="STATIC", opts_key="control_type"),
+        _fld("BGT_CTRL_WARN_PCT",      "Warning Threshold (%)",   "NUMERIC",  "Budget Control Rule",     40,           help_text="e.g. 80 = warn at 80% utilised"),
+        _fld("BGT_CTRL_STOP_PCT",      "Hard Stop Threshold (%)", "NUMERIC",  "Budget Control Rule",     50,           help_text="Block at this utilisation %"),
+        _fld("BGT_CTRL_EFF_DATE",      "Effective Date",          "DATE",     "Budget Control Rule",     60, req=True),
+        _fld("BGT_CTRL_EXPIRY_DATE",   "Expiry Date",             "DATE",     "Budget Control Rule",     70),
+
+        # ── Budget Freeze ─────────────────────────────────────────────────────
+        _fld("BGT_FRZ_NUMBER",         "Freeze Request Number",   "VARCHAR",  "Budget Freeze",           10, req=True),
+        _fld("BGT_FRZ_PERIOD_LABEL",   "Period Label",            "VARCHAR",  "Budget Freeze",           20, req=True,  help_text="e.g. Q3, MARCH_FINAL"),
+        _fld("BGT_FRZ_START",          "Period Start",            "DATE",     "Budget Freeze",           30, req=True),
+        _fld("BGT_FRZ_END",            "Period End",              "DATE",     "Budget Freeze",           40, req=True),
+        _fld("BGT_FRZ_TYPE",           "Freeze Type",             "VARCHAR",  "Budget Freeze",           50, req=True, ref_type="STATIC", opts_key="freeze_type"),
+        _fld("BGT_FRZ_REASON",         "Freeze Reason",           "TEXT",     "Budget Freeze",           60),
+        _fld("BGT_FRZ_EXCEPTIONS",     "Allowed Exceptions",      "TEXT",     "Budget Freeze",           70),
+    ]
+
+    for f in fields:
+        db.add(f)
+    await db.commit()
+
+    cats: dict[str, int] = {}
+    for f in fields:
+        cats[f.category] = cats.get(f.category, 0) + 1
+
+    return {
+        "ok": True,
+        "deleted": deleted,
+        "inserted": len(fields),
+        "by_category": cats,
+        "message": f"Budget field library seeded: {len(fields)} fields across {len(cats)} categories.",
+    }
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# SANCTION MODULE SEEDERS
+# ═════════════════════════════════════════════════════════════════════════════
+# Mirrors the Budget seeders:
+#   • POST /admin/seed/sanction-db-tables      → physical tb_sanction_* tables (DB Designer format)
+#   • POST /admin/seed/sanction-field-library  → cfg_field_library SNC_* fields
+#
+# Adaptations from the raw table spec to platform norms:
+#   • department / office / account_head  → *_id INTEGER FK columns
+#     (departments, offices, master_account_heads) + MASTER ref fields.
+#   • inter-form links (linked_request, original_sanction, sanction_order)
+#     → *_id BIGINT FK columns to the tb_sanction_* tables. These relationship
+#     columns are NOT exposed as field-library fields (set programmatically),
+#     matching the Budget convention (e.g. parent_allocation_id).
+#   • INTERVAL validity fields → VARCHAR(50) labels (field library has no INTERVAL type).
+# ─────────────────────────────────────────────────────────────────────────────
+
+_SANCTION_DB_TABLES = [
+
+    # ── 1. Sanction Workflow (config / step catalogue) ────────────────────────
+    {
+        "name": "tb_sanction_workflow",
+        "cols": [
+            ("workflow_activity",               "VARCHAR(200)", True,  None),
+            ("configuration_audit_requirement", "TEXT",         False, None),
+        ],
+        "fks": [],
+        "idx": [],
+    },
+
+    # ── 2. Sanction Request ───────────────────────────────────────────────────
+    {
+        "name": "tb_sanction_request",
+        "cols": [
+            ("request_number",               "VARCHAR(50)",   True,  None),
+            ("sanction_type",                "VARCHAR(100)",  True,  None),
+            ("department_id",                "INTEGER",       True,  None),
+            ("office_id",                    "INTEGER",       True,  None),
+            ("account_head_id",              "INTEGER",       True,  None),
+            ("purpose",                      "TEXT",          True,  None),
+            ("proposed_amount",              "NUMERIC(18,2)", False, None),
+            ("budget_availability",          "NUMERIC(18,2)", False, None),
+            ("beneficiary_vendor_work_link", "VARCHAR(200)",  False, None),
+            ("expected_outcome",             "TEXT",          False, None),
+            ("draft_order_template",         "TEXT",          False, None),
+            ("supporting_documents",         "TEXT",          False, None),
+        ],
+        "fks": [
+            ("department_id",   "departments",          "id"),
+            ("office_id",       "offices",              "id"),
+            ("account_head_id", "master_account_heads", "id"),
+        ],
+        "idx": ["department_id", "office_id", "account_head_id"],
+        "unique": ["request_number"],
+    },
+
+    # ── 3. Sanction Order ─────────────────────────────────────────────────────
+    {
+        "name": "tb_sanction_order",
+        "cols": [
+            ("sanction_order_number", "VARCHAR(50)",   True,  None),
+            ("sanction_date",         "DATE",          True,  None),
+            ("authority_name",        "VARCHAR(100)",  True,  None),
+            ("authority_designation", "VARCHAR(100)",  True,  None),
+            ("sanction_amount",       "NUMERIC(18,2)", True,  None),
+            ("account_head_id",       "INTEGER",       True,  None),
+            ("conditions",            "TEXT",          False, None),
+            ("validity_period",       "VARCHAR(50)",   False, None),
+            ("release_schedule",      "TEXT",          False, None),
+            ("digital_signature",     "TEXT",          False, None),
+            ("order_pdf",             "TEXT",          False, None),
+            ("dispatch_status",       "VARCHAR(30)",   False, None),
+        ],
+        "fks": [
+            ("account_head_id", "master_account_heads", "id"),
+        ],
+        "idx": ["account_head_id", "sanction_date"],
+        "unique": ["sanction_order_number"],
+    },
+
+    # ── 4. Sanction Approval Note ─────────────────────────────────────────────
+    {
+        "name": "tb_sanction_approval_note",
+        "cols": [
+            ("note_number",                    "VARCHAR(50)",              True,  None),
+            ("linked_request_id",              "BIGINT",                   True,  None),
+            ("financial_concurrence_required", "BOOLEAN",                  True,  "FALSE"),
+            ("legal_vetting_required",         "BOOLEAN",                  True,  "FALSE"),
+            ("budget_certificate",             "TEXT",                     True,  None),
+            ("file_movement_history",          "TEXT",                     False, None),
+            ("recommendation",                 "TEXT",                     False, None),
+            ("approver_remarks",               "TEXT",                     False, None),
+            ("approval_decision",              "VARCHAR(30)",              False, None),
+            ("approval_timestamp",             "TIMESTAMP WITH TIME ZONE", False, None),
+        ],
+        "fks": [
+            ("linked_request_id", "tb_sanction_request", "id"),
+        ],
+        "idx": ["linked_request_id", "approval_decision"],
+        "unique": ["note_number"],
+    },
+
+    # ── 5. Sanction Revision ──────────────────────────────────────────────────
+    {
+        "name": "tb_sanction_revision",
+        "cols": [
+            ("revision_number",     "VARCHAR(50)",   True,  None),
+            ("original_sanction_id","BIGINT",        True,  None),
+            ("revision_type",       "VARCHAR(30)",   True,  None),
+            ("old_amount",          "NUMERIC(18,2)", True,  None),
+            ("revised_amount",      "NUMERIC(18,2)", True,  None),
+            ("old_validity",        "VARCHAR(50)",   False, None),
+            ("revised_validity",    "VARCHAR(50)",   False, None),
+            ("reason",              "TEXT",          False, None),
+            ("financial_impact",    "TEXT",          False, None),
+            ("document_upload",     "TEXT",          False, None),
+            ("approval_status",     "VARCHAR(30)",   True,  "'DRAFT'"),
+        ],
+        "fks": [
+            ("original_sanction_id", "tb_sanction_order", "id"),
+        ],
+        "idx": ["original_sanction_id", "approval_status"],
+        "unique": ["revision_number"],
+    },
+
+    # ── 6. Sanction Cancellation ──────────────────────────────────────────────
+    {
+        "name": "tb_sanction_cancellation",
+        "cols": [
+            ("cancellation_number",        "VARCHAR(50)",   True,  None),
+            ("original_sanction_id",       "BIGINT",        True,  None),
+            ("unutilized_amount",          "NUMERIC(18,2)", True,  None),
+            ("reason",                     "TEXT",          True,  None),
+            ("recovery_required",          "BOOLEAN",       False, "FALSE"),
+            ("voucher_payment_linkage",    "TEXT",          False, None),
+            ("cancellation_date",          "DATE",          False, "CURRENT_DATE"),
+            ("authority_approval",         "VARCHAR(100)",  False, None),
+            ("accounting_reversal_status", "VARCHAR(30)",   False, None),
+        ],
+        "fks": [
+            ("original_sanction_id", "tb_sanction_order", "id"),
+        ],
+        "idx": ["original_sanction_id", "accounting_reversal_status"],
+        "unique": ["cancellation_number"],
+    },
+
+    # ── 7. Sanction Release Schedule ──────────────────────────────────────────
+    {
+        "name": "tb_sanction_release_schedule",
+        "cols": [
+            ("schedule_number",                 "VARCHAR(50)",   True,  None),
+            ("sanction_order_id",               "BIGINT",        True,  None),
+            ("tranche_number",                  "VARCHAR(50)",   True,  None),
+            ("tranche_amount",                  "NUMERIC(18,2)", True,  None),
+            ("release_condition",               "TEXT",          False, None),
+            ("due_date",                        "DATE",          False, None),
+            ("utilization_certificate_required","BOOLEAN",       False, "FALSE"),
+            ("linked_payment_request",          "VARCHAR(50)",   False, None),
+            ("release_status",                  "VARCHAR(30)",   True,  "'PENDING'"),
+        ],
+        "fks": [
+            ("sanction_order_id", "tb_sanction_order", "id"),
+        ],
+        "idx": ["sanction_order_id", "release_status"],
+        "unique": ["schedule_number"],
+    },
+]
+
+
+@router.post("/sanction-db-tables")
+async def seed_sanction_db_tables(
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """
+    Create all 7 Sanction module tables in DB Designer format (tb_ prefix).
+    Idempotent — existing tables are skipped. Standard columns (id, tenant_id,
+    entity_id, branch_id, is_active, created_at, updated_at, created_by,
+    updated_by) are added automatically, matching the DB Designer norm.
+    Seed /sanction-field-library separately for the field dictionary.
+    """
+    if not user.is_superuser:
+        raise HTTPException(403, "Admin only")
+
+    created, skipped, failed = [], [], []
+
+    COMMON_COLS_BEFORE = [
+        "id BIGSERIAL PRIMARY KEY",
+        "tenant_id INTEGER",
+        "entity_id INTEGER",
+        "branch_id INTEGER",
+    ]
+    COMMON_COLS_AFTER = [
+        "created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()",
+        "updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()",
+        "created_by INTEGER",
+        "updated_by INTEGER",
+    ]
+
+    for tdef in _SANCTION_DB_TABLES:
+        tname = tdef["name"]
+
+        exists = (await db.execute(text(
+            "SELECT 1 FROM information_schema.tables "
+            "WHERE table_schema='public' AND table_name=:t"
+        ), {"t": tname})).scalar()
+        if exists:
+            skipped.append(tname)
+            continue
+
+        col_defs = list(COMMON_COLS_BEFORE)
+        if tdef.get("include_is_active", True):
+            col_defs.append("is_active BOOLEAN DEFAULT TRUE")
+
+        for (fname, ftype, not_null, default) in tdef.get("cols", []):
+            null_clause    = " NOT NULL" if not_null else ""
+            default_clause = f" DEFAULT {default}" if default else ""
+            col_defs.append(f'  "{fname}" {ftype}{null_clause}{default_clause}')
+
+        col_defs.extend(COMMON_COLS_AFTER)
+
+        for ucol in tdef.get("unique", []):
+            col_defs.append(f'  CONSTRAINT "uq_{tname}_{ucol}" UNIQUE ("{ucol}")')
+
+        for (col, ref_table, ref_col) in tdef.get("fks", []):
+            cname = f"fk_{tname}_{col}"
+            col_defs.append(
+                f'  CONSTRAINT "{cname}" FOREIGN KEY ("{col}") '
+                f'REFERENCES "{ref_table}"("{ref_col}") ON DELETE RESTRICT'
+            )
+
+        ddl = f'CREATE TABLE "{tname}" (\n  ' + ',\n  '.join(col_defs) + '\n)'
+        try:
+            await db.execute(text(ddl))
+            await db.commit()
+            created.append(tname)
+        except Exception as e:
+            await db.rollback()
+            failed.append({"table": tname, "error": str(e)[:300]})
+            continue
+
+        for icol in tdef.get("idx", []):
+            iname = f"idx_{tname}_{icol}"
+            try:
+                await db.execute(text(
+                    f'CREATE INDEX IF NOT EXISTS "{iname}" ON "{tname}" ("{icol}")'
+                ))
+                await db.commit()
+            except Exception:
+                await db.rollback()
+
+    return {
+        "ok":      len(failed) == 0,
+        "created": created,
+        "skipped": skipped,
+        "failed":  failed,
+        "message": (
+            f"{len(created)} table(s) created, {len(skipped)} already existed"
+            + (f", {len(failed)} failed" if failed else "") + "."
+        ),
+    }
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Sanction Field Library Seed
+# ─────────────────────────────────────────────────────────────────────────────
+
+_SNC_OPTS: dict[str, list] = {
+    "sanction_type": [
+        {"value": "ADMINISTRATIVE_APPROVAL", "label": "Administrative Approval"},
+        {"value": "EXPENDITURE_SANCTION",    "label": "Expenditure Sanction"},
+        {"value": "TECHNICAL_SANCTION",      "label": "Technical Sanction"},
+        {"value": "FINANCIAL_SANCTION",      "label": "Financial Sanction"},
+    ],
+    "dispatch_status": [
+        {"value": "PENDING",    "label": "Pending"},
+        {"value": "DISPATCHED", "label": "Dispatched"},
+        {"value": "DELIVERED",  "label": "Delivered"},
+        {"value": "RETURNED",   "label": "Returned"},
+    ],
+    "approval_decision": [
+        {"value": "APPROVED", "label": "Approved"},
+        {"value": "REJECTED", "label": "Rejected"},
+        {"value": "RETURNED", "label": "Returned for Clarification"},
+        {"value": "DEFERRED", "label": "Deferred"},
+    ],
+    "revision_type": [
+        {"value": "AMOUNT",     "label": "Amount Revision"},
+        {"value": "VALIDITY",   "label": "Validity Revision"},
+        {"value": "CONDITIONS", "label": "Conditions Revision"},
+        {"value": "MULTIPLE",   "label": "Multiple Changes"},
+    ],
+    "approval_status": [
+        {"value": "DRAFT",    "label": "Draft"},
+        {"value": "PENDING",  "label": "Pending Approval"},
+        {"value": "APPROVED", "label": "Approved"},
+        {"value": "REJECTED", "label": "Rejected"},
+    ],
+    "reversal_status": [
+        {"value": "PENDING",      "label": "Pending"},
+        {"value": "REVERSED",     "label": "Reversed"},
+        {"value": "PARTIAL",      "label": "Partially Reversed"},
+        {"value": "NOT_REQUIRED", "label": "Not Required"},
+    ],
+    "release_status": [
+        {"value": "PENDING",   "label": "Pending"},
+        {"value": "RELEASED",  "label": "Released"},
+        {"value": "ON_HOLD",   "label": "On Hold"},
+        {"value": "CANCELLED", "label": "Cancelled"},
+    ],
+}
+
+
+@router.post("/sanction-field-library")
+async def seed_sanction_field_library(
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """
+    Wipe all SNC_* entries from cfg_field_library and reseed with the
+    Sanction module field dictionary (7 categories, one per form).
+    """
+    if not user.is_superuser:
+        raise HTTPException(403, "Admin only")
+
+    from app.models.config_models import CfgFieldLibrary
+
+    r = await db.execute(
+        delete(CfgFieldLibrary).where(CfgFieldLibrary.field_code.like("SNC_%"))
+    )
+    deleted = r.rowcount
+    await db.commit()
+
+    def _fld(
+        code, label, dtype, category, order, *,
+        req=False, ref_type=None, ref_target=None, opts_key=None, help_text=None,
+    ):
+        return CfgFieldLibrary(
+            field_code=code, field_label=label, data_type=dtype,
+            ref_type=ref_type,
+            ref_target=ref_target,
+            ref_filter=None,
+            ref_display_fields=None,
+            static_options=_SNC_OPTS.get(opts_key) if opts_key else None,
+            is_required=req, show_in_list=False, show_in_form=True,
+            is_common_field=False, default_value=None,
+            category=category, order_hint=order, help_text=help_text,
+        )
+
+    fields = [
+        # ── Sanction Workflow ─────────────────────────────────────────────────
+        _fld("SNC_WF_ACTIVITY",     "Workflow Activity",                "TEXT", "Sanction Workflow", 10, req=True),
+        _fld("SNC_WF_AUDIT_REQ",    "Configuration / Audit Requirement","TEXT", "Sanction Workflow", 20),
+
+        # ── Sanction Request ──────────────────────────────────────────────────
+        _fld("SNC_REQ_NUMBER",       "Request Number",           "VARCHAR", "Sanction Request", 10, req=True, help_text="Auto-generated from numbering rule"),
+        _fld("SNC_REQ_TYPE",         "Sanction Type",            "VARCHAR", "Sanction Request", 20, req=True, ref_type="STATIC", opts_key="sanction_type"),
+        _fld("SNC_REQ_DEPARTMENT_ID","Department",               "INTEGER", "Sanction Request", 30, req=True, ref_type="MASTER", ref_target="departments"),
+        _fld("SNC_REQ_OFFICE_ID",    "Office",                   "INTEGER", "Sanction Request", 40, req=True, ref_type="MASTER", ref_target="offices"),
+        _fld("SNC_REQ_ACCOUNT_HEAD_ID","Account Head",           "INTEGER", "Sanction Request", 50, req=True, ref_type="MASTER", ref_target="master_account_heads"),
+        _fld("SNC_REQ_PURPOSE",      "Purpose",                  "TEXT",    "Sanction Request", 60, req=True),
+        _fld("SNC_REQ_PROPOSED_AMT", "Proposed Amount (Rs.)",    "NUMERIC", "Sanction Request", 70),
+        _fld("SNC_REQ_BUDGET_AVAIL", "Budget Availability (Rs.)","NUMERIC", "Sanction Request", 80, help_text="Read-only reference from budget"),
+        _fld("SNC_REQ_BENEFICIARY",  "Beneficiary / Vendor / Work Link","VARCHAR","Sanction Request", 90),
+        _fld("SNC_REQ_OUTCOME",      "Expected Outcome",         "TEXT",    "Sanction Request", 100),
+        _fld("SNC_REQ_DRAFT_ORDER",  "Draft Order Template",     "TEXT",    "Sanction Request", 110),
+        _fld("SNC_REQ_DOCS",         "Supporting Documents",     "TEXT",    "Sanction Request", 120),
+
+        # ── Sanction Order ────────────────────────────────────────────────────
+        _fld("SNC_ORD_NUMBER",       "Sanction Order Number",    "VARCHAR", "Sanction Order", 10, req=True, help_text="Auto-generated from numbering rule"),
+        _fld("SNC_ORD_DATE",         "Sanction Date",            "DATE",    "Sanction Order", 20, req=True),
+        _fld("SNC_ORD_AUTH_NAME",    "Authority Name",           "VARCHAR", "Sanction Order", 30, req=True),
+        _fld("SNC_ORD_AUTH_DESIG",   "Authority Designation",    "VARCHAR", "Sanction Order", 40, req=True),
+        _fld("SNC_ORD_AMOUNT",       "Sanction Amount (Rs.)",    "NUMERIC", "Sanction Order", 50, req=True),
+        _fld("SNC_ORD_ACCOUNT_HEAD_ID","Account Head",           "INTEGER", "Sanction Order", 60, req=True, ref_type="MASTER", ref_target="master_account_heads"),
+        _fld("SNC_ORD_CONDITIONS",   "Conditions",               "TEXT",    "Sanction Order", 70),
+        _fld("SNC_ORD_VALIDITY",     "Validity Period",          "VARCHAR", "Sanction Order", 80, help_text="e.g. 6 months / 90 days"),
+        _fld("SNC_ORD_RELEASE_SCHED","Release Schedule",         "TEXT",    "Sanction Order", 90),
+        _fld("SNC_ORD_DIGITAL_SIG",  "Digital Signature",        "TEXT",    "Sanction Order", 100),
+        _fld("SNC_ORD_PDF",          "Order PDF",                "TEXT",    "Sanction Order", 110),
+        _fld("SNC_ORD_DISPATCH",     "Dispatch Status",          "VARCHAR", "Sanction Order", 120, ref_type="STATIC", opts_key="dispatch_status"),
+
+        # ── Sanction Approval Note ────────────────────────────────────────────
+        _fld("SNC_NOTE_NUMBER",      "Note Number",              "VARCHAR", "Sanction Approval Note", 10, req=True),
+        _fld("SNC_NOTE_FIN_CONC",    "Financial Concurrence Required","BOOLEAN","Sanction Approval Note", 20, req=True),
+        _fld("SNC_NOTE_LEGAL_VET",   "Legal Vetting Required",   "BOOLEAN", "Sanction Approval Note", 30, req=True),
+        _fld("SNC_NOTE_BUDGET_CERT", "Budget Certificate",       "TEXT",    "Sanction Approval Note", 40, req=True),
+        _fld("SNC_NOTE_FILE_HIST",   "File Movement History",    "TEXT",    "Sanction Approval Note", 50),
+        _fld("SNC_NOTE_RECOMMEND",   "Recommendation",           "TEXT",    "Sanction Approval Note", 60),
+        _fld("SNC_NOTE_REMARKS",     "Approver Remarks",         "TEXT",    "Sanction Approval Note", 70),
+        _fld("SNC_NOTE_DECISION",    "Approval Decision",        "VARCHAR", "Sanction Approval Note", 80, ref_type="STATIC", opts_key="approval_decision"),
+
+        # ── Sanction Revision ─────────────────────────────────────────────────
+        _fld("SNC_REV_NUMBER",       "Revision Number",          "VARCHAR", "Sanction Revision", 10, req=True),
+        _fld("SNC_REV_TYPE",         "Revision Type",            "VARCHAR", "Sanction Revision", 20, req=True, ref_type="STATIC", opts_key="revision_type"),
+        _fld("SNC_REV_OLD_AMT",      "Old Amount (Rs.)",         "NUMERIC", "Sanction Revision", 30, req=True),
+        _fld("SNC_REV_NEW_AMT",      "Revised Amount (Rs.)",     "NUMERIC", "Sanction Revision", 40, req=True),
+        _fld("SNC_REV_OLD_VALIDITY", "Old Validity",             "VARCHAR", "Sanction Revision", 50),
+        _fld("SNC_REV_NEW_VALIDITY", "Revised Validity",         "VARCHAR", "Sanction Revision", 60),
+        _fld("SNC_REV_REASON",       "Reason",                   "TEXT",    "Sanction Revision", 70),
+        _fld("SNC_REV_FIN_IMPACT",   "Financial Impact",         "TEXT",    "Sanction Revision", 80),
+        _fld("SNC_REV_DOC",          "Document Upload",          "TEXT",    "Sanction Revision", 90),
+        _fld("SNC_REV_STATUS",       "Approval Status",          "VARCHAR", "Sanction Revision", 100, ref_type="STATIC", opts_key="approval_status"),
+
+        # ── Sanction Cancellation ─────────────────────────────────────────────
+        _fld("SNC_CAN_NUMBER",       "Cancellation Number",      "VARCHAR", "Sanction Cancellation", 10, req=True),
+        _fld("SNC_CAN_UNUTILIZED",   "Unutilized Amount (Rs.)",  "NUMERIC", "Sanction Cancellation", 20, req=True),
+        _fld("SNC_CAN_REASON",       "Reason",                   "TEXT",    "Sanction Cancellation", 30, req=True),
+        _fld("SNC_CAN_RECOVERY",     "Recovery Required",        "BOOLEAN", "Sanction Cancellation", 40),
+        _fld("SNC_CAN_VOUCHER_LINK", "Voucher / Payment Linkage","TEXT",    "Sanction Cancellation", 50),
+        _fld("SNC_CAN_DATE",         "Cancellation Date",        "DATE",    "Sanction Cancellation", 60),
+        _fld("SNC_CAN_AUTHORITY",    "Authority Approval",       "VARCHAR", "Sanction Cancellation", 70),
+        _fld("SNC_CAN_REVERSAL",     "Accounting Reversal Status","VARCHAR","Sanction Cancellation", 80, ref_type="STATIC", opts_key="reversal_status"),
+
+        # ── Sanction Release Schedule ─────────────────────────────────────────
+        _fld("SNC_REL_NUMBER",       "Schedule Number",          "VARCHAR", "Sanction Release Schedule", 10, req=True),
+        _fld("SNC_REL_TRANCHE_NO",   "Tranche Number",           "VARCHAR", "Sanction Release Schedule", 20, req=True),
+        _fld("SNC_REL_TRANCHE_AMT",  "Tranche Amount (Rs.)",     "NUMERIC", "Sanction Release Schedule", 30, req=True),
+        _fld("SNC_REL_CONDITION",    "Release Condition",        "TEXT",    "Sanction Release Schedule", 40),
+        _fld("SNC_REL_DUE_DATE",     "Due Date",                 "DATE",    "Sanction Release Schedule", 50),
+        _fld("SNC_REL_UC_REQUIRED",  "Utilization Certificate Required","BOOLEAN","Sanction Release Schedule", 60),
+        _fld("SNC_REL_PAYMENT_LINK", "Linked Payment Request",   "VARCHAR", "Sanction Release Schedule", 70),
+        _fld("SNC_REL_STATUS",       "Release Status",           "VARCHAR", "Sanction Release Schedule", 80, ref_type="STATIC", opts_key="release_status"),
+    ]
+
+    for f in fields:
+        db.add(f)
+    await db.commit()
+
+    cats: dict[str, int] = {}
+    for f in fields:
+        cats[f.category] = cats.get(f.category, 0) + 1
+
+    return {
+        "ok": True,
+        "deleted": deleted,
+        "inserted": len(fields),
+        "by_category": cats,
+        "message": f"Sanction field library seeded: {len(fields)} fields across {len(cats)} categories.",
+    }

@@ -2298,6 +2298,10 @@ async def seed_budget_db_tables(
     if not user.is_superuser:
         raise HTTPException(403, "Admin only")
 
+    # Ensure the account-head / program-category custom masters exist first —
+    # the budget tables FK to master_account_heads / master_program_categories.
+    masters_created = await _ensure_budget_custom_masters(db)
+
     created = []
     skipped = []
     failed  = []
@@ -2388,8 +2392,10 @@ async def seed_budget_db_tables(
         "created": created,
         "skipped": skipped,
         "failed":  failed,
+        "masters_created": masters_created,
         "message": (
-            f"{len(created)} table(s) created, {len(skipped)} already existed"
+            (f"Custom masters created: {', '.join(masters_created)}. " if masters_created else "")
+            + f"{len(created)} table(s) created, {len(skipped)} already existed"
             + (f", {len(failed)} failed" if failed else "") + "."
         ),
     }
@@ -2446,9 +2452,15 @@ async def seed_budget_field_library(
     """
     Wipe all BGT_* entries from cfg_field_library and reseed with the
     Budget module field dictionary (9 categories, ~50 fields).
+    Also ensures the Account Heads / Program Categories custom masters exist
+    (master_account_heads / master_program_categories) so the master lookups resolve.
     """
     if not user.is_superuser:
         raise HTTPException(403, "Admin only")
+
+    # Ensure the account-head / program-category custom masters exist so the
+    # BGT_ACCOUNT_HEAD_ID / BGT_PROGRAM_CATEGORY_ID master lookups resolve.
+    masters_created = await _ensure_budget_custom_masters(db)
 
     from app.models.config_models import CfgFieldLibrary
 
@@ -2569,7 +2581,11 @@ async def seed_budget_field_library(
         "deleted": deleted,
         "inserted": len(fields),
         "by_category": cats,
-        "message": f"Budget field library seeded: {len(fields)} fields across {len(cats)} categories.",
+        "masters_created": masters_created,
+        "message": (
+            (f"Custom masters created: {', '.join(masters_created)}. " if masters_created else "")
+            + f"Budget field library seeded: {len(fields)} fields across {len(cats)} categories."
+        ),
     }
 
 

@@ -308,12 +308,35 @@ export default function DevTools() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
         <ActionCard
+          icon={Layers}
+          iconBg="bg-teal-500"
+          title="Seed Budget Masters"
+          description={
+            <>
+              Creates the <strong>Account Heads</strong> and <strong>Program Categories</strong> custom masters
+              (<code className="bg-slate-100 px-1 rounded text-[11px]">master_account_heads</code> / <code className="bg-slate-100 px-1 rounded text-[11px]">master_program_categories</code>).
+              <br /><br />
+              Run this <strong>first</strong> — the budget tables reference these as foreign keys, and they appear in the Custom Masters block.
+              <br />
+              Safe to re-run — skipped if they already exist.
+            </>
+          }
+          buttonLabel="Seed Masters"
+          buttonColor="bg-teal-600 hover:bg-teal-700 text-white"
+          onRun={async () => {
+            const r = await client.post('/admin/seed/budget-masters')
+            return r.data
+          }}
+        />
+
+        <ActionCard
           icon={Database}
           iconBg="bg-orange-500"
           title="Create Budget DB Tables"
           description={
             <>
               Creates all <strong>9 budget transaction tables</strong> in DB Designer format (<code className="bg-slate-100 px-1 rounded text-[11px]">tb_</code> prefix).
+              Auto-creates the Account Head / Program Category masters first if missing.
               <br /><br />
               <strong>Tables:</strong> Estimates, Allocations, Distributions, Re-appropriations, Surrenders, Supplementary Requests, Control Rules, Freeze Periods, Balance Snapshots.
               <br />
@@ -335,6 +358,7 @@ export default function DevTools() {
           description={
             <>
               Wipes all <code className="bg-slate-100 px-1 rounded text-[11px]">BGT_*</code> entries and reseeds the Field Library from the Budget module schema.
+              Also creates the Account Heads / Program Categories custom masters if missing.
               <br /><br />
               <strong>Categories:</strong> Budget, Budget Estimate, Budget Allocation, Budget Distribution, Budget Re-appropriation, Budget Surrender, Budget Supplementary, Budget Control Rule, Budget Freeze.
               <br />

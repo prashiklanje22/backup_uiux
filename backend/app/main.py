@@ -299,6 +299,16 @@ ON CONFLICT DO NOTHING""",
                     pass
         await db.commit()
 
+        # ── 0c. Budget custom masters (account heads + program categories) ──
+        # Ensure master_account_heads / master_program_categories exist so they
+        # show under Custom Masters and can serve as budget-table FK targets.
+        try:
+            from app.routers.seed_router import _ensure_budget_custom_masters
+            await _ensure_budget_custom_masters(db)
+        except Exception as e:
+            import logging
+            logging.getLogger(__name__).warning("Could not ensure budget custom masters: %s", e)
+
         # ── 1. Generic roles ──────────────────────────────────────────────
         generic_roles = [
             {"role_code": "role_ADMIN",     "role_name": "Administrator",   "role_category": "ADMIN"},

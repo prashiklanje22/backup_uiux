@@ -53,6 +53,24 @@ function sqlTypeBadge(sqlType) {
   )
 }
 
+// Colour-coded tag for system-column roles (PK / FK / timestamp / user ref)
+const SYS_INFO_COLOR = {
+  'Auto PK':        { bg: '#eef2ff', color: '#4f46e5' },  // indigo
+  'Tenant FK':      { bg: '#eff6ff', color: '#2563eb' },  // blue
+  'Entity FK':      { bg: '#eff6ff', color: '#2563eb' },
+  'Branch FK':      { bg: '#eff6ff', color: '#2563eb' },
+  'Auto timestamp': { bg: '#f5f3ff', color: '#7c3aed' },  // violet
+  'User ref':       { bg: '#ecfeff', color: '#0891b2' },  // cyan
+}
+function sysInfoBadge(info) {
+  const c = SYS_INFO_COLOR[info] || { bg: '#f1f5f9', color: '#64748b' }
+  return (
+    <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full" style={{ background: c.bg, color: c.color }}>
+      {info}
+    </span>
+  )
+}
+
 function generateDdl(tableName, columns, includeIsActive = true, computedCols = [], fks = [], indexes = []) {
   const tname = tableName ? (tableName.startsWith('tb_') ? tableName : `tb_${tableName.toLowerCase().replace(/\s+/g, '_')}`) : 'tb_your_table'
   const head = [
@@ -204,9 +222,9 @@ function FieldLibraryPicker({ fields, selectedCodes, onAdd }) {
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <div className="px-4 py-3 flex-shrink-0 border-b border-slate-100">
+      <div className="px-4 py-3 flex-shrink-0 border-b border-slate-200 bg-gradient-to-r from-emerald-50/70 to-white">
         <div className="flex items-center justify-between mb-2">
-          <p className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">Field Library</p>
+          <p className="text-[11px] font-bold text-emerald-700 uppercase tracking-widest">Field Library</p>
           <button
             onClick={() => navigate('/admin/field-library')}
             title="Add new field to library"
@@ -987,12 +1005,20 @@ function ConstraintManager({ tableName, existingCols, allTableNames }) {
     <div className="space-y-4">
       {isLoading ? <p className="text-[11px] text-slate-400">Loading…</p> : (
         allConstraints.length === 0
-          ? <p className="text-[11px] text-slate-400 italic">No constraints defined</p>
-          : <div className="rounded-xl overflow-hidden border border-slate-200">
+          ? <div className="rounded-xl border-2 border-dashed border-blue-200 bg-blue-50/40 py-8 text-center">
+              <Key className="h-7 w-7 text-blue-300 mx-auto mb-1.5" />
+              <p className="text-[12px] text-blue-700/70 font-medium">No constraints defined</p>
+            </div>
+          : <div className="rounded-xl overflow-hidden border border-blue-300 shadow-sm">
+              <div className="flex items-center gap-1.5 px-4 py-1.5 bg-blue-100 border-b border-blue-200 text-[9px] font-bold text-blue-700 uppercase tracking-widest">
+                <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+                Constraints
+                <span className="text-[9px] font-semibold text-blue-700 bg-white border border-blue-200 px-1.5 py-0.5 rounded-full ml-1 normal-case">{allConstraints.length}</span>
+              </div>
               {allConstraints.map(c => {
                 const clr = CONSTRAINT_COLORS[c.type] || CONSTRAINT_COLORS.FK
                 return (
-                  <div key={c.key} className="flex items-center gap-3 px-4 py-2.5 border-b border-slate-100"
+                  <div key={c.key} className="flex items-center gap-3 px-4 py-2.5 border-b border-slate-100 last:border-0"
                     style={{ background: clr.bg + '55' }}>
                     <ConstraintBadge type={c.type} />
                     <div className="flex-1 min-w-0">
@@ -1053,10 +1079,18 @@ function IndexManager({ tableName, existingCols }) {
     <div className="space-y-4">
       {isLoading ? <p className="text-[11px] text-slate-400">Loading…</p> : (
         meta.indexes.length === 0
-          ? <p className="text-[11px] text-slate-400 italic">No indexes defined</p>
-          : <div className="rounded-xl overflow-hidden border border-amber-100">
+          ? <div className="rounded-xl border-2 border-dashed border-amber-200 bg-amber-50/40 py-8 text-center">
+              <Zap className="h-7 w-7 text-amber-400 mx-auto mb-1.5" />
+              <p className="text-[12px] text-amber-700/70 font-medium">No indexes defined</p>
+            </div>
+          : <div className="rounded-xl overflow-hidden border border-amber-300 shadow-sm">
+              <div className="flex items-center gap-1.5 px-4 py-1.5 bg-amber-100 border-b border-amber-200 text-[9px] font-bold text-amber-700 uppercase tracking-widest">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                Indexes
+                <span className="text-[9px] font-semibold text-amber-700 bg-white border border-amber-200 px-1.5 py-0.5 rounded-full ml-1 normal-case">{meta.indexes.length}</span>
+              </div>
               {meta.indexes.map(idx => (
-                <div key={idx.indexname} className="flex items-center gap-3 px-4 py-2.5 border-b border-amber-50 bg-amber-50/30">
+                <div key={idx.indexname} className="flex items-center gap-3 px-4 py-2.5 border-b border-amber-100 last:border-0 bg-amber-50/40">
                   <Zap className="h-3.5 w-3.5 text-amber-500 flex-shrink-0" />
                   <div className="flex-1 min-w-0">
                     <p className="text-[11px] font-mono font-semibold text-slate-700 truncate">{idx.indexname}</p>
@@ -1158,13 +1192,16 @@ function EditableColumnList({ tableName, existingCols }) {
   if (userCols.length === 0) return null
   return (
     <div>
-      <label className="text-[11px] font-bold text-slate-500 uppercase tracking-widest mb-2 block flex items-center gap-1.5">
-        <span className="w-1.5 h-1.5 rounded-full bg-blue-400" />
+      <label className="text-[11px] font-bold text-blue-700 uppercase tracking-widest mb-2 block flex items-center gap-1.5">
+        <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
         Existing Columns
+        <span className="text-[9px] font-semibold text-blue-600 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full ml-1">
+          {userCols.length} column{userCols.length !== 1 ? 's' : ''}
+        </span>
         <span className="text-[9px] font-normal text-slate-400 ml-1">— toggle nullable or change default, then click ✓</span>
       </label>
-      <div className="rounded-xl overflow-hidden border border-blue-100 bg-white">
-        <div className="grid grid-cols-12 gap-2 px-4 py-2 bg-blue-50/60 border-b border-blue-100 text-[9px] font-bold text-slate-400 uppercase tracking-widest">
+      <div className="rounded-xl overflow-hidden border border-blue-300 bg-white shadow-sm">
+        <div className="grid grid-cols-12 gap-2 px-4 py-2 bg-blue-100 border-b border-blue-200 text-[9px] font-bold text-blue-700 uppercase tracking-widest">
           <div className="col-span-4">Column</div>
           <div className="col-span-3">Nullable</div>
           <div className="col-span-4">Default</div>
@@ -1268,7 +1305,7 @@ function TableEditor({ tableName: editTableName, existingCols, fields, onSave, o
       {/* Content */}
       <div className="flex flex-1 min-h-0">
         {/* Left: field library picker */}
-        <div className="w-72 flex-shrink-0 border-r border-slate-100 bg-white flex flex-col overflow-hidden">
+        <div className="w-72 flex-shrink-0 border-r border-slate-200 bg-white flex flex-col overflow-hidden shadow-[inset_-1px_0_0_rgba(0,0,0,0.02)]">
           <FieldLibraryPicker
             fields={fields}
             selectedCodes={new Set([...selectedCodes, ...existingCodeSet])}
@@ -1330,22 +1367,25 @@ function TableEditor({ tableName: editTableName, existingCols, fields, onSave, o
               {/* Selected columns */}
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <label className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">
+                  <label className="text-[11px] font-bold text-slate-600 uppercase tracking-widest flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                     {isEdit ? 'New Columns to Add' : 'Columns'}
                   </label>
                   {columns.length > 0 && (
-                    <span className="text-[10px] text-slate-400">{columns.length} field{columns.length !== 1 ? 's' : ''}</span>
+                    <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                      {columns.length} field{columns.length !== 1 ? 's' : ''}
+                    </span>
                   )}
                 </div>
 
                 {columns.length === 0 ? (
-                  <div className="rounded-xl border-2 border-dashed border-slate-200 py-10 text-center">
-                    <Database className="h-8 w-8 text-slate-300 mx-auto mb-2" />
-                    <p className="text-[12px] text-slate-400 font-medium">Pick fields from the library on the left</p>
+                  <div className="rounded-xl border-2 border-dashed border-emerald-300 bg-emerald-50/40 py-10 text-center">
+                    <Database className="h-8 w-8 text-emerald-400 mx-auto mb-2" />
+                    <p className="text-[12px] text-emerald-700/70 font-medium">Pick fields from the library on the left</p>
                   </div>
                 ) : (
-                  <div className="rounded-xl overflow-hidden border border-slate-200 bg-white">
-                    <div className="grid grid-cols-12 gap-2 px-4 py-2 bg-slate-50 border-b border-slate-100 text-[9px] font-bold text-slate-400 uppercase tracking-widest">
+                  <div className="rounded-xl overflow-hidden border border-slate-300 bg-white shadow-sm">
+                    <div className="grid grid-cols-12 gap-2 px-4 py-2 bg-slate-100 border-b border-slate-200 text-[9px] font-bold text-slate-500 uppercase tracking-widest">
                       <div className="col-span-4">Field</div>
                       <div className="col-span-3">SQL Type</div>
                       <div className="col-span-2 text-center">Nullable</div>
@@ -1354,7 +1394,7 @@ function TableEditor({ tableName: editTableName, existingCols, fields, onSave, o
                     </div>
                     {columns.map((col, idx) => (
                       <div key={col.field_code}
-                        className="grid grid-cols-12 gap-2 px-4 py-2.5 items-center border-b border-slate-50 hover:bg-slate-50 transition-colors">
+                        className="grid grid-cols-12 gap-2 px-4 py-2.5 items-center border-b border-slate-100 last:border-0 hover:bg-emerald-50/40 transition-colors">
                         <div className="col-span-4">
                           <p className="text-[11px] font-semibold text-slate-700 truncate">{col.field_label}</p>
                           <p className="text-[9px] font-mono text-slate-400 truncate">{col.field_code}</p>
@@ -1390,6 +1430,11 @@ function TableEditor({ tableName: editTableName, existingCols, fields, onSave, o
                 )}
               </div>
 
+              {/* Existing columns (editable) — sits right after New Columns to Add */}
+              {isEdit && existingCols?.length > 0 && (
+                <EditableColumnList tableName={editTableName} existingCols={existingCols} />
+              )}
+
               {/* Computed columns — only for create mode */}
               {!isEdit && (
                 <ComputedColSection
@@ -1401,22 +1446,25 @@ function TableEditor({ tableName: editTableName, existingCols, fields, onSave, o
 
               {/* Common columns (read-only) + is_active toggle */}
               <div>
-                <label className="text-[11px] font-bold text-slate-400 uppercase tracking-widest mb-2 block flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-slate-300" />
+                <label className="text-[11px] font-bold text-slate-500 uppercase tracking-widest mb-2 block flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                   System Columns (auto-included)
                 </label>
-                <div className="rounded-xl overflow-hidden border border-slate-100">
+                <div className="rounded-xl overflow-hidden border border-slate-300 shadow-sm">
+                  <div className="px-4 py-1.5 bg-slate-100 border-b border-slate-200 text-[9px] font-bold text-slate-500 uppercase tracking-widest">
+                    Managed automatically
+                  </div>
                   {COMMON_COLS_HEAD.map(col => (
                     <div key={col.column_name}
-                      className="flex items-center px-4 py-2 border-b border-slate-50 bg-slate-50/60">
-                      <span className="text-[11px] font-mono text-slate-400 w-32 flex-shrink-0">{col.column_name}</span>
+                      className="flex items-center px-4 py-2 border-b border-slate-100 last:border-0 bg-slate-50">
+                      <span className="text-[11px] font-mono font-semibold text-slate-600 w-32 flex-shrink-0">{col.column_name}</span>
                       <span className="text-[10px] text-slate-400 flex-1">{col.data_type}</span>
-                      <span className="text-[9px] text-slate-300 font-medium">{col.info}</span>
+                      {sysInfoBadge(col.info)}
                     </div>
                   ))}
                   {/* is_active — optional toggle, sits before created_at */}
-                  <div className="flex items-center px-4 py-2 border-b border-slate-50"
-                    style={{ background: includeIsActive ? '#f0fdf4' : '#f8fafc' }}>
+                  <div className="flex items-center px-4 py-2 border-b border-slate-100"
+                    style={{ background: includeIsActive ? '#ecfdf5' : '#f8fafc' }}>
                     <span className="text-[11px] font-mono w-32 flex-shrink-0"
                       style={{ color: includeIsActive ? '#059669' : '#94a3b8' }}>is_active</span>
                     <span className="text-[10px] text-slate-400 flex-1">boolean DEFAULT TRUE</span>
@@ -1432,19 +1480,15 @@ function TableEditor({ tableName: editTableName, existingCols, fields, onSave, o
                   </div>
                   {COMMON_COLS_TAIL.map(col => (
                     <div key={col.column_name}
-                      className="flex items-center px-4 py-2 border-b border-slate-50 bg-slate-50/60">
-                      <span className="text-[11px] font-mono text-slate-400 w-32 flex-shrink-0">{col.column_name}</span>
+                      className="flex items-center px-4 py-2 border-b border-slate-100 last:border-0 bg-slate-50">
+                      <span className="text-[11px] font-mono font-semibold text-slate-600 w-32 flex-shrink-0">{col.column_name}</span>
                       <span className="text-[10px] text-slate-400 flex-1">{col.data_type}</span>
-                      <span className="text-[9px] text-slate-300 font-medium">{col.info}</span>
+                      {sysInfoBadge(col.info)}
                     </div>
                   ))}
                 </div>
               </div>
 
-              {/* Existing columns (editable in edit mode) */}
-              {isEdit && existingCols?.length > 0 && (
-                <EditableColumnList tableName={editTableName} existingCols={existingCols} />
-              )}
             </div>
           ) : (
             <div className="max-w-2xl mx-auto">

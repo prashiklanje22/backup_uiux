@@ -306,6 +306,52 @@ async def run_migrations():
             tool_code VARCHAR(50) NOT NULL,
             CONSTRAINT uq_tool_permission UNIQUE (user_id, tool_code)
         )""",
+        # ── Notification System ───────────────────────────────────────────────
+        """CREATE TABLE IF NOT EXISTS cfg_notification_events (
+            id             SERIAL PRIMARY KEY,
+            code           VARCHAR(100) UNIQUE NOT NULL,
+            label          VARCHAR(200) NOT NULL,
+            module_code    VARCHAR(50),
+            description    TEXT,
+            payload_schema JSONB,
+            is_active      BOOLEAN DEFAULT TRUE,
+            created_at     TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+        )""",
+        """CREATE TABLE IF NOT EXISTS cfg_notification_rules (
+            id               SERIAL PRIMARY KEY,
+            event_code       VARCHAR(100) NOT NULL,
+            rule_name        VARCHAR(200) NOT NULL,
+            channel          VARCHAR(20)  NOT NULL,
+            template_subject VARCHAR(500),
+            template_body    TEXT         NOT NULL,
+            audience_type    VARCHAR(20)  NOT NULL,
+            audience_value   VARCHAR(200) NOT NULL,
+            condition_expr   JSONB,
+            is_active        BOOLEAN DEFAULT TRUE,
+            priority         INTEGER DEFAULT 0,
+            created_by       INTEGER,
+            created_at       TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+            updated_at       TIMESTAMP WITH TIME ZONE
+        )""",
+        """CREATE TABLE IF NOT EXISTS notif_outbox (
+            id             SERIAL PRIMARY KEY,
+            event_code     VARCHAR(100),
+            rule_id        INTEGER,
+            channel        VARCHAR(20)  NOT NULL,
+            user_id        INTEGER      NOT NULL,
+            recipient_ref  VARCHAR(500),
+            title          VARCHAR(500) NOT NULL,
+            body           TEXT         NOT NULL,
+            metadata       JSONB,
+            status         VARCHAR(20)  NOT NULL DEFAULT 'PENDING',
+            failure_reason TEXT,
+            delivered_at   TIMESTAMP WITH TIME ZONE,
+            read_at        TIMESTAMP WITH TIME ZONE,
+            tenant_id      INTEGER,
+            created_at     TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+        )""",
+        "CREATE INDEX IF NOT EXISTS idx_notif_outbox_user_channel ON notif_outbox (user_id, channel, status)",
+        "CREATE INDEX IF NOT EXISTS idx_notif_outbox_created ON notif_outbox (created_at DESC)",
     ]
     async with engine.begin() as conn:
         for sql in migrations:

@@ -649,6 +649,9 @@ app.include_router(platform_admin_router, prefix="/api")
 from app.routers.db_designer_router import router as db_designer_router
 app.include_router(db_designer_router, prefix="/api")
 
+from app.routers.notification_router import router as notification_router
+app.include_router(notification_router, prefix="/api")
+
 # ─── Auto-register generated routers ─────────────────────────────────────────
 # Wrapped in try/except per router so a single bad generated file cannot crash
 # the entire backend on startup.

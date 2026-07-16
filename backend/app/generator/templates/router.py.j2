@@ -211,7 +211,14 @@ async def new_record_context(
         _dparams = {k: v for k, v in _base.items() if (':' + k) in _dsql}
         _drow   = (await db.execute(_text(_dsql), _dparams)).fetchone()
         if _drow:
-            _base.update(dict(_drow._mapping))
+            _dmap = {{ table.display_sql_mapping | tojson }}
+            _dsrc = dict(_drow._mapping)
+            if _dmap:
+                for _sc, _fc in _dmap.items():
+                    if _sc in _dsrc:
+                        _base[_fc] = _dsrc[_sc]
+            else:
+                _base.update(_dsrc)
     except Exception:
         pass
 {% endif %}
@@ -253,7 +260,14 @@ async def get_record(
         _dparams = {k: v for k, v in _dctx.items() if (':' + k) in _dsql}
         _drow = (await db.execute(_text(_dsql), _dparams)).fetchone()
         if _drow:
-            _result_dict.update(dict(_drow._mapping))
+            _dmap = {{ table.display_sql_mapping | tojson }}
+            _dsrc = dict(_drow._mapping)
+            if _dmap:
+                for _sc, _fc in _dmap.items():
+                    if _sc in _dsrc:
+                        _result_dict[_fc] = _dsrc[_sc]
+            else:
+                _result_dict.update(_dsrc)
     except Exception:
         pass
 {% endif %}
@@ -276,7 +290,14 @@ async def get_record(
         _dparams = {k: v for k, v in _dctx.items() if (':' + k) in _dsql}
         _drow = (await db.execute(_text(_dsql), _dparams)).fetchone()
         if _drow:
-            _row.update(dict(_drow._mapping))
+            _dmap = {{ table.display_sql_mapping | tojson }}
+            _dsrc = dict(_drow._mapping)
+            if _dmap:
+                for _sc, _fc in _dmap.items():
+                    if _sc in _dsrc:
+                        _row[_fc] = _dsrc[_sc]
+            else:
+                _row.update(_dsrc)
     except Exception:
         pass
     return _row

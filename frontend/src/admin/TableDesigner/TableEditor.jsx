@@ -1932,7 +1932,7 @@ export default function TableEditor() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {activeColumns.map((col, idx) => (
-                <tr key={col.id} className="hover:bg-slate-50">
+                <tr key={col.id} className={`transition-colors hover:bg-indigo-50/60 ${idx % 2 === 0 ? 'bg-white' : 'bg-slate-100/70'}`}>
                   <td className="px-4 py-2.5 text-xs text-slate-400">
                     <div className="flex flex-col gap-0.5">
                       <button onClick={() => moveCol(idx, -1)} disabled={idx === 0} className="disabled:opacity-20">

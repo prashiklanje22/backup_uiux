@@ -519,17 +519,17 @@ function FieldModal({ field, onClose }) {
 function SkeletonRows() {
   return Array.from({ length: 8 }).map((_, i) => (
     <tr key={i} className="border-b border-slate-100">
-      <td className="px-4 py-1.5">
+      <td className="px-4 py-1">
         <div className="h-3.5 bg-slate-200 rounded animate-pulse w-36 mb-1.5" />
         <div className="h-2.5 bg-slate-100 rounded animate-pulse w-24" />
       </td>
-      <td className="px-4 py-1.5"><div className="h-5 bg-slate-200 rounded animate-pulse w-16" /></td>
-      <td className="px-4 py-1.5"><div className="h-3 bg-slate-100 rounded animate-pulse w-28" /></td>
-      <td className="px-4 py-1.5"><div className="h-3 bg-slate-100 rounded animate-pulse w-20" /></td>
-      <td className="px-4 py-1.5"><div className="h-3 bg-slate-100 rounded animate-pulse w-16" /></td>
-      <td className="px-4 py-1.5 text-center"><div className="h-3.5 w-3.5 bg-slate-200 rounded animate-pulse mx-auto" /></td>
-      <td className="px-4 py-1.5 text-center"><div className="h-3.5 w-3.5 bg-slate-200 rounded animate-pulse mx-auto" /></td>
-      <td className="px-4 py-1.5 text-right"><div className="h-7 w-7 bg-slate-100 rounded-lg animate-pulse ml-auto" /></td>
+      <td className="px-4 py-1"><div className="h-5 bg-slate-200 rounded animate-pulse w-16" /></td>
+      <td className="px-4 py-1"><div className="h-3 bg-slate-100 rounded animate-pulse w-28" /></td>
+      <td className="px-4 py-1"><div className="h-3 bg-slate-100 rounded animate-pulse w-20" /></td>
+      <td className="px-4 py-1"><div className="h-3 bg-slate-100 rounded animate-pulse w-16" /></td>
+      <td className="px-4 py-1 text-center"><div className="h-3.5 w-3.5 bg-slate-200 rounded animate-pulse mx-auto" /></td>
+      <td className="px-4 py-1 text-center"><div className="h-3.5 w-3.5 bg-slate-200 rounded animate-pulse mx-auto" /></td>
+      <td className="px-4 py-1 text-right"><div className="h-7 w-7 bg-slate-100 rounded-lg animate-pulse ml-auto" /></td>
     </tr>
   ))
 }
@@ -694,7 +694,9 @@ export default function FieldLibrary() {
       return f.field_label.toLowerCase().includes(q) || f.field_code.toLowerCase().includes(q)
     }
     return true
-  })
+  }).sort((a, b) =>
+    (a.field_label || '').localeCompare(b.field_label || '', undefined, { sensitivity: 'base' })
+  )
 
   const isFiltering = !!(search || typeFilter || categoryFilter || commonOnly)
 
@@ -925,23 +927,25 @@ export default function FieldLibrary() {
                 ) : filtered.map((f, idx) => (
                   <tr
                     key={f.id}
-                    className={`group border-b border-slate-50 transition-colors duration-100 hover:bg-indigo-50/50 ${
-                      f.is_common_field ? 'bg-amber-50/20' : idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/40'
+                    className={`group border-b border-slate-100 transition-colors duration-100 hover:bg-indigo-50/60 ${
+                      f.is_common_field ? 'bg-amber-50/50' : idx % 2 === 0 ? 'bg-white' : 'bg-slate-100/70'
                     }`}
                   >
-                    <td className="px-4 py-1.5">
-                      <p className="text-sm font-semibold text-slate-800 leading-tight">{f.field_label}</p>
-                      <code className="text-[11px] text-slate-400 font-mono">{f.field_code}</code>
-                      {f.default_value && (
-                        <span className="ml-2 text-[10px] text-slate-300 font-mono">= {f.default_value}</span>
-                      )}
+                    <td className="px-4 py-1">
+                      <div className="flex items-baseline gap-2 flex-wrap">
+                        <span className="text-sm font-semibold text-slate-800">{f.field_label}</span>
+                        <code className="text-[11px] text-slate-400 font-mono">{f.field_code}</code>
+                        {f.default_value && (
+                          <span className="text-[10px] text-slate-300 font-mono">= {f.default_value}</span>
+                        )}
+                      </div>
                     </td>
-                    <td className="px-4 py-1.5">
+                    <td className="px-4 py-1">
                       <span className={`text-[11px] px-2 py-0.5 rounded-md font-semibold ${TYPE_COLORS[f.data_type] || 'bg-slate-100 text-slate-600'}`}>
                         {f.data_type}
                       </span>
                     </td>
-                    <td className="px-4 py-1.5">
+                    <td className="px-4 py-1">
                       {f.ref_type ? (
                         <div>
                           <span className="text-xs text-slate-600 font-medium">{f.ref_type}</span>
@@ -954,26 +958,26 @@ export default function FieldLibrary() {
                         </div>
                       ) : <span className="text-slate-300 text-xs">â€”</span>}
                     </td>
-                    <td className="px-4 py-1.5">
+                    <td className="px-4 py-1">
                       <span className="text-xs text-slate-400">{f.section_name || <span className="text-slate-300">â€”</span>}</span>
                     </td>
-                    <td className="px-4 py-1.5">
+                    <td className="px-4 py-1">
                       {f.category
                         ? <span className="text-[11px] font-semibold text-indigo-600 bg-indigo-50 border border-indigo-100 px-2 py-0.5 rounded-md">{f.category}</span>
                         : <span className="text-slate-300 text-xs">â€”</span>
                       }
                     </td>
-                    <td className="px-4 py-1.5 text-center">
+                    <td className="px-4 py-1 text-center">
                       {f.is_required
                         ? <Check className="h-3.5 w-3.5 text-emerald-500 mx-auto" />
                         : <span className="text-slate-200 text-xs">â€”</span>}
                     </td>
-                    <td className="px-4 py-1.5 text-center">
+                    <td className="px-4 py-1 text-center">
                       {f.is_common_field
                         ? <Star className="h-3.5 w-3.5 text-amber-400 mx-auto fill-amber-400" />
                         : <span className="text-slate-200 text-xs">â€”</span>}
                     </td>
-                    <td className="px-4 py-1.5 text-right">
+                    <td className="px-4 py-1 text-right">
                       <button
                         onClick={() => setModalField(f)}
                         className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-100 rounded-lg transition-all"

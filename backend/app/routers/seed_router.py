@@ -3029,3 +3029,620 @@ async def seed_sanction_field_library(
         "by_category": cats,
         "message": f"Sanction field library seeded: {len(fields)} fields across {len(cats)} categories.",
     }
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# PROCUREMENT MODULE
+# ─────────────────────────────────────────────────────────────────────────────
+# DB Designer norms applied to the source schema:
+#   • The source BIGSERIAL primary keys are dropped — the designer adds `id`.
+#   • Standard columns are auto-added: id, tenant_id, entity_id, branch_id,
+#     is_active, created_at, updated_at, created_by, updated_by.
+#   • Source audit columns (created_by/at, updated_by/at, is_active) are dropped.
+#   • NO foreign keys are emitted — references are added manually later.
+#   • Enum types → VARCHAR(30); all *_id references → INTEGER (no BIGINT/BIGSERIAL).
+#   • CHECK constraints are dropped (add later via validation rules).
+#   • GENERATED columns, UNIQUE constraints and indexes are preserved.
+# Column tuple: (field_code, sql_type, not_null, default_value_sql)
+# ═════════════════════════════════════════════════════════════════════════════
+
+_PROC_DB_TABLES = [
+    {
+        "name": "tb_procurement_plan", "label": "Procurement Plan", "abbr": "PLAN",
+        "cols": [
+            ("plan_id",               "VARCHAR(50)",   True,  None),
+            ("department_id",         "INTEGER",       True,  None),
+            ("financial_year",        "VARCHAR(9)",    True,  None),
+            ("category_id",           "INTEGER",       True,  None),
+            ("estimated_requirement", "TEXT",          True,  None),
+            ("estimated_value",       "NUMERIC(18,2)", False, None),
+            ("method_id",             "INTEGER",       False, None),
+            ("timeline_text",         "VARCHAR(200)",  False, None),
+            ("budget_head_id",        "INTEGER",       False, None),
+            ("approval_status_id",    "INTEGER",       False, None),
+            ("office_id",             "INTEGER",       False, None),
+            ("plan_date",             "DATE",          False, None),
+            ("external_id",           "VARCHAR(100)",  False, None),
+            ("account_head_code",     "VARCHAR(50)",   False, None),
+            ("workflow_stage_code",   "VARCHAR(50)",   False, None),
+            ("remarks",               "TEXT",          False, None),
+        ],
+        "idx": ["department_id", "office_id"],
+    },
+    {
+        "name": "tb_purchase_requisition", "label": "Purchase Requisition", "abbr": "PR",
+        "cols": [
+            ("requisition_no",           "VARCHAR(30)",   True,  None),
+            ("requisition_date",         "DATE",          True,  "CURRENT_DATE"),
+            ("company_id",               "INTEGER",       True,  None),
+            ("requesting_office_id",     "INTEGER",       True,  None),
+            ("requesting_department_id", "INTEGER",       False, None),
+            ("requester_user_id",        "INTEGER",       True,  None),
+            ("budget_head_id",           "INTEGER",       False, None),
+            ("required_by_date",         "DATE",          False, None),
+            ("justification",            "TEXT",          False, None),
+            ("procurement_method",       "VARCHAR(30)",   False, None),
+            ("budget_available_flag",    "BOOLEAN",       False, "FALSE"),
+            ("estimated_amount",         "NUMERIC(18,2)", False, "0"),
+            ("approver_user_id",         "INTEGER",       False, None),
+            ("status",                   "VARCHAR(30)",   True,  "'DRAFT'"),
+            ("remarks",                  "TEXT",          False, None),
+        ],
+        "unique": ["requisition_no"],
+        "idx": ["requesting_office_id", "status"],
+    },
+    {
+        "name": "tb_purchase_requisition_line", "label": "Purchase Requisition Line", "abbr": "PRL",
+        "cols": [
+            ("requisition_id",          "INTEGER",       True,  None),
+            ("line_no",                 "INTEGER",       True,  None),
+            ("line_type",               "VARCHAR(30)",   True,  "'ITEM'"),
+            ("item_id",                 "INTEGER",       False, None),
+            ("item_description",        "TEXT",          True,  None),
+            ("technical_specification", "TEXT",          False, None),
+            ("quantity",                "NUMERIC(18,3)", True,  None),
+            ("uom_id",                  "INTEGER",       False, None),
+            ("estimated_unit_rate",     "NUMERIC(18,2)", False, None),
+            ("delivery_location",       "VARCHAR(200)",  False, None),
+            ("remarks",                 "TEXT",          False, None),
+        ],
+        "computed": [("estimated_amount", "NUMERIC(18,2)", "quantity * COALESCE(estimated_unit_rate,0)")],
+        "unique_together": ["requisition_id", "line_no"],
+    },
+    {
+        "name": "tb_tender_header", "label": "Tender Header", "abbr": "TND",
+        "cols": [
+            ("tender_no",           "VARCHAR(30)",              True,  None),
+            ("tender_date",         "DATE",                     True,  "CURRENT_DATE"),
+            ("procurement_method",  "VARCHAR(30)",              True,  None),
+            ("bid_start_datetime",  "TIMESTAMP WITH TIME ZONE", False, None),
+            ("bid_end_datetime",    "TIMESTAMP WITH TIME ZONE", False, None),
+            ("bid_open_datetime",   "TIMESTAMP WITH TIME ZONE", False, None),
+            ("eligibility_criteria","TEXT",                     False, None),
+            ("evaluation_method",   "VARCHAR(100)",             False, None),
+            ("document_fee",        "NUMERIC(18,2)",            False, "0"),
+            ("emd_amount",          "NUMERIC(18,2)",            False, "0"),
+            ("published_status",    "BOOLEAN",                  True,  "FALSE"),
+            ("status",              "VARCHAR(30)",              True,  "'DRAFT'"),
+        ],
+        "unique": ["tender_no"],
+        "idx": ["status"],
+    },
+    {
+        "name": "tb_tender_requisition_map", "label": "Tender ↔ Requisition Map", "abbr": "TRM",
+        "cols": [
+            ("tender_id",      "INTEGER", True, None),
+            ("requisition_id", "INTEGER", True, None),
+        ],
+        "unique_together": ["tender_id", "requisition_id"],
+    },
+    {
+        "name": "tb_tender_line", "label": "Tender Line", "abbr": "TNDL",
+        "cols": [
+            ("tender_id",               "INTEGER",       True,  None),
+            ("line_no",                 "INTEGER",       True,  None),
+            ("requisition_line_id",     "INTEGER",       False, None),
+            ("item_id",                 "INTEGER",       False, None),
+            ("item_description",        "TEXT",          True,  None),
+            ("quantity",                "NUMERIC(18,3)", True,  None),
+            ("uom_id",                  "INTEGER",       False, None),
+            ("technical_specification", "TEXT",          False, None),
+            ("delivery_schedule",       "TEXT",          False, None),
+        ],
+        "unique_together": ["tender_id", "line_no"],
+    },
+    {
+        "name": "tb_bid_header", "label": "Bid Header", "abbr": "BID",
+        "cols": [
+            ("bid_no",                   "VARCHAR(30)",              True,  None),
+            ("tender_id",                "INTEGER",                  True,  None),
+            ("vendor_id",                "INTEGER",                  True,  None),
+            ("submission_timestamp",     "TIMESTAMP WITH TIME ZONE", True,  "CURRENT_TIMESTAMP"),
+            ("technical_documents_path", "TEXT",                     False, None),
+            ("financial_quote_path",     "TEXT",                     False, None),
+            ("declaration_text",         "TEXT",                     False, None),
+            ("bid_security_reference",   "VARCHAR(100)",             False, None),
+            ("encryption_lock_status",   "VARCHAR(30)",              False, None),
+            ("status",                   "VARCHAR(30)",              True,  "'SUBMITTED'"),
+        ],
+        "unique": ["bid_no"],
+        "unique_together": ["tender_id", "vendor_id"],
+        "idx": ["tender_id"],
+    },
+    {
+        "name": "tb_bid_line", "label": "Bid Line", "abbr": "BIDL",
+        "cols": [
+            ("bid_id",           "INTEGER",       True,  None),
+            ("tender_line_id",   "INTEGER",       True,  None),
+            ("quoted_quantity",  "NUMERIC(18,3)", False, None),
+            ("quoted_unit_rate", "NUMERIC(18,2)", False, None),
+            ("discount_amount",  "NUMERIC(18,2)", False, "0"),
+            ("tax_id",           "INTEGER",       False, None),
+            ("tax_amount",       "NUMERIC(18,2)", False, "0"),
+            ("other_charges",    "NUMERIC(18,2)", False, "0"),
+            ("evaluated_amount", "NUMERIC(18,2)", False, None),
+            ("remarks",          "TEXT",          False, None),
+        ],
+        "unique_together": ["bid_id", "tender_line_id"],
+    },
+    {
+        "name": "tb_technical_evaluation_header", "label": "Technical Evaluation", "abbr": "TEVAL",
+        "cols": [
+            ("tender_id",         "INTEGER",       True,  None),
+            ("bid_id",            "INTEGER",       True,  None),
+            ("evaluator_user_id", "INTEGER",       True,  None),
+            ("evaluation_date",   "DATE",          True,  "CURRENT_DATE"),
+            ("total_score",       "NUMERIC(10,2)", False, None),
+            ("decision",          "VARCHAR(30)",   False, None),
+            ("remarks",           "TEXT",          False, None),
+        ],
+    },
+    {
+        "name": "tb_technical_evaluation_line", "label": "Technical Evaluation Line", "abbr": "TEVALL",
+        "cols": [
+            ("tech_eval_id",       "INTEGER",       True,  None),
+            ("checklist_parameter","VARCHAR(250)",  True,  None),
+            ("complied_flag",      "BOOLEAN",       False, None),
+            ("score",              "NUMERIC(10,2)", False, None),
+            ("remarks",            "TEXT",          False, None),
+            ("document_reference", "TEXT",          False, None),
+        ],
+    },
+    {
+        "name": "tb_financial_evaluation_header", "label": "Financial Evaluation", "abbr": "FEVAL",
+        "cols": [
+            ("tender_id",          "INTEGER",       True,  None),
+            ("bid_id",             "INTEGER",       True,  None),
+            ("evaluator_user_id",  "INTEGER",       False, None),
+            ("evaluation_date",    "DATE",          True,  "CURRENT_DATE"),
+            ("quoted_amount",      "NUMERIC(18,2)", False, None),
+            ("taxes_charges",      "NUMERIC(18,2)", False, None),
+            ("evaluated_amount",   "NUMERIC(18,2)", False, None),
+            ("rank_no",            "INTEGER",       False, None),
+            ("arithmetic_check_ok","BOOLEAN",       False, None),
+            ("decision",           "VARCHAR(30)",   False, None),
+            ("remarks",            "TEXT",          False, None),
+        ],
+    },
+    {
+        "name": "tb_comparative_statement", "label": "Comparative Statement", "abbr": "CS",
+        "cols": [
+            ("cs_no",                  "VARCHAR(30)", True,  None),
+            ("tender_id",              "INTEGER",     True,  None),
+            ("eligible_bidders_count", "INTEGER",     False, None),
+            ("recommendation",         "TEXT",        False, None),
+            ("committee_decision",     "TEXT",        False, None),
+            ("approval_status",        "VARCHAR(30)", True,  "'DRAFT'"),
+            ("generated_pdf_path",     "TEXT",        False, None),
+        ],
+        "unique": ["cs_no"],
+    },
+    {
+        "name": "tb_comparative_statement_line", "label": "Comparative Statement Line", "abbr": "CSL",
+        "cols": [
+            ("cs_id",            "INTEGER",       True,  None),
+            ("bid_id",           "INTEGER",       True,  None),
+            ("vendor_id",        "INTEGER",       True,  None),
+            ("evaluated_amount", "NUMERIC(18,2)", True,  None),
+            ("rank_no",          "INTEGER",       False, None),
+            ("recommended_flag", "BOOLEAN",       False, "FALSE"),
+            ("remarks",          "TEXT",          False, None),
+        ],
+    },
+    {
+        "name": "tb_purchase_award", "label": "Purchase Award", "abbr": "AWD",
+        "cols": [
+            ("award_no",        "VARCHAR(30)",   True,  None),
+            ("tender_id",       "INTEGER",       False, None),
+            ("vendor_id",       "INTEGER",       True,  None),
+            ("award_amount",    "NUMERIC(18,2)", True,  None),
+            ("award_date",      "DATE",          True,  None),
+            ("approval_status", "VARCHAR(30)",   True,  "'APPROVED'"),
+            ("remarks",         "TEXT",          False, None),
+        ],
+        "unique": ["award_no"],
+    },
+    {
+        "name": "tb_contract_header", "label": "Contract", "abbr": "CON",
+        "cols": [
+            ("contract_no",                 "VARCHAR(30)",   True,  None),
+            ("award_id",                    "INTEGER",       False, None),
+            ("vendor_id",                   "INTEGER",       True,  None),
+            ("contract_value",              "NUMERIC(18,2)", True,  None),
+            ("start_date",                  "DATE",          True,  None),
+            ("end_date",                    "DATE",          False, None),
+            ("performance_security_amount", "NUMERIC(18,2)", False, None),
+            ("performance_security_ref",    "VARCHAR(100)",  False, None),
+            ("termination_status",          "VARCHAR(30)",   False, None),
+            ("status",                      "VARCHAR(30)",   True,  "'DRAFT'"),
+            ("remarks",                     "TEXT",          False, None),
+        ],
+        "unique": ["contract_no"],
+    },
+    {
+        "name": "tb_purchase_order", "label": "Purchase Order", "abbr": "PO",
+        "cols": [
+            ("po_no",                 "VARCHAR(30)",   True,  None),
+            ("po_date",               "DATE",          True,  "CURRENT_DATE"),
+            ("company_id",            "INTEGER",       True,  None),
+            ("office_id",             "INTEGER",       False, None),
+            ("vendor_id",             "INTEGER",       True,  None),
+            ("requisition_id",        "INTEGER",       False, None),
+            ("tender_id",             "INTEGER",       False, None),
+            ("award_id",              "INTEGER",       False, None),
+            ("contract_id",           "INTEGER",       False, None),
+            ("procurement_method",    "VARCHAR(30)",   True,  None),
+            ("payment_terms_id",      "INTEGER",       False, None),
+            ("quotation_reference",   "VARCHAR(100)",  False, None),
+            ("delivery_schedule",     "TEXT",          False, None),
+            ("terms_conditions",      "TEXT",          False, None),
+            ("digital_signature_ref", "TEXT",          False, None),
+            ("dispatch_status",       "VARCHAR(30)",   False, None),
+            ("gross_amount",          "NUMERIC(18,2)", False, "0"),
+            ("tax_amount",            "NUMERIC(18,2)", False, "0"),
+            ("other_charges",         "NUMERIC(18,2)", False, "0"),
+            ("net_amount",            "NUMERIC(18,2)", False, "0"),
+            ("status",                "VARCHAR(30)",   True,  "'DRAFT'"),
+        ],
+        "unique": ["po_no"],
+        "idx": ["vendor_id", "status"],
+    },
+    {
+        "name": "tb_purchase_order_line", "label": "Purchase Order Line", "abbr": "POL",
+        "cols": [
+            ("po_id",                   "INTEGER",       True,  None),
+            ("line_no",                 "INTEGER",       True,  None),
+            ("requisition_line_id",     "INTEGER",       False, None),
+            ("tender_line_id",          "INTEGER",       False, None),
+            ("item_id",                 "INTEGER",       False, None),
+            ("item_description",        "TEXT",          True,  None),
+            ("technical_specification", "TEXT",          False, None),
+            ("ordered_qty",             "NUMERIC(18,3)", True,  None),
+            ("uom_id",                  "INTEGER",       False, None),
+            ("unit_rate",               "NUMERIC(18,2)", True,  None),
+            ("discount_amount",         "NUMERIC(18,2)", False, "0"),
+            ("tax_id",                  "INTEGER",       False, None),
+            ("tax_amount",              "NUMERIC(18,2)", False, "0"),
+            ("line_amount",             "NUMERIC(18,2)", True,  None),
+            ("delivery_date",           "DATE",          False, None),
+            ("delivery_location",       "VARCHAR(200)",  False, None),
+            ("inspection_required",     "BOOLEAN",       False, "TRUE"),
+            ("line_status",             "VARCHAR(30)",   False, "'OPEN'"),
+        ],
+        "unique_together": ["po_id", "line_no"],
+    },
+    {
+        "name": "tb_grn_header", "label": "GRN Header", "abbr": "GRN",
+        "cols": [
+            ("grn_no",                "VARCHAR(30)",  True,  None),
+            ("grn_date",              "DATE",         True,  "CURRENT_DATE"),
+            ("po_id",                 "INTEGER",      False, None),
+            ("contract_id",           "INTEGER",      False, None),
+            ("vendor_id",             "INTEGER",      True,  None),
+            ("delivery_challan_no",   "VARCHAR(100)", False, None),
+            ("delivery_challan_date", "DATE",         False, None),
+            ("gate_entry_no",         "VARCHAR(50)",  False, None),
+            ("received_at_office_id", "INTEGER",      False, None),
+            ("warehouse_id",          "INTEGER",      False, None),
+            ("received_by",           "INTEGER",      False, None),
+            ("delivery_date",         "DATE",         False, None),
+            ("stock_posting_status",  "VARCHAR(30)",  False, "'PENDING'"),
+            ("remarks",               "TEXT",         False, None),
+            ("status",                "VARCHAR(30)",  True,  "'DRAFT'"),
+        ],
+        "unique": ["grn_no"],
+        "idx": ["po_id", "vendor_id"],
+    },
+    {
+        "name": "tb_grn_line", "label": "GRN Line", "abbr": "GRNL",
+        "cols": [
+            ("grn_id",                "INTEGER",       True,  None),
+            ("po_line_id",            "INTEGER",       True,  None),
+            ("line_no",               "INTEGER",       True,  None),
+            ("item_id",               "INTEGER",       False, None),
+            ("ordered_qty",           "NUMERIC(18,3)", True,  None),
+            ("previous_received_qty", "NUMERIC(18,3)", False, "0"),
+            ("received_qty",          "NUMERIC(18,3)", True,  None),
+            ("accepted_qty",          "NUMERIC(18,3)", False, "0"),
+            ("rejected_qty",          "NUMERIC(18,3)", False, "0"),
+            ("excess_qty",            "NUMERIC(18,3)", False, "0"),
+            ("uom_id",                "INTEGER",       False, None),
+            ("batch_no",              "VARCHAR(100)",  False, None),
+            ("serial_no",             "VARCHAR(200)",  False, None),
+            ("warehouse_location",    "VARCHAR(100)",  False, None),
+            ("line_status",           "VARCHAR(30)",   False, "'RECEIVED'"),
+            ("remarks",               "TEXT",          False, None),
+        ],
+        "unique_together": ["grn_id", "line_no"],
+    },
+    {
+        "name": "tb_inspection_header", "label": "Inspection Header", "abbr": "INS",
+        "cols": [
+            ("inspection_no",     "VARCHAR(30)", True,  None),
+            ("grn_id",            "INTEGER",     True,  None),
+            ("po_id",             "INTEGER",     False, None),
+            ("inspection_date",   "DATE",        True,  "CURRENT_DATE"),
+            ("inspector_user_id", "INTEGER",     False, None),
+            ("overall_result",    "VARCHAR(30)", True,  "'PENDING'"),
+            ("rejection_reason",  "TEXT",        False, None),
+            ("remarks",           "TEXT",        False, None),
+            ("status",            "VARCHAR(30)", True,  "'DRAFT'"),
+        ],
+        "unique": ["inspection_no"],
+    },
+    {
+        "name": "tb_inspection_line", "label": "Inspection Line", "abbr": "INSL",
+        "cols": [
+            ("inspection_id",    "INTEGER",       True,  None),
+            ("grn_line_id",      "INTEGER",       True,  None),
+            ("line_no",          "INTEGER",       True,  None),
+            ("item_id",          "INTEGER",       False, None),
+            ("inspected_qty",    "NUMERIC(18,3)", True,  None),
+            ("accepted_qty",     "NUMERIC(18,3)", True,  "0"),
+            ("rejected_qty",     "NUMERIC(18,3)", True,  "0"),
+            ("rework_qty",       "NUMERIC(18,3)", True,  "0"),
+            ("result",           "VARCHAR(30)",   True,  "'PENDING'"),
+            ("parameter_checked","TEXT",          False, None),
+            ("observations",     "TEXT",          False, None),
+            ("rejection_reason", "TEXT",          False, None),
+        ],
+        "unique_together": ["inspection_id", "line_no"],
+    },
+    {
+        "name": "tb_vendor_invoice_header", "label": "Vendor Invoice", "abbr": "VINV",
+        "cols": [
+            ("invoice_id_text",   "VARCHAR(30)",   True,  None),
+            ("vendor_id",         "INTEGER",       True,  None),
+            ("po_id",             "INTEGER",       False, None),
+            ("contract_id",       "INTEGER",       False, None),
+            ("invoice_number",    "VARCHAR(100)",  True,  None),
+            ("invoice_date",      "DATE",          True,  None),
+            ("gross_amount",      "NUMERIC(18,2)", True,  None),
+            ("tax_amount",        "NUMERIC(18,2)", False, "0"),
+            ("deduction_amount",  "NUMERIC(18,2)", False, "0"),
+            ("status",            "VARCHAR(30)",   True,  "'DRAFT'"),
+            ("remarks",           "TEXT",          False, None),
+        ],
+        "computed": [("net_payable_amount", "NUMERIC(18,2)", "gross_amount + tax_amount - deduction_amount")],
+        "unique": ["invoice_id_text"],
+        "unique_together": ["vendor_id", "invoice_number"],
+        "idx": ["vendor_id"],
+    },
+    {
+        "name": "tb_vendor_invoice_line", "label": "Vendor Invoice Line", "abbr": "VINVL",
+        "cols": [
+            ("vendor_invoice_id", "INTEGER",       True,  None),
+            ("line_no",           "INTEGER",       True,  None),
+            ("po_line_id",        "INTEGER",       False, None),
+            ("grn_line_id",       "INTEGER",       False, None),
+            ("item_id",           "INTEGER",       False, None),
+            ("billed_qty",        "NUMERIC(18,3)", True,  None),
+            ("accepted_qty",      "NUMERIC(18,3)", False, None),
+            ("unit_rate",         "NUMERIC(18,2)", True,  None),
+            ("taxable_amount",    "NUMERIC(18,2)", True,  None),
+            ("tax_id",            "INTEGER",       False, None),
+            ("tax_amount",        "NUMERIC(18,2)", False, "0"),
+            ("line_total",        "NUMERIC(18,2)", True,  None),
+            ("remarks",           "TEXT",          False, None),
+        ],
+        "unique_together": ["vendor_invoice_id", "line_no"],
+    },
+    {
+        "name": "tb_invoice_match_result", "label": "Invoice Match Result", "abbr": "IMR",
+        "cols": [
+            ("vendor_invoice_id", "INTEGER",                  True,  None),
+            ("po_id",             "INTEGER",                  False, None),
+            ("grn_id",            "INTEGER",                  False, None),
+            ("match_status",      "VARCHAR(30)",              True,  None),
+            ("price_match_flag",  "BOOLEAN",                  False, "FALSE"),
+            ("qty_match_flag",    "BOOLEAN",                  False, "FALSE"),
+            ("tax_match_flag",    "BOOLEAN",                  False, "FALSE"),
+            ("variance_amount",   "NUMERIC(18,2)",            False, "0"),
+            ("remarks",           "TEXT",                     False, None),
+            ("verified_by",       "INTEGER",                  False, None),
+            ("verified_at",       "TIMESTAMP WITH TIME ZONE", False, None),
+        ],
+    },
+    {
+        "name": "tb_vendor_performance", "label": "Vendor Performance", "abbr": "VPERF",
+        "cols": [
+            ("vendor_id",              "INTEGER",                  True,  None),
+            ("po_id",                  "INTEGER",                  False, None),
+            ("contract_id",            "INTEGER",                  False, None),
+            ("evaluation_period_from", "DATE",                     False, None),
+            ("evaluation_period_to",   "DATE",                     False, None),
+            ("delivery_score",         "NUMERIC(5,2)",             False, None),
+            ("quality_score",          "NUMERIC(5,2)",             False, None),
+            ("compliance_score",       "NUMERIC(5,2)",             False, None),
+            ("delay_days",             "INTEGER",                  False, "0"),
+            ("penalty_amount",         "NUMERIC(18,2)",            False, "0"),
+            ("final_rating",           "NUMERIC(5,2)",             False, None),
+            ("remarks",                "TEXT",                     False, None),
+            ("action_recommendation",  "TEXT",                     False, None),
+            ("evaluated_by",           "INTEGER",                  False, None),
+            ("evaluated_at",           "TIMESTAMP WITH TIME ZONE", True,  "CURRENT_TIMESTAMP"),
+        ],
+    },
+]
+
+
+@router.post("/procurement-db-tables")
+async def seed_procurement_db_tables(
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """
+    Create all Procurement module tables in DB Designer format (tb_ prefix).
+    NO foreign keys are created — add references manually later.
+    Idempotent — existing tables are skipped.
+    """
+    if not user.is_superuser:
+        raise HTTPException(403, "Admin only")
+
+    created, skipped, failed = [], [], []
+
+    COMMON_COLS_BEFORE = [
+        "id BIGSERIAL PRIMARY KEY",
+        "tenant_id INTEGER",
+        "entity_id INTEGER",
+        "branch_id INTEGER",
+    ]
+    COMMON_COLS_AFTER = [
+        "created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()",
+        "updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()",
+        "created_by INTEGER",
+        "updated_by INTEGER",
+    ]
+
+    for tdef in _PROC_DB_TABLES:
+        tname = tdef["name"]
+        exists = (await db.execute(text(
+            "SELECT 1 FROM information_schema.tables "
+            "WHERE table_schema='public' AND table_name=:t"
+        ), {"t": tname})).scalar()
+        if exists:
+            skipped.append(tname)
+            continue
+
+        col_defs = list(COMMON_COLS_BEFORE)
+        if tdef.get("include_is_active", True):
+            col_defs.append("is_active BOOLEAN DEFAULT TRUE")
+
+        for (fname, ftype, not_null, default) in tdef.get("cols", []):
+            null_clause    = " NOT NULL" if not_null else ""
+            default_clause = f" DEFAULT {default}" if default else ""
+            col_defs.append(f'  "{fname}" {ftype}{null_clause}{default_clause}')
+
+        for (cname, ctype, expr) in tdef.get("computed", []):
+            col_defs.append(f'  "{cname}" {ctype} GENERATED ALWAYS AS ({expr}) STORED')
+
+        col_defs.extend(COMMON_COLS_AFTER)
+
+        for ucol in tdef.get("unique", []):
+            col_defs.append(f'  CONSTRAINT "uq_{tname}_{ucol}" UNIQUE ("{ucol}")')
+        if "unique_together" in tdef:
+            uc_cols = ", ".join(f'"{c}"' for c in tdef["unique_together"])
+            col_defs.append(f'  CONSTRAINT "uq_{tname}_combo" UNIQUE ({uc_cols})')
+
+        ddl = f'CREATE TABLE "{tname}" (\n  ' + ',\n  '.join(col_defs) + '\n)'
+        try:
+            await db.execute(text(ddl))
+            await db.commit()
+            created.append(tname)
+        except Exception as e:
+            await db.rollback()
+            failed.append({"table": tname, "error": str(e)[:300]})
+            continue
+
+        for icol in tdef.get("idx", []):
+            try:
+                await db.execute(text(
+                    f'CREATE INDEX IF NOT EXISTS "idx_{tname}_{icol}" ON "{tname}" ("{icol}")'
+                ))
+                await db.commit()
+            except Exception:
+                await db.rollback()
+
+    return {
+        "ok":      len(failed) == 0,
+        "created": created,
+        "skipped": skipped,
+        "failed":  failed,
+        "message": (
+            f"{len(created)} table(s) created, {len(skipped)} already existed"
+            + (f", {len(failed)} failed" if failed else "") + "."
+        ),
+    }
+
+
+@router.post("/procurement-field-library")
+async def seed_procurement_field_library(
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """
+    Seed the Field Library with all Procurement fields (PROC_* codes), one per
+    business column across every procurement table, categorised by table.
+    Derived from the same definitions used for the DB tables.
+    """
+    if not user.is_superuser:
+        raise HTTPException(403, "Admin only")
+
+    from app.models.config_models import CfgFieldLibrary
+
+    r = await db.execute(
+        delete(CfgFieldLibrary).where(CfgFieldLibrary.field_code.like("PROC_%"))
+    )
+    deleted = r.rowcount
+    await db.commit()
+
+    def _base_type(sql_type: str) -> str:
+        t = sql_type.upper()
+        if t.startswith("VARCHAR"):   return "VARCHAR"
+        if t.startswith("NUMERIC"):   return "NUMERIC"
+        if t.startswith("TIMESTAMP"): return "TIMESTAMP"
+        if t.startswith("INTEGER"):   return "INTEGER"
+        if t.startswith("BOOLEAN"):   return "BOOLEAN"
+        if t.startswith("DATE"):      return "DATE"
+        if t.startswith("TEXT"):      return "TEXT"
+        return "VARCHAR"
+
+    def _label(col: str) -> str:
+        words = col.replace("_id", " id").replace("_", " ").split()
+        return " ".join(w.upper() if w.lower() in ("id", "po", "grn", "uom", "emd", "pdf") else w.capitalize() for w in words)
+
+    fields, seen = [], set()
+    for order_tbl, tdef in enumerate(_PROC_DB_TABLES, start=1):
+        abbr, cat = tdef["abbr"], tdef["label"]
+        order = 0
+        allcols = list(tdef.get("cols", [])) + [(c[0], c[1], False, None) for c in tdef.get("computed", [])]
+        for (fname, ftype, not_null, _default) in allcols:
+            order += 10
+            code = f"PROC_{abbr}_{fname.upper()}"
+            if code in seen:
+                continue
+            seen.add(code)
+            fields.append(CfgFieldLibrary(
+                field_code=code, field_label=_label(fname), data_type=_base_type(ftype),
+                ref_type=None, ref_target=None, ref_filter=None,
+                ref_display_fields=None, static_options=None,
+                is_required=bool(not_null), show_in_list=False, show_in_form=True,
+                is_common_field=False, default_value=None,
+                category=cat, order_hint=order_tbl * 1000 + order, help_text=None,
+            ))
+
+    for f in fields:
+        db.add(f)
+    await db.commit()
+
+    cats: dict[str, int] = {}
+    for f in fields:
+        cats[f.category] = cats.get(f.category, 0) + 1
+
+    return {
+        "ok": True,
+        "deleted": deleted,
+        "inserted": len(fields),
+        "by_category": cats,
+        "message": f"Procurement field library seeded: {len(fields)} fields across {len(cats)} categories.",
+    }

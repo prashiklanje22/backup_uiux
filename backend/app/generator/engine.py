@@ -367,6 +367,7 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
             "source_tables":     source_tables,
             "is_table_source":   is_table_source,
             "display_sql":       getattr(table, 'display_sql', None) or None,
+            "display_sql_mapping": getattr(table, 'display_sql_mapping', None) or {},
         },
         "class_name":        class_name,
         "camel_name":        camel_name,

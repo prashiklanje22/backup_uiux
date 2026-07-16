@@ -16,7 +16,7 @@ import {
   ArrowLeft, Zap, Eye, EyeOff, GripVertical,
   Plus, Trash2, Edit2, Loader2, X,
   ChevronUp, ChevronDown, ChevronRight, Settings2, Layout, Layers, Check, Palette, FileCheck, ListOrdered,
-  Sparkles, Save, Code2,
+  Sparkles, Save, Code2, ArrowRight, Database,
 } from 'lucide-react'
 import { adminApi } from '../../core/api/adminApi'
 import DisplaySqlAiPanel from '../TableDesigner/DisplaySqlAiPanel'
@@ -1308,17 +1308,72 @@ export default function FormBuilder() {
   // ── Display SQL panel ────────────────────────────────────────────────────
   const [showDisplaySql,   setShowDisplaySql]   = useState(false)
   const [displaySqlValue,  setDisplaySqlValue]  = useState('')
+  const [displaySqlMapping, setDisplaySqlMapping] = useState({})   // { sql_output_column: field_code }
   const [displaySqlSaving, setDisplaySqlSaving] = useState(false)
+  const [detectedCols,     setDetectedCols]     = useState(null)   // columns resolved from DB (handles SELECT *)
+  const [detecting,        setDetecting]        = useState(false)
+  const [detectError,      setDetectError]      = useState('')
+  const [showSqlHelp,      setShowSqlHelp]      = useState(false)   // collapse the "How it works" reference
 
-  // Sync local SQL value when table data loads or panel opens
+  // Sync local SQL value + mapping when table data loads or panel opens
   useEffect(() => {
-    if (showDisplaySql) setDisplaySqlValue(tableData?.display_sql || '')
-  }, [showDisplaySql, tableData?.display_sql])
+    if (showDisplaySql) {
+      setDisplaySqlValue(tableData?.display_sql || '')
+      setDisplaySqlMapping(tableData?.display_sql_mapping || {})
+      setDetectedCols(null)
+      setDetectError('')
+    }
+  }, [showDisplaySql, tableData?.display_sql, tableData?.display_sql_mapping])
+
+  // Ask the DB for the real output columns — resolves SELECT *, expressions, aliases
+  const handleDetectColumns = async () => {
+    setDetecting(true); setDetectError('')
+    try {
+      const r = await adminApi.detectDisplaySqlColumns(tableCode, displaySqlValue)
+      setDetectedCols(r.columns || [])
+    } catch (e) {
+      setDetectError(e.response?.data?.detail || 'Could not read columns')
+      setDetectedCols(null)
+    } finally {
+      setDetecting(false)
+    }
+  }
+
+  // Parse the output column names/aliases from the SELECT list
+  const parsedSqlColumns = useMemo(() => {
+    const sql = displaySqlValue || ''
+    const m = sql.match(/^\s*SELECT\s+([\s\S]+?)\s+FROM\s+/i)
+    if (!m) return []
+    const parts = []
+    let depth = 0, cur = ''
+    for (const ch of m[1]) {
+      if (ch === '(') depth++
+      else if (ch === ')') depth--
+      if (ch === ',' && depth === 0) { parts.push(cur); cur = '' }
+      else cur += ch
+    }
+    if (cur.trim()) parts.push(cur)
+    return parts.map(c => {
+      c = c.trim()
+      const asM = c.match(/\s+AS\s+["'`]?([a-zA-Z0-9_]+)["'`]?\s*$/i)
+      if (asM) return asM[1]
+      let token = c.split(/\s+/).pop()
+      if (token.includes('.')) token = token.split('.').pop()
+      return token.replace(/["'`]/g, '')
+    }).filter(c => c && /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(c))
+  }, [displaySqlValue])
+
+  // DB-detected columns win (they resolve SELECT *); else fall back to regex parse
+  const displaySqlColumns = (detectedCols && detectedCols.length) ? detectedCols : parsedSqlColumns
+  const usesSelectStar = /select\s+\*/i.test(displaySqlValue || '')
 
   const handleSaveDisplaySql = async () => {
     setDisplaySqlSaving(true)
     try {
-      await adminApi.setDisplaySql(tableCode, displaySqlValue)
+      // Only keep mappings whose SQL column still exists in the query
+      const cleanMap = {}
+      displaySqlColumns.forEach(sc => { if (displaySqlMapping[sc]) cleanMap[sc] = displaySqlMapping[sc] })
+      await adminApi.setDisplaySql(tableCode, displaySqlValue, cleanMap)
       qc.invalidateQueries({ queryKey: ['admin-table', tableCode] })
     } catch (e) {
       console.error('Display SQL save failed', e)
@@ -2424,7 +2479,7 @@ export default function FormBuilder() {
                 const dispFields = (tableData?.columns || []).filter(c => c.exclude_from_save)
                 return dispFields.length > 0 ? (
                   <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-100 flex-shrink-0">
-                    <p className="text-[9px] text-amber-600 font-bold uppercase tracking-widest mb-1.5">Target field codes (alias these in your SELECT)</p>
+                    <p className="text-[9px] text-amber-600 font-bold uppercase tracking-widest mb-1.5">Display-only field codes (map SQL columns to these below)</p>
                     <div className="flex flex-wrap gap-1">
                       {dispFields.map(f => (
                         <code key={f.column_code}
@@ -2443,9 +2498,17 @@ export default function FormBuilder() {
                 )
               })()}
 
-              {/* Bind vars reference */}
-              <div className="px-4 py-3 border-b border-slate-100 bg-slate-50 flex-shrink-0 space-y-2.5 overflow-y-auto max-h-64">
-                <p className="text-[9px] text-slate-500 font-bold uppercase tracking-widest">How it works</p>
+              {/* Bind vars reference (collapsible) */}
+              <div className={`px-4 border-b border-slate-100 bg-slate-50 flex-shrink-0 ${showSqlHelp ? 'py-3 space-y-2.5 overflow-y-auto max-h-56' : 'py-2'}`}>
+                <button
+                  type="button"
+                  onClick={() => setShowSqlHelp(v => !v)}
+                  className="w-full flex items-center justify-between text-[9px] text-slate-500 font-bold uppercase tracking-widest hover:text-slate-700"
+                >
+                  <span>How it works &amp; bind vars</span>
+                  <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showSqlHelp ? 'rotate-180' : ''}`} />
+                </button>
+              {showSqlHelp && (<>
                 <p className="text-[10px] text-slate-500 leading-relaxed">
                   Write a <code className="bg-slate-200 px-1 rounded text-[10px]">SELECT</code> query that returns extra values.
                   The system automatically injects variables (called <em>bind vars</em>) — use them in your <code className="bg-slate-200 px-1 rounded text-[10px]">WHERE</code> clause with a colon prefix.
@@ -2527,16 +2590,85 @@ FROM branch_master b
 WHERE b.branch_id = :branch_id`}</pre>
                   <p className="text-[9px] text-amber-600 mt-1.5">This runs even before the user saves, so <code className="bg-amber-100 px-0.5 rounded">branch_name</code> is pre-filled as soon as the form opens.</p>
                 </div>
+              </>)}
               </div>
 
               {/* Textarea */}
-              <div className="flex-1 p-3 overflow-y-auto min-h-0">
+              <div className="p-3 min-h-0">
                 <textarea
-                  className="w-full h-full min-h-[200px] font-mono text-xs text-slate-800 border border-slate-200 rounded-lg p-3 resize-none outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-100 transition-all leading-relaxed"
-                  placeholder={"SELECT e.name AS emp_name, e.department AS emp_dept\nFROM tb_demo_employee e\nWHERE e.id = :id"}
+                  className="w-full min-h-[160px] font-mono text-xs text-slate-800 border border-slate-200 rounded-lg p-3 resize-y outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-100 transition-all leading-relaxed"
+                  placeholder={"SELECT e.name, e.department\nFROM tb_demo_employee e\nWHERE e.id = :id"}
                   value={displaySqlValue}
-                  onChange={e => setDisplaySqlValue(e.target.value)}
+                  onChange={e => { setDisplaySqlValue(e.target.value); setDetectedCols(null); setDetectError('') }}
                 />
+              </div>
+
+              {/* Column → Field mapping */}
+              <div className="px-3 pb-2 overflow-y-auto flex-1 min-h-0">
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-[9px] text-slate-500 font-bold uppercase tracking-widest flex items-center gap-1.5">
+                    <ArrowRight className="h-3 w-3" /> Map SQL columns → form fields
+                  </p>
+                  <button
+                    onClick={handleDetectColumns}
+                    disabled={detecting || !displaySqlValue.trim()}
+                    className="flex items-center gap-1 text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 hover:bg-amber-100 px-2 py-1 rounded disabled:opacity-40"
+                    title="Run the query (LIMIT 0) to read its real columns — needed for SELECT *"
+                  >
+                    {detecting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Database className="h-3 w-3" />}
+                    Detect columns
+                  </button>
+                </div>
+                {usesSelectStar && !detectedCols && (
+                  <p className="text-[10px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mb-2 leading-relaxed">
+                    <strong>SELECT *</strong> detected — column names can't be read from the text.
+                    Click <strong>Detect columns</strong> to load the real columns from the database, then map them.
+                  </p>
+                )}
+                {detectError && (
+                  <p className="text-[10px] text-red-600 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1.5 mb-2">{detectError}</p>
+                )}
+                {detectedCols && (
+                  <p className="text-[10px] text-emerald-600 mb-2">✓ {detectedCols.length} column{detectedCols.length !== 1 ? 's' : ''} read from database</p>
+                )}
+                {displaySqlColumns.length === 0 ? (
+                  <p className="text-[11px] text-slate-400 border border-dashed border-slate-200 rounded-lg px-3 py-3 text-center">
+                    Write a <code className="bg-slate-100 px-1 rounded">SELECT</code> above — its output columns appear here to map onto form fields.
+                    Using <code className="bg-slate-100 px-1 rounded">SELECT *</code>? Click <strong>Detect columns</strong>.
+                  </p>
+                ) : (
+                  <div className="space-y-1.5">
+                    {displaySqlColumns.map(sc => (
+                      <div key={sc} className="flex items-center gap-2">
+                        <code className="flex-shrink-0 w-[38%] truncate text-[11px] bg-amber-50 border border-amber-200 text-amber-800 px-2 py-1.5 rounded font-mono" title={sc}>
+                          {sc}
+                        </code>
+                        <ArrowRight className="h-3 w-3 text-slate-300 flex-shrink-0" />
+                        <select
+                          className="flex-1 min-w-0 text-[11px] border border-slate-200 rounded px-2 py-1.5 outline-none focus:border-amber-400 bg-white"
+                          value={displaySqlMapping[sc] || ''}
+                          onChange={e => setDisplaySqlMapping(m => {
+                            const next = { ...m }
+                            if (e.target.value) next[sc] = e.target.value
+                            else delete next[sc]
+                            return next
+                          })}
+                        >
+                          <option value="">— ignore —</option>
+                          {(tableData?.columns || []).map(c => (
+                            <option key={c.column_code} value={c.column_code}>
+                              {c.column_label} ({c.column_code}){c.exclude_from_save ? ' • display-only' : ''}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    ))}
+                    <p className="text-[10px] text-slate-400 mt-1.5 leading-relaxed">
+                      Each SQL column feeds the chosen field on form load. Leave <em>ignore</em> to drop a column.
+                      If nothing is mapped, columns fall back to matching field codes by name.
+                    </p>
+                  </div>
+                )}
               </div>
 
               {/* Save footer */}

@@ -17,7 +17,8 @@ export const adminApi = {
   createTable:  (data)         => client.post(`${BASE}/tables`, data).then(r => r.data),
   updateTable:     (code, data)   => client.put(`${BASE}/tables/${code}`, data).then(r => r.data),
   deleteTable:     (code)         => client.delete(`${BASE}/tables/${code}`),
-  setDisplaySql:   (code, sql)    => client.patch(`${BASE}/tables/${code}/display-sql`, { display_sql: sql || null }).then(r => r.data),
+  setDisplaySql:   (code, sql, mapping) => client.patch(`${BASE}/tables/${code}/display-sql`, { display_sql: sql || null, display_sql_mapping: mapping || null }).then(r => r.data),
+  detectDisplaySqlColumns: (code, sql) => client.post(`${BASE}/tables/${code}/display-sql/columns`, { sql }).then(r => r.data),
 
   // Columns
   listColumns:  (code)         => client.get(`${BASE}/tables/${code}/columns`).then(r => r.data),

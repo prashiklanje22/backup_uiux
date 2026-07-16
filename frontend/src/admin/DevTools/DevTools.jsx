@@ -426,6 +426,61 @@ export default function DevTools() {
         />
       </div>
 
+      {/* ── Procurement ─────────────────────────────────────────────────── */}
+      <div className="mb-2">
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-3">Procurement</p>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+        <ActionCard
+          icon={Database}
+          iconBg="bg-orange-500"
+          title="Create Procurement DB Tables"
+          description={
+            <>
+              Creates all <strong>25 procurement tables</strong> in DB Designer format (<code className="bg-slate-100 px-1 rounded text-[11px]">tb_</code> prefix).
+              <br /><br />
+              <strong>Tables:</strong> Procurement Plan, Purchase Requisition (+lines), Tender (+map/lines),
+              Bid (+lines), Technical/Financial Evaluation, Comparative Statement, Award, Contract,
+              Purchase Order (+lines), GRN (+lines), Inspection (+lines), Vendor Invoice (+lines),
+              Invoice Match, Vendor Performance.
+              <br />
+              <strong>No foreign keys</strong> — add references manually later. Standard columns only
+              (no source BIGSERIAL PKs / audit cols). Safe to re-run — existing tables are skipped.
+            </>
+          }
+          buttonLabel="Create Tables"
+          buttonColor="bg-orange-600 hover:bg-orange-700 text-white"
+          onRun={async () => {
+            const r = await client.post('/admin/seed/procurement-db-tables')
+            return r.data
+          }}
+        />
+
+        <ActionCard
+          icon={Layers}
+          iconBg="bg-amber-500"
+          title="Seed Procurement Field Library"
+          description={
+            <>
+              Wipes all <code className="bg-slate-100 px-1 rounded text-[11px]">PROC_*</code> entries and reseeds the Field Library from the Procurement schema.
+              <br /><br />
+              <strong>Categories:</strong> one per procurement table (Plan, Requisition, Tender, Bid,
+              Evaluation, Comparative Statement, Award, Contract, PO, GRN, Inspection, Invoice, Performance).
+              <br />
+              Every business column becomes a reusable <code className="bg-slate-100 px-1 rounded text-[11px]">PROC_*</code> field blueprint.
+            </>
+          }
+          buttonLabel="Seed Procurement Fields"
+          buttonColor="bg-amber-600 hover:bg-amber-700 text-white"
+          dangerous
+          onRun={async () => {
+            const r = await client.post('/admin/seed/procurement-field-library')
+            return r.data
+          }}
+        />
+      </div>
+
       {/* ── Step 3: Sample Records + Reports ────────────────────────────── */}
       <div className="mb-2">
         <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-3">Step 3 — Sample Records &amp; Reports</p>

@@ -555,9 +555,42 @@ async def set_display_sql(
 ):
     t = await _get_table_or_404(table_code, db)
     t.display_sql = payload.get("display_sql") or None
+    if "display_sql_mapping" in payload:
+        _m = payload.get("display_sql_mapping")
+        t.display_sql_mapping = _m if _m else None
     await db.commit()
     await db.refresh(t)
-    return {"display_sql": t.display_sql}
+    return {"display_sql": t.display_sql, "display_sql_mapping": t.display_sql_mapping}
+
+
+@router.post("/tables/{table_code}/display-sql/columns")
+async def detect_display_sql_columns(
+    table_code: str,
+    payload: dict = Body(...),
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """Run the Display SQL with LIMIT 0 (bind vars stubbed to NULL) and return its
+    real output column names — so `SELECT *`, expressions and aliases all resolve
+    to the exact columns the DB would return, ready for column→field mapping."""
+    import re as _re
+    from app.routers.grid_query_router import _validate_select, _PARAM_RE
+    from sqlalchemy import text as _text
+
+    base_sql = _validate_select(payload.get("sql"))
+    names    = sorted(set(_PARAM_RE.findall(base_sql)))
+    # Replace bind vars (:name) with NULL literals so column detection never trips
+    # on type mismatches (e.g. bigint = :param). Negative lookbehind protects ::casts.
+    probe_sql = _re.sub(r'(?<!:):[a-zA-Z_][a-zA-Z0-9_]*', 'NULL', base_sql)
+    try:
+        res  = await db.execute(_text(f"SELECT * FROM ( {probe_sql} ) _d LIMIT 0"))
+        cols = list(res.keys())
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(400, f"Query error: {str(e)[:200]}")
+    finally:
+        await db.rollback()
+    return {"columns": cols, "params": names}
 
 
 @router.patch("/tables/{table_code}/theme")
@@ -971,6 +1004,7 @@ def _table_to_dict(t: CfgGenTable) -> dict:
         "source_tables":      getattr(t, 'source_tables',      None) or [],
         "source_table_links": getattr(t, 'source_table_links', None) or {},
         "display_sql":        getattr(t, 'display_sql',        None),
+        "display_sql_mapping": getattr(t, 'display_sql_mapping', None) or {},
         "step_save_mode":     getattr(t, 'step_save_mode',     None) or 'FINAL',
         "created_at":       t.created_at.isoformat() if t.created_at else None,
     }

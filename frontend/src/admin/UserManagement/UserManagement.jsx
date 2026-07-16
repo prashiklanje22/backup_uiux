@@ -52,14 +52,22 @@ function UserModal({ user: existing, onClose }) {
   const [form, setForm] = useState({
     login_id:      existing?.login_id      ?? '',
     full_name:     existing?.full_name     ?? '',
+    employee_id:   existing?.employee_id   ?? '',
     email:         existing?.email         ?? '',
     mobile:        existing?.mobile        ?? '',
     password:      '',
+    auth_mode:     existing?.auth_mode     ?? 'PASSWORD',
     department_id: existing?.department_id ?? '',
     office_id:     existing?.office_id     ?? '',
+    office_ids:    existing?.office_ids    ?? [],
     is_superuser:  existing?.is_superuser  ?? false,
     entity_id:     existing?.entity_id     ?? '',
     branch_id:     existing?.branch_id     ?? '',
+  })
+
+  const toggleOffice = (id) => setForm(f => {
+    const has = f.office_ids.includes(id)
+    return { ...f, office_ids: has ? f.office_ids.filter(x => x !== id) : [...f.office_ids, id] }
   })
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
@@ -90,10 +98,13 @@ function UserModal({ user: existing, onClose }) {
 
     const data = {
       full_name:     form.full_name,
+      employee_id:   form.employee_id || null,
       email:         form.email || null,
       mobile:        form.mobile || null,
+      auth_mode:     form.auth_mode || 'PASSWORD',
       department_id: form.department_id ? parseInt(form.department_id) : null,
       office_id:     form.office_id     ? parseInt(form.office_id)     : null,
+      office_ids:    form.office_ids.map(Number),
       is_superuser:  form.is_superuser,
       entity_id:     form.entity_id     ? parseInt(form.entity_id)     : null,
       branch_id:     form.branch_id     ? parseInt(form.branch_id)     : null,
@@ -154,6 +165,25 @@ function UserModal({ user: existing, onClose }) {
 
           <div className="grid grid-cols-2 gap-4">
             <div>
+              <label className="label">Employee / External ID</label>
+              <input className="input" value={form.employee_id}
+                onChange={e => set('employee_id', e.target.value)} placeholder="EMP-00123" />
+            </div>
+            <div>
+              <label className="label">Authentication Mode</label>
+              <select className="input" value={form.auth_mode}
+                onChange={e => set('auth_mode', e.target.value)}>
+                <option value="PASSWORD">Password</option>
+                <option value="OTP">OTP</option>
+                <option value="SSO">SSO</option>
+                <option value="2FA">Two-Factor (2FA)</option>
+                <option value="DSC">Digital Signature (DSC)</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
               <label className="label">Department</label>
               <select className="input" value={form.department_id}
                 onChange={e => set('department_id', e.target.value)}>
@@ -162,13 +192,33 @@ function UserModal({ user: existing, onClose }) {
               </select>
             </div>
             <div>
-              <label className="label">Office</label>
+              <label className="label">Primary Office</label>
               <select className="input" value={form.office_id}
                 onChange={e => set('office_id', e.target.value)}>
                 <option value="">— None —</option>
                 {offices.map(o => <option key={o.id} value={o.id}>{o.office_name}</option>)}
               </select>
             </div>
+          </div>
+
+          <div>
+            <label className="label">Mapped Offices</label>
+            {offices.length === 0 ? (
+              <p className="text-xs text-slate-400">No offices available.</p>
+            ) : (
+              <div className="max-h-36 overflow-y-auto border border-slate-200 rounded-lg p-2 grid grid-cols-2 gap-1">
+                {offices.map(o => (
+                  <label key={o.id} className="flex items-center gap-2 text-sm text-slate-600 px-2 py-1 rounded hover:bg-slate-50 cursor-pointer">
+                    <input type="checkbox"
+                      checked={form.office_ids.includes(o.id)}
+                      onChange={() => toggleOffice(o.id)}
+                      className="h-3.5 w-3.5 text-indigo-600 rounded" />
+                    <span className="truncate">{o.office_name}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+            <p className="text-[11px] text-slate-400 mt-1">Offices this user is authorised to work in (doc: multi-office mapping).</p>
           </div>
 
           <div className="grid grid-cols-2 gap-4">

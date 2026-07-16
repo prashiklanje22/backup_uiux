@@ -75,10 +75,14 @@ def _fy(r):
 # ══════════════════════════════════════════════════════════════════════════════
 
 class DepartmentIn(BaseModel):
-    dept_code:   str
-    dept_name:   str
-    description: Optional[str] = None
-    is_active:   bool = True
+    dept_code:              str
+    dept_name:              str
+    description:            Optional[str] = None
+    parent_department_id:   Optional[int] = None
+    head_office_id:         Optional[int] = None
+    accounting_entity_flag: bool = False
+    workflow_enabled:       bool = True
+    is_active:              bool = True
 
 
 @router.get("/departments")
@@ -115,7 +119,12 @@ async def delete_department(id: int, db: AsyncSession = Depends(get_db), user=De
 
 def _dept(r):
     return {"id": r.id, "dept_code": r.dept_code, "dept_name": r.dept_name,
-            "description": r.description, "is_active": r.is_active}
+            "description": r.description,
+            "parent_department_id": r.parent_department_id,
+            "head_office_id": r.head_office_id,
+            "accounting_entity_flag": r.accounting_entity_flag,
+            "workflow_enabled": r.workflow_enabled,
+            "is_active": r.is_active}
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -177,6 +186,11 @@ class OfficeIn(BaseModel):
     office_type:     Optional[str] = None
     parent_office_id: Optional[int] = None
     department_id:   Optional[int] = None
+    ddo_code:        Optional[str] = None
+    treasury_unit:   Optional[str] = None
+    address:         Optional[str] = None
+    district:        Optional[str] = None
+    pin_code:        Optional[str] = None
     is_active:       bool = True
 
 
@@ -215,7 +229,10 @@ async def delete_office(id: int, db: AsyncSession = Depends(get_db), user=Depend
 def _office(r):
     return {"id": r.id, "office_code": r.office_code, "office_name": r.office_name,
             "office_type": r.office_type, "parent_office_id": r.parent_office_id,
-            "department_id": r.department_id, "is_active": r.is_active}
+            "department_id": r.department_id,
+            "ddo_code": r.ddo_code, "treasury_unit": r.treasury_unit,
+            "address": r.address, "district": r.district, "pin_code": r.pin_code,
+            "is_active": r.is_active}
 
 
 # ══════════════════════════════════════════════════════════════════════════════

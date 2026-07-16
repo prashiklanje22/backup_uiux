@@ -1,6 +1,6 @@
 from __future__ import annotations
 from typing import Optional
-from sqlalchemy import String, Integer, Boolean, Text, DateTime, ForeignKey
+from sqlalchemy import String, Integer, Boolean, Text, DateTime, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import mapped_column, Mapped, relationship
 from sqlalchemy.sql import func
 from app.models.base import Base
@@ -12,9 +12,11 @@ class AppUser(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     login_id: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)
     full_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    employee_id: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     email: Mapped[Optional[str]] = mapped_column(String(150), nullable=True)
     mobile: Mapped[Optional[str]] = mapped_column(String(15), nullable=True)
     password_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    auth_mode: Mapped[Optional[str]] = mapped_column(String(20), nullable=True, default="PASSWORD")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     is_superuser: Mapped[bool] = mapped_column(Boolean, default=False)
     # user_type: DEVELOPER (default) | ENTITY_ADMIN
@@ -47,6 +49,17 @@ class Role(Base):
 
     users: Mapped[list["UserRole"]] = relationship("UserRole", back_populates="role")
     permissions: Mapped[list["RolePermission"]] = relationship("RolePermission", back_populates="role", cascade="all, delete-orphan")
+
+
+class UserOffice(Base):
+    """Maps a user to the multiple offices they are authorised to work in."""
+    __tablename__ = "user_offices"
+    __table_args__ = (UniqueConstraint("user_id", "office_id", name="uq_user_office"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("app_users.id", ondelete="CASCADE"), nullable=False)
+    office_id: Mapped[int] = mapped_column(Integer, ForeignKey("offices.id", ondelete="CASCADE"), nullable=False)
+    assigned_at: Mapped[DateTime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class UserRole(Base):

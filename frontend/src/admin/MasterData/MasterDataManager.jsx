@@ -525,14 +525,34 @@ const MASTER_CONFIGS = {
       { key: 'dept_code',   label: 'Code',        mono: true },
       { key: 'dept_name',   label: 'Department' },
       { key: 'description', label: 'Description' },
+      { key: 'accounting_entity_flag', label: 'Acctg.', render: r => r.accounting_entity_flag
+          ? <span className="inline-flex text-[11px] font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-full">Yes</span>
+          : <span className="text-slate-300 text-xs">No</span> },
       { key: 'is_active',   label: 'Status',      render: ACTIVE_CHIP },
     ],
     fields: [
       { key: 'dept_code',   label: 'Department Code', required: true, placeholder: 'FIN' },
       { key: 'dept_name',   label: 'Department Name', required: true, placeholder: 'Finance Department' },
-      { key: 'description', label: 'Description',     nullable: true },
+      { key: 'description', label: 'Description',     nullable: true, fullWidth: true },
+      {
+        key: 'parent_department_id', label: 'Parent Department', type: 'api-select', nullable: true,
+        queryKey: 'departments-parent-select',
+        fetchFn: () => masterCrudApi.listDepartments().then(rows =>
+          rows.map(d => ({ value: String(d.id), label: `${d.dept_code} — ${d.dept_name}` }))
+        ),
+      },
+      {
+        key: 'head_office_id', label: 'Head Office', type: 'api-select', nullable: true,
+        queryKey: 'departments-headoffice-select',
+        fetchFn: () => masterCrudApi.listOffices().then(rows =>
+          rows.map(o => ({ value: String(o.id), label: `${o.office_code} — ${o.office_name}` }))
+        ),
+      },
+      { key: 'accounting_entity_flag', label: 'Accounting Entity', type: 'checkbox', checkLabel: 'Accounting heads & reports can be mapped', default: false },
+      { key: 'workflow_enabled',       label: 'Workflow Enabled',  type: 'checkbox', checkLabel: 'Department can initiate module workflows', default: true },
       { key: 'is_active',   label: 'Active', type: 'checkbox', checkLabel: 'Active', default: true },
     ],
+    formColumns: 2,
   },
 
   'budget-heads': {
@@ -575,14 +595,51 @@ const MASTER_CONFIGS = {
       { key: 'office_code', label: 'Code',  mono: true },
       { key: 'office_name', label: 'Office Name' },
       { key: 'office_type', label: 'Type' },
+      { key: 'ddo_code',    label: 'DDO Code', mono: true },
+      { key: 'district',    label: 'District' },
       { key: 'is_active',   label: 'Status', render: ACTIVE_CHIP },
     ],
     fields: [
       { key: 'office_code', label: 'Office Code', required: true, placeholder: 'HO-FIN' },
       { key: 'office_name', label: 'Office Name', required: true, placeholder: 'Finance Head Office' },
-      { key: 'office_type', label: 'Office Type', nullable: true, placeholder: 'HEAD_OFFICE' },
+      { key: 'office_type', label: 'Office Type', nullable: true, type: 'select', default: '',
+        options: [
+          { value: '',            label: '— Select —' },
+          { value: 'HEAD_OFFICE', label: 'Head Office' },
+          { value: 'REGIONAL',    label: 'Regional Office' },
+          { value: 'DISTRICT',    label: 'District Office' },
+          { value: 'SUB_OFFICE',  label: 'Sub Office' },
+          { value: 'FIELD',       label: 'Field Office' },
+        ] },
+      {
+        key: 'parent_office_id', label: 'Parent Office', type: 'api-select', nullable: true,
+        queryKey: 'offices-parent-select',
+        fetchFn: () => masterCrudApi.listOffices().then(rows =>
+          rows.map(o => ({ value: String(o.id), label: `${o.office_code} — ${o.office_name}` }))
+        ),
+      },
+      {
+        key: 'department_id', label: 'Department', type: 'api-select', nullable: true,
+        queryKey: 'offices-dept-select',
+        fetchFn: () => masterCrudApi.listDepartments().then(rows =>
+          rows.map(d => ({ value: String(d.id), label: `${d.dept_code} — ${d.dept_name}` }))
+        ),
+      },
+      { key: 'ddo_code',      label: 'DDO / Drawing Code', nullable: true, placeholder: 'DDO-001' },
+      { key: 'treasury_unit', label: 'Treasury / Accounting Unit', nullable: true, type: 'select', default: '',
+        options: [
+          { value: '',              label: '— Select —' },
+          { value: 'MAIN_TREASURY', label: 'Main Treasury' },
+          { value: 'SUB_TREASURY',  label: 'Sub Treasury' },
+          { value: 'PAO',           label: 'Pay & Accounts Office' },
+          { value: 'DDO',           label: 'DDO Unit' },
+        ] },
+      { key: 'address',  label: 'Address', nullable: true, fullWidth: true },
+      { key: 'district', label: 'District', nullable: true, placeholder: 'Mumbai' },
+      { key: 'pin_code', label: 'PIN Code', nullable: true, placeholder: '400001' },
       { key: 'is_active',   label: 'Active', type: 'checkbox', checkLabel: 'Active', default: true },
     ],
+    formColumns: 2,
   },
 
   'countries': {

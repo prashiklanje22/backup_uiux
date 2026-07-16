@@ -904,7 +904,7 @@ export default function FormBuilder() {
 
   useEffect(() => {
     if (tableData?.columns) {
-      setLocalColumns([...tableData.columns].sort((a, b) => a.order_index - b.order_index))
+      setLocalColumns([...tableData.columns].sort((a, b) => (a.order_index - b.order_index) || (a.id - b.id)))
     }
     if (tableData) {
       setSectionOrder(tableData.section_order || [])
@@ -925,7 +925,7 @@ export default function FormBuilder() {
       setLinesLocalColumns(
         [...linesTableData.columns]
           .filter(c => c.column_code !== 'head_id')
-          .sort((a, b) => a.order_index - b.order_index)
+          .sort((a, b) => (a.order_index - b.order_index) || (a.id - b.id))
       )
     }
   }, [linesTableData])
@@ -1114,7 +1114,7 @@ export default function FormBuilder() {
       const sec     = dragCol.section_name || 'Details'
       const secCols = prev
         .filter(c => (c.section_name || 'Details') === sec)
-        .sort((a, b) => a.order_index - b.order_index)
+        .sort((a, b) => (a.order_index - b.order_index) || (a.id - b.id))
 
       const fromIdx = secCols.findIndex(c => c.id === dragging)
       const toIdx   = secCols.findIndex(c => c.id === id)
@@ -1126,7 +1126,7 @@ export default function FormBuilder() {
 
       const others = prev.filter(c => (c.section_name || 'Details') !== sec)
       return [...others, ...reordered.map((c, i) => ({ ...c, order_index: i * 10 }))]
-        .sort((a, b) => a.order_index - b.order_index)
+        .sort((a, b) => (a.order_index - b.order_index) || (a.id - b.id))
     })
   }
 
@@ -1168,7 +1168,7 @@ export default function FormBuilder() {
       const sec     = dragCol.section_name || 'Details'
       const secCols = effectiveLocalColumns
         .filter(c => (c.section_name || 'Details') === sec)
-        .sort((a, b) => a.order_index - b.order_index)
+        .sort((a, b) => (a.order_index - b.order_index) || (a.id - b.id))
 
       setSaving(dragging)
       try {

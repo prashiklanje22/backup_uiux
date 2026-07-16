@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
 from app.core.security import hash_password
-from app.models.auth_models import AppUser, Role, UserRole
+from app.models.auth_models import AppUser, Role, UserRole, UserOffice
 
 router = APIRouter(prefix="/users", tags=["User Management"])
 
@@ -21,10 +21,13 @@ class UserCreate(BaseModel):
     login_id:      str
     full_name:     str
     password:      str
+    employee_id:   Optional[str] = None
     email:         Optional[str] = None
     mobile:        Optional[str] = None
+    auth_mode:     str = "PASSWORD"
     department_id: Optional[int] = None
     office_id:     Optional[int] = None
+    office_ids:    List[int] = []
     entity_id:     Optional[int] = None
     branch_id:     Optional[int] = None
     is_superuser:  bool = False
@@ -33,10 +36,13 @@ class UserCreate(BaseModel):
 
 class UserUpdate(BaseModel):
     full_name:     str
+    employee_id:   Optional[str] = None
     email:         Optional[str] = None
     mobile:        Optional[str] = None
+    auth_mode:     str = "PASSWORD"
     department_id: Optional[int] = None
     office_id:     Optional[int] = None
+    office_ids:    List[int] = []
     entity_id:     Optional[int] = None
     branch_id:     Optional[int] = None
     is_superuser:  bool = False
@@ -70,7 +76,13 @@ async def list_users(
     for uid, rc, rn in roles_result.all():
         role_map.setdefault(uid, []).append({"role_code": rc, "role_name": rn})
 
-    return [_user(u, role_map.get(u.id, [])) for u in users]
+    # Fetch mapped offices for all users in one query
+    office_result = await db.execute(select(UserOffice.user_id, UserOffice.office_id))
+    office_map: dict[int, list] = {}
+    for uid, oid in office_result.all():
+        office_map.setdefault(uid, []).append(oid)
+
+    return [_user(u, role_map.get(u.id, []), office_map.get(u.id, [])) for u in users]
 
 
 @router.post("", status_code=201)
@@ -87,9 +99,11 @@ async def create_user(
     new_user = AppUser(
         login_id      = payload.login_id,
         full_name     = payload.full_name,
+        employee_id   = payload.employee_id,
         email         = payload.email,
         mobile        = payload.mobile,
         password_hash = hash_password(payload.password),
+        auth_mode     = payload.auth_mode,
         department_id = payload.department_id,
         office_id     = payload.office_id,
         entity_id     = payload.entity_id,
@@ -99,9 +113,11 @@ async def create_user(
         is_active     = True,
     )
     db.add(new_user)
+    await db.flush()
+    await _sync_offices(new_user.id, payload.office_ids, db)
     await db.commit()
     await db.refresh(new_user)
-    return _user(new_user, [])
+    return _user(new_user, [], payload.office_ids)
 
 
 @router.get("/roles")
@@ -121,7 +137,8 @@ async def get_user(
     user             = Depends(get_current_user),
 ):
     u, roles = await _get_with_roles(user_id, db)
-    return _user(u, roles)
+    office_ids = await _get_office_ids(user_id, db)
+    return _user(u, roles, office_ids)
 
 
 @router.put("/{user_id}")
@@ -133,17 +150,20 @@ async def update_user(
 ):
     u, roles = await _get_with_roles(user_id, db)
     u.full_name     = payload.full_name
+    u.employee_id   = payload.employee_id
     u.email         = payload.email
     u.mobile        = payload.mobile
+    u.auth_mode     = payload.auth_mode
     u.department_id = payload.department_id
     u.office_id     = payload.office_id
     u.entity_id     = payload.entity_id
     u.branch_id     = payload.branch_id
     u.is_superuser  = payload.is_superuser
     u.user_type     = payload.user_type
+    await _sync_offices(user_id, payload.office_ids, db)
     await db.commit()
     await db.refresh(u)
-    return _user(u, roles)
+    return _user(u, roles, payload.office_ids)
 
 
 @router.put("/{user_id}/password")
@@ -191,7 +211,7 @@ async def assign_roles(
     await db.commit()
 
     updated_roles = [{"role_code": r.role_code, "role_name": r.role_name} for r in roles]
-    return _user(u, updated_roles)
+    return _user(u, updated_roles, await _get_office_ids(user_id, db))
 
 
 @router.put("/{user_id}/toggle-active")
@@ -206,7 +226,7 @@ async def toggle_active(
     u.is_active = not u.is_active
     await db.commit()
     await db.refresh(u)
-    return _user(u, roles)
+    return _user(u, roles, await _get_office_ids(u.id, db))
 
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -225,7 +245,19 @@ async def _get_with_roles(user_id: int, db: AsyncSession):
     return u, roles
 
 
-def _user(u: AppUser, roles: list) -> dict:
+async def _get_office_ids(user_id: int, db: AsyncSession) -> list[int]:
+    res = await db.execute(select(UserOffice.office_id).where(UserOffice.user_id == user_id))
+    return [oid for (oid,) in res.all()]
+
+
+async def _sync_offices(user_id: int, office_ids: list[int], db: AsyncSession):
+    """Replace a user's mapped offices with the given list."""
+    await db.execute(delete(UserOffice).where(UserOffice.user_id == user_id))
+    for oid in dict.fromkeys(office_ids):   # dedupe, preserve order
+        db.add(UserOffice(user_id=user_id, office_id=oid))
+
+
+def _user(u: AppUser, roles: list, office_ids: list | None = None) -> dict:
     entity_id = getattr(u, 'entity_id', None)
     branch_id = getattr(u, 'branch_id', None)
     if branch_id is not None:
@@ -238,10 +270,13 @@ def _user(u: AppUser, roles: list) -> dict:
         "id":           u.id,
         "login_id":     u.login_id,
         "full_name":    u.full_name,
+        "employee_id":  getattr(u, "employee_id", None),
         "email":        u.email,
         "mobile":       u.mobile,
+        "auth_mode":    getattr(u, "auth_mode", None) or "PASSWORD",
         "department_id":u.department_id,
         "office_id":    u.office_id,
+        "office_ids":   office_ids or [],
         "entity_id":    entity_id,
         "branch_id":    branch_id,
         "user_scope":   scope,

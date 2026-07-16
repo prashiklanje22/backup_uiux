@@ -441,7 +441,7 @@ async def get_table(
     col_result = await db.execute(
         select(CfgGenColumn)
         .where(CfgGenColumn.table_code == table_code)
-        .order_by(CfgGenColumn.order_index)
+        .order_by(CfgGenColumn.order_index, CfgGenColumn.id)
     )
     cols = col_result.scalars().all()
     d = _table_to_dict(t)
@@ -684,7 +684,7 @@ async def list_columns(
     result = await db.execute(
         select(CfgGenColumn)
         .where(CfgGenColumn.table_code == table_code)
-        .order_by(CfgGenColumn.order_index)
+        .order_by(CfgGenColumn.order_index, CfgGenColumn.id)
     )
     return [_col_to_dict(c) for c in result.scalars().all()]
 

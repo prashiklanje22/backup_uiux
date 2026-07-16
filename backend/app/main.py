@@ -275,6 +275,27 @@ ON CONFLICT DO NOTHING""",
             # ── Budget masters (account_heads, program_categories) are now custom
             #    masters — master_account_heads / master_program_categories —
             #    seeded via /admin/seed/budget-masters, not created here.
+            # ── Department master — doc-spec fields ──────────────────────────────
+            "ALTER TABLE departments ADD COLUMN IF NOT EXISTS parent_department_id INTEGER REFERENCES departments(id)",
+            "ALTER TABLE departments ADD COLUMN IF NOT EXISTS head_office_id INTEGER REFERENCES offices(id)",
+            "ALTER TABLE departments ADD COLUMN IF NOT EXISTS accounting_entity_flag BOOLEAN DEFAULT FALSE",
+            "ALTER TABLE departments ADD COLUMN IF NOT EXISTS workflow_enabled BOOLEAN DEFAULT TRUE",
+            # ── Office master — doc-spec fields ──────────────────────────────────
+            "ALTER TABLE offices ADD COLUMN IF NOT EXISTS ddo_code VARCHAR(30)",
+            "ALTER TABLE offices ADD COLUMN IF NOT EXISTS treasury_unit VARCHAR(100)",
+            "ALTER TABLE offices ADD COLUMN IF NOT EXISTS address TEXT",
+            "ALTER TABLE offices ADD COLUMN IF NOT EXISTS district VARCHAR(100)",
+            "ALTER TABLE offices ADD COLUMN IF NOT EXISTS pin_code VARCHAR(10)",
+            # ── User master — doc-spec fields + multi-office mapping ─────────────
+            "ALTER TABLE app_users ADD COLUMN IF NOT EXISTS employee_id VARCHAR(50)",
+            "ALTER TABLE app_users ADD COLUMN IF NOT EXISTS auth_mode VARCHAR(20) DEFAULT 'PASSWORD'",
+            """CREATE TABLE IF NOT EXISTS user_offices (
+                id          SERIAL PRIMARY KEY,
+                user_id     INTEGER NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+                office_id   INTEGER NOT NULL REFERENCES offices(id) ON DELETE CASCADE,
+                assigned_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+                CONSTRAINT uq_user_office UNIQUE (user_id, office_id)
+            )""",
         ]
         for sql in migrations:
             try:

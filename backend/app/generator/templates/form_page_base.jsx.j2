@@ -586,7 +586,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
                             value={form[cfg.code] ?? null}
                             onChange={v => set(cfg.code, v)}
                             error={errors[cfg.code]}
-                            disabled={isReadonly || lockedFields.has(cfg.code) || depLockedFields.has(cfg.code) || cfg.readonly || cfg.excludeFromSave}
+                            disabled={isReadonly || lockedFields.has(cfg.code) || depLockedFields.has(cfg.code) || cfg.readonly}
                             onFormRefSelected={handleFormRefSelected}
                             onLovSelect={handleLovSelect}
                             formValues={form}
@@ -619,7 +619,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
                                 value={form[sub.code] ?? null}
                                 onChange={v => set(sub.code, v)}
                                 error={errors[sub.code]}
-                                disabled={isReadonly || lockedFields.has(sub.code) || depLockedFields.has(sub.code) || sub.readonly || sub.excludeFromSave}
+                                disabled={isReadonly || lockedFields.has(sub.code) || depLockedFields.has(sub.code) || sub.readonly}
                                 onFormRefSelected={handleFormRefSelected}
                                 onLovSelect={handleLovSelect}
                                 formValues={form}

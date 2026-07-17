@@ -699,7 +699,16 @@ function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }) {
       return [...prev, { param, source: 'form_field', source_value: '', [key]: value }]
     })
 
+  // ID-based references store an integer key — they must sit on an INTEGER column
+  const ID_REF_TYPES = ['MASTER', 'FORM', 'LOOKUP', 'CODE_MASTER']
+  const needsInteger = ID_REF_TYPES.includes(refType)
+  const typeMismatch = needsInteger && col.data_type !== 'INTEGER'
+
   const handleSave = async () => {
+    if (typeMismatch) {
+      toast.error(`"${col.column_label}" is ${col.data_type}. A reference stores an integer ID — change its data type to INTEGER (in DB Designer / column setup) before attaching a reference.`)
+      return
+    }
     const lovMapping = refType === 'LOOKUP'
       ? Object.fromEntries(lovRows.filter(r => r.src.trim() && r.tgt.trim()).map(r => [r.src.trim(), r.tgt.trim()]))
       : null
@@ -746,10 +755,28 @@ function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }) {
   return (
     <div className="space-y-4">
       <FieldRow label="Field Source Type">
-        <select className="input text-sm" value={refType} onChange={e => setRefType(e.target.value)}>
+        <select className="input text-sm" value={refType}
+          onChange={e => {
+            const v = e.target.value
+            if (['MASTER','FORM','LOOKUP','CODE_MASTER'].includes(v) && col.data_type !== 'INTEGER') {
+              toast.error(`This field is ${col.data_type}. Change its data type to INTEGER before attaching a reference (references store an integer ID).`)
+            }
+            setRefType(v)
+          }}>
           {REF_TYPES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
         </select>
       </FieldRow>
+
+      {typeMismatch && (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 flex items-start gap-2">
+          <span className="font-bold">⚠</span>
+          <span>
+            This field's data type is <strong>{col.data_type}</strong>, but a reference stores an
+            integer ID. Change the column's type to <strong>INTEGER</strong> (DB Designer → the table,
+            or the column setup) first — saving is blocked until then to avoid form-save errors.
+          </span>
+        </div>
+      )}
 
       {/* MASTER */}
       {refType === 'MASTER' && (

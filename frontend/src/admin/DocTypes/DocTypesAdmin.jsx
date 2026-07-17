@@ -46,6 +46,7 @@ const BLANK = {
   compress_on_upload: false,
   compression_level:  'MEDIUM',
   keep_original:      true,
+  encrypt_on_upload:  false,
   allowed_formats:    ['pdf', 'jpg', 'png'],
   max_size_mb:        10,
   is_active:          true,
@@ -91,6 +92,7 @@ function DocTypeModal({ existing, onClose, categories = [] }) {
     compress_on_upload: existing.compress_on_upload,
     compression_level:  existing.compression_level,
     keep_original:      existing.keep_original,
+    encrypt_on_upload:  existing.encrypt_on_upload,
     allowed_formats:    existing.allowed_formats || ['pdf'],
     max_size_mb:        existing.max_size_mb,
     is_active:          existing.is_active,
@@ -294,6 +296,32 @@ function DocTypeModal({ existing, onClose, categories = [] }) {
                     className="h-4 w-4 rounded text-indigo-600 border-slate-300" />
                   <span className="text-xs text-slate-600">Keep original file (store both original + compressed)</span>
                 </label>
+              </div>
+            )}
+          </div>
+
+          {/* Encryption */}
+          <div className="rounded-xl border border-slate-200 overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-3 bg-slate-50">
+              <div className="flex items-center gap-2">
+                <Shield className="h-4 w-4 text-rose-500" />
+                <p className="text-sm font-bold text-slate-700">Encrypt at rest</p>
+              </div>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <div className={`relative w-9 h-5 rounded-full transition-colors cursor-pointer ${form.encrypt_on_upload ? 'bg-rose-500' : 'bg-slate-200'}`}
+                  onClick={() => set('encrypt_on_upload', !form.encrypt_on_upload)}>
+                  <div className={`absolute top-0.5 h-4 w-4 bg-white rounded-full shadow transition-transform duration-200 ${form.encrypt_on_upload ? 'translate-x-4' : 'translate-x-0.5'}`} />
+                </div>
+                <span className="text-sm text-slate-600">{form.encrypt_on_upload ? 'Enabled' : 'Disabled'}</span>
+              </label>
+            </div>
+            {form.encrypt_on_upload && (
+              <div className="px-4 py-3 border-t border-slate-100">
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  Files of this type are stored encrypted on disk (Fernet, key <code className="bg-slate-100 px-1 rounded">DOC_ENCRYPTION_KEY</code> in
+                  backend <code className="bg-slate-100 px-1 rounded">.env</code>) and transparently decrypted on download.
+                  If no key is set, files are stored as-is.
+                </p>
               </div>
             )}
           </div>

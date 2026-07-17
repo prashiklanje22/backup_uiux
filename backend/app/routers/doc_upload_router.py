@@ -11,12 +11,13 @@ from typing import Optional
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, or_
 from pydantic import BaseModel
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
+from app.core.encryption import encrypt_bytes, decrypt_bytes
 from app.models.doc_models import CfgDocChecklist, DocUpload
 from app.models.config_models import CfgDocType
 
@@ -121,6 +122,18 @@ async def _apply_doc_type_compression(
     if len(compressed) < original_len:
         return compressed, True
     return content, False
+
+
+async def _doc_type_encrypts(doc_type_code: Optional[str], db: AsyncSession) -> bool:
+    """True if the given doc type is configured to encrypt files at rest."""
+    if not doc_type_code:
+        return False
+    dt = (await db.execute(
+        select(CfgDocType).where(
+            CfgDocType.doc_type_code == doc_type_code, CfgDocType.is_active == True  # noqa: E712
+        )
+    )).scalar_one_or_none()
+    return bool(dt and getattr(dt, "encrypt_on_upload", False))
 
 router = APIRouter(prefix="/doc-checklist", tags=["Document Checklist"])
 
@@ -287,6 +300,14 @@ async def download_upload(
     path = Path(upload.file_path)
     if not path.exists():
         raise HTTPException(404, "File not found on disk")
+    # Encrypted files are decrypted in-memory before serving
+    if getattr(upload, "is_encrypted", False):
+        plain = decrypt_bytes(path.read_bytes())
+        return Response(
+            content=plain,
+            media_type="application/octet-stream",
+            headers={"Content-Disposition": f'attachment; filename="{upload.original_name}"'},
+        )
     return FileResponse(
         path=str(path),
         filename=upload.original_name,
@@ -352,8 +373,12 @@ async def upload_file(
     stored_content, was_compressed = await _apply_doc_type_compression(content, ext, doc_type_code, db)
     stored_size = len(stored_content)
 
-    # Compute SHA256 hash (of stored content)
+    # Compute SHA256 hash of the document (pre-encryption, post-compression)
     file_hash = hashlib.sha256(stored_content).hexdigest()
+
+    # Encrypt at rest if the doc type is configured for it
+    encrypt = await _doc_type_encrypts(doc_type_code, db)
+    disk_bytes = encrypt_bytes(stored_content) if encrypt else stored_content
 
     # Build storage path: UPLOAD_BASE/{table_code}/{record_id}/{checklist_id}_{uuid8}_{original_name}
     uid8 = uuid.uuid4().hex[:8]
@@ -363,8 +388,8 @@ async def upload_file(
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest_path = dest_dir / file_name
 
-    # Write to disk
-    dest_path.write_bytes(stored_content)
+    # Write to disk (encrypted bytes if configured)
+    dest_path.write_bytes(disk_bytes)
 
     # Persist upload record
     upload = DocUpload(
@@ -383,6 +408,7 @@ async def upload_file(
         original_size_bytes=original_size,
         stored_size_bytes=stored_size,
         compression_applied=was_compressed,
+        is_encrypted=encrypt,
     )
     db.add(upload)
     await db.commit()
@@ -445,13 +471,17 @@ async def upload_stage_doc(
     stored_size = len(stored_content)
     file_hash = hashlib.sha256(stored_content).hexdigest()
 
+    # Encrypt at rest if the doc type is configured for it
+    encrypt = bool(dt and getattr(dt, "encrypt_on_upload", False))
+    disk_bytes = encrypt_bytes(stored_content) if encrypt else stored_content
+
     uid8 = uuid.uuid4().hex[:8]
     safe_original = original_name.replace(" ", "_")
     file_name = f"{stage_code}_{uid8}_{safe_original}"
     dest_dir = UPLOAD_BASE / "APP_STAGE_DOC" / str(app_id)
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest_path = dest_dir / file_name
-    dest_path.write_bytes(stored_content)
+    dest_path.write_bytes(disk_bytes)
 
     upload = DocUpload(
         table_code="APP_STAGE_DOC",
@@ -471,6 +501,7 @@ async def upload_stage_doc(
         original_size_bytes=original_size,
         stored_size_bytes=stored_size,
         compression_applied=was_compressed,
+        is_encrypted=encrypt,
     )
     db.add(upload)
     await db.commit()

@@ -129,7 +129,8 @@ function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formTy
                          'filter_option_source','filter_option_sql','filter_seeds','filter_seed_lock',
                          'is_readonly','char_case','section_name','is_encrypted',
                          'exclude_from_save','field_icon','default_value',
-                         'is_multi_select','lookup_limit','ui_widget']
+                         'is_multi_select','lookup_limit','ui_widget',
+                         'list_wrap','bool_true_label','bool_false_label']
   const [filterTest, setFilterTest] = useState(null)   // {loading, error, columns, rows}
   const runFilterTest = async () => {
     setFilterTest({ loading: true })
@@ -271,6 +272,30 @@ function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formTy
         <CheckRow label="Required field"      checked={!!form.is_required}     onChange={v => set('is_required', v)} />
         <CheckRow label="Show in form"        checked={!!form.show_in_form}    onChange={v => set('show_in_form', v)} />
         <CheckRow label={isLinesColumn ? 'Show in lines table' : 'Show in list view'} checked={!!form.show_in_list} onChange={v => set('show_in_list', v)} />
+        {form.show_in_list && (
+          <div className="ml-6 mt-1 space-y-2">
+            <CheckRow label="Wrap long text in list" checked={form.list_wrap !== false} onChange={v => set('list_wrap', v)} />
+            {!form.list_wrap && (
+              <p className="text-[11px] text-slate-400 -mt-1">Off = single line; the table scrolls sideways instead of wrapping.</p>
+            )}
+            {col.data_type === 'BOOLEAN' && (
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <div>
+                  <label className="text-[11px] font-medium text-slate-500">Label when true</label>
+                  <input className="input mt-1 text-sm" placeholder="Yes"
+                    value={form.bool_true_label || ''}
+                    onChange={e => set('bool_true_label', e.target.value)} />
+                </div>
+                <div>
+                  <label className="text-[11px] font-medium text-slate-500">Label when false</label>
+                  <input className="input mt-1 text-sm" placeholder="No"
+                    value={form.bool_false_label || ''}
+                    onChange={e => set('bool_false_label', e.target.value)} />
+                </div>
+              </div>
+            )}
+          </div>
+        )}
         <CheckRow label="Use as list filter"  checked={!!form.is_list_filter}  onChange={v => set('is_list_filter', v)} />
         {form.is_list_filter && (
           <div className="ml-6 mt-1">
@@ -536,6 +561,9 @@ function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formTy
             is_multi_select: !!form.is_multi_select,
             lookup_limit: form.lookup_limit || null,
             ui_widget: form.ui_widget || null,
+            list_wrap: form.list_wrap !== false,
+            bool_true_label: form.bool_true_label || null,
+            bool_false_label: form.bool_false_label || null,
           })
           toast.success('Display settings saved')
         }} disabled={isSaving}
@@ -1934,6 +1962,9 @@ export default function FieldConfigPanel({ col, tableCode, allColumns, onSave, i
     is_multi_select: col.is_multi_select || false,
     lookup_limit:   col.lookup_limit  || null,
     ui_widget:      col.ui_widget     || null,
+    list_wrap:        col.list_wrap !== false,
+    bool_true_label:  col.bool_true_label  || '',
+    bool_false_label: col.bool_false_label || '',
   })
 
   useEffect(() => {
@@ -1961,6 +1992,9 @@ export default function FieldConfigPanel({ col, tableCode, allColumns, onSave, i
       is_multi_select: col.is_multi_select || false,
       lookup_limit:   col.lookup_limit  || null,
       ui_widget:      col.ui_widget     || null,
+      list_wrap:        col.list_wrap !== false,
+      bool_true_label:  col.bool_true_label  || '',
+      bool_false_label: col.bool_false_label || '',
     })
   }, [col.id])
 

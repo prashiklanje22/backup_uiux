@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from typing import Optional
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
-from app.models.config_models import CfgFormRule, CfgGenTable
+from app.models.config_models import CfgFormRule, CfgGenTable, CfgModule
 
 router = APIRouter(prefix="/admin/form-rules", tags=["Form Rules"])
 
@@ -73,8 +73,17 @@ async def list_forms(db: AsyncSession = Depends(get_db), user=Depends(get_curren
         .group_by(CfgFormRule.form_code)
     )
     count_map = {r.form_code: r.cnt for r in counts_res.all()}
+    # Module code → display name lookup for the picker's module filter
+    mods_res = await db.execute(select(CfgModule.module_code, CfgModule.module_name))
+    mod_map = {mc: mn for mc, mn in mods_res.all()}
     return [
-        {"table_code": t.table_code, "display_name": t.display_name, "rule_count": count_map.get(t.table_code, 0)}
+        {
+            "table_code":  t.table_code,
+            "display_name": t.display_name,
+            "rule_count":  count_map.get(t.table_code, 0),
+            "module_code": t.module_code or "",
+            "module_name": mod_map.get(t.module_code, t.module_code) or "Ungrouped",
+        }
         for t in rows
     ]
 

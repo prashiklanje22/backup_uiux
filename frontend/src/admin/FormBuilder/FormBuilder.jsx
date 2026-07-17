@@ -1019,59 +1019,52 @@ export default function FormBuilder() {
   }
 
   // ── Move field within its section ─────────────────────────────────────────
+  // Assign a single global order_index sequence for the given per-section visual order,
+  // following the current section display order. Returns the full column list with new
+  // order_index. Used by move-up/down and bulk-sort so ordering stays globally consistent.
+  const buildGlobalOrder = (targetSection, targetSecFields) => {
+    const knownSecs = [...new Set(effectiveLocalColumns.map(c => c.section_name || 'Details'))]
+    const secList   = [...sections, ...knownSecs.filter(s => !sections.includes(s))]
+    const ordered = []
+    secList.forEach(s => {
+      if (s === targetSection) {
+        targetSecFields.forEach(f => ordered.push(f))
+      } else {
+        effectiveLocalColumns
+          .filter(c => (c.section_name || 'Details') === s)
+          .sort((a, b) => (a.order_index - b.order_index) || (a.id - b.id))
+          .forEach(f => ordered.push(f))
+      }
+    })
+    return ordered.map((f, i) => ({ ...f, order_index: (i + 1) * 10 }))
+  }
+
+  const _persistReorder = (withOi) => {
+    const setter = activeTab === 'LINES' ? setLinesLocalColumns : setLocalColumns
+    setter(withOi.slice().sort((a, b) => (a.order_index - b.order_index) || (a.id - b.id)))
+    const changed = withOi.filter(f => {
+      const cur = effectiveLocalColumns.find(x => x.id === f.id)
+      return !cur || cur.order_index !== f.order_index
+    })
+    Promise.all(changed.map(f => adminApi.updateColumn(effectiveTc, f.id, { ...f })))
+      .catch(e => alert('Failed to save field order: ' + (e?.response?.data?.detail || e?.message || 'Unknown error')))
+    setNeedsRegen(true)
+  }
+
   const handleMoveField = useCallback((col, idx, dir) => {
     const sec = col.section_name || 'Details'
     const secFields = [...grouped[sec]]
     const newIdx = idx + dir
     if (newIdx < 0 || newIdx >= secFields.length) return
-
     ;[secFields[idx], secFields[newIdx]] = [secFields[newIdx], secFields[idx]]
-
-    // Reassign order_index for this section and save
-    const updates = secFields.map((f, i) => ({ id: f.id, order_index: i * 10 }))
-    const setter = activeTab === 'LINES' ? setLinesLocalColumns : setLocalColumns
-    setter(prev => {
-      const otherCols = prev.filter(c => (c.section_name || 'Details') !== sec)
-      const updatedSec = secFields.map((f, i) => ({ ...f, order_index: i * 10 }))
-      return [...otherCols, ...updatedSec].sort((a, b) => {
-        if ((a.section_name || 'Details') !== (b.section_name || 'Details')) return 0
-        return a.order_index - b.order_index
-      })
-    })
-
-    // Persist each order change — use Promise.all so we can detect silent failures
-    const savePromises = updates.map(({ id, order_index }) => {
-      const c = effectiveLocalColumns.find(x => x.id === id)
-      if (!c) return Promise.resolve()
-      return adminApi.updateColumn(effectiveTc, id, { ...c, order_index })
-    })
-    Promise.all(savePromises).catch(e => {
-      alert('Failed to save field order: ' + (e?.response?.data?.detail || e?.message || 'Unknown error'))
-    })
-    setNeedsRegen(true)
-  }, [grouped, effectiveLocalColumns, effectiveTc, activeTab])
+    _persistReorder(buildGlobalOrder(sec, secFields))
+  }, [grouped, effectiveLocalColumns, effectiveTc, activeTab, sections])
 
   // ── Bulk sort fields in a section by admin-assigned numbers ──────────────
   const handleBulkSort = useCallback((sectionName, orderedIds) => {
-    const sec = sectionName
     const secFields = orderedIds.map(id => effectiveLocalColumns.find(c => c.id === id)).filter(Boolean)
-    const setter = activeTab === 'LINES' ? setLinesLocalColumns : setLocalColumns
-    setter(prev => {
-      const updatedMap = Object.fromEntries(
-        secFields.map((f, i) => [f.id, { ...f, order_index: i * 10 }])
-      )
-      return prev
-        .map(c => updatedMap[c.id] !== undefined ? updatedMap[c.id] : c)
-        .sort((a, b) => {
-          if ((a.section_name || 'Details') !== (b.section_name || 'Details')) return 0
-          return a.order_index - b.order_index
-        })
-    })
-    Promise.all(
-      secFields.map((f, i) => adminApi.updateColumn(effectiveTc, f.id, { ...f, order_index: i * 10 }))
-    ).catch(e => alert('Failed to save field order: ' + (e?.response?.data?.detail || e?.message || 'Unknown error')))
-    setNeedsRegen(true)
-  }, [effectiveLocalColumns, effectiveTc, activeTab])
+    _persistReorder(buildGlobalOrder(sectionName, secFields))
+  }, [effectiveLocalColumns, effectiveTc, activeTab, sections])
 
   // ── Move field to another section ─────────────────────────────────────────
   const handleMoveToSection = async (colId, newSection) => {
@@ -1139,6 +1132,36 @@ export default function FormBuilder() {
     clearDragState()
   }
 
+  // Persist a single global order_index sequence across the whole form, following the
+  // current section display order and each section's current visual order. Keeps section
+  // order + within-section order stable so deleting a field never reshuffles arrangement.
+  const persistGlobalOrder = async () => {
+    const bySection = {}
+    effectiveLocalColumns.forEach(c => {
+      const s = c.section_name || 'Details'
+      ;(bySection[s] = bySection[s] || []).push(c)
+    })
+    Object.values(bySection).forEach(arr =>
+      arr.sort((a, b) => (a.order_index - b.order_index) || (a.id - b.id))
+    )
+    const secList = [...sections, ...Object.keys(bySection).filter(s => !sections.includes(s))]
+    const ordered = []
+    secList.forEach(s => (bySection[s] || []).forEach(c => ordered.push(c)))
+
+    const changed = []
+    ordered.forEach((c, i) => {
+      const oi = (i + 1) * 10
+      if (c.order_index !== oi) changed.push({ c, oi })
+    })
+    if (changed.length) {
+      await Promise.all(
+        changed.map(({ c, oi }) => adminApi.updateColumn(effectiveTc, c.id, { ...c, order_index: oi }))
+      )
+    }
+    qc.invalidateQueries(['admin-table', effectiveTc])
+    setNeedsRegen(true)
+  }
+
   const handleDrop = async (targetId) => {
     const dragging = draggingIdRef.current
     if (!dragging) { clearDragState(); return }
@@ -1164,21 +1187,12 @@ export default function FormBuilder() {
       // Cross-section move
       await handleSaveField(dragging, { section_name: dropCol.section_name || 'Details' })
     } else {
-      // Same section: visual reorder already done — persist current order to server
-      const sec     = dragCol.section_name || 'Details'
-      const secCols = effectiveLocalColumns
-        .filter(c => (c.section_name || 'Details') === sec)
-        .sort((a, b) => (a.order_index - b.order_index) || (a.id - b.id))
-
+      // Same section reorder — persist a GLOBAL renumber (section-by-section in display
+      // order) so section order + within-section order stay stable and never reshuffle
+      // when a field is later deleted. Per-section 0-based scales collide across sections.
       setSaving(dragging)
       try {
-        await Promise.all(
-          secCols.map((c, i) =>
-            adminApi.updateColumn(effectiveTc, c.id, { ...c, order_index: i * 10 })
-          )
-        )
-        qc.invalidateQueries(['admin-table', effectiveTc])
-        setNeedsRegen(true)
+        await persistGlobalOrder()
       } catch (e) {
         alert('Failed to save field order: ' + (e?.response?.data?.detail || e?.message || 'Unknown'))
         if (dragSnapshotRef.current) setEffectiveLocalColumns(dragSnapshotRef.current)
@@ -1406,6 +1420,7 @@ export default function FormBuilder() {
     list_show_ref:      tableData?.list_show_ref     ?? true,
     list_show_status:   tableData?.list_show_status  ?? true,
     list_show_date:     tableData?.list_show_date    ?? true,
+    list_wrap:          tableData?.list_wrap         ?? true,
     list_page_size:     tableData?.list_page_size    ?? 100,
     list_show_sr_no:    tableData?.list_show_sr_no   ?? true,
   })
@@ -1433,6 +1448,7 @@ export default function FormBuilder() {
       list_show_ref:      tableData.list_show_ref     ?? true,
       list_show_status:   tableData.list_show_status  ?? true,
       list_show_date:     tableData.list_show_date    ?? true,
+      list_wrap:          tableData.list_wrap         ?? true,
       list_page_size:     tableData.list_page_size    ?? 100,
       list_show_sr_no:    tableData.list_show_sr_no   ?? true,
     })
@@ -1937,6 +1953,19 @@ export default function FormBuilder() {
                           </button>
                         ))}
                       </div>
+                    </div>
+
+                    {/* Cell text wrapping (form-level default) */}
+                    <div className="mb-3">
+                      <label className="text-xs text-slate-600 font-medium block mb-1.5">Cell Text</label>
+                      <button type="button"
+                        onClick={() => setThemeForm(f => ({ ...f, list_wrap: !f.list_wrap }))}
+                        className={`w-full py-1.5 text-xs rounded-lg font-medium border transition-colors flex items-center justify-center gap-1.5 ${themeForm.list_wrap ? 'bg-violet-600 text-white border-violet-600' : 'bg-white text-slate-600 border-slate-200 hover:border-violet-300'}`}>
+                        <span>{themeForm.list_wrap ? '✓' : ''}</span> Wrap long text
+                      </button>
+                      <p className="text-[10px] text-slate-400 mt-1 leading-snug">
+                        Form-level default. Off = whole table stays single-line (scrolls sideways). A field can still turn its own wrap off in the field's Display tab.
+                      </p>
                     </div>
 
                     {/* Records Per Page */}

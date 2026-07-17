@@ -364,7 +364,9 @@ function GroupHeader({ groupName, policy, satisfied }) {
 // DocChecklistPanel (main export)
 // ---------------------------------------------------------------------------
 
-export function DocChecklistPanel({ tableCode, recordId, currentStage, readOnly = false, docTypeCode, hideHeader = false, pendingFiles = {}, onPendingFile, onMandatoryStatus }) {
+const _EMPTY_PENDING = {}   // stable reference so an omitted prop doesn't change every render
+
+export function DocChecklistPanel({ tableCode, recordId, currentStage, readOnly = false, docTypeCode, hideHeader = false, pendingFiles = _EMPTY_PENDING, onPendingFile, onMandatoryStatus }) {
   const {
     data: rules = [],
     isLoading: loadingRules,
@@ -411,7 +413,9 @@ export function DocChecklistPanel({ tableCode, recordId, currentStage, readOnly 
     return false
   }).length
 
-  // Notify parent of mandatory coverage whenever it changes
+  // Notify parent of mandatory coverage — only when the value actually changes,
+  // so an unstable prop reference can't trigger an infinite setState loop.
+  const _lastStatusRef = React.useRef(null)
   React.useEffect(() => {
     if (!onMandatoryStatus) return
     const missingRules = mandatory.filter(r => {
@@ -420,11 +424,15 @@ export function DocChecklistPanel({ tableCode, recordId, currentStage, readOnly 
       if (!recordId && pendingFiles[r.id]) return false
       return true
     })
-    onMandatoryStatus({
+    const next = {
       ok: missingRules.length === 0,
       missing: missingRules.length,
       names: missingRules.map(r => r.document_name),
-    })
+    }
+    const sig = JSON.stringify(next)
+    if (_lastStatusRef.current === sig) return  // no change → don't update parent
+    _lastStatusRef.current = sig
+    onMandatoryStatus(next)
   }, [rules, uploads, pendingFiles, recordId]) // eslint-disable-line
 
   const isGroupSatisfied = (g) => {

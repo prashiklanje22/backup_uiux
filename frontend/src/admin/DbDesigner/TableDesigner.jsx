@@ -6,7 +6,7 @@ import {
   Plus, Search, X, ChevronLeft, Database, Table2, Copy, Check,
   Columns, Hash, ToggleLeft, Calendar, Type, ArrowUpDown, Loader2,
   PenSquare, Rows, Filter, AlignLeft, FunctionSquare,
-  Trash2, Key, Zap, Link,
+  Trash2, Key, Zap, Link, Lock,
 } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -1120,11 +1120,28 @@ function IndexManager({ tableName, existingCols }) {
 
 const COMMON_COL_SET = new Set(['id','tenant_id','entity_id','branch_id','is_active','created_at','updated_at','created_by','updated_by'])
 
-function EditableColumnRow({ tableName, col }) {
+// Physical datatypes editable in DB Designer (ENCRYPTED is a form-field concept, not a physical type)
+const EDIT_DATA_TYPES = ['VARCHAR','TEXT','INTEGER','NUMERIC','BOOLEAN','DATE','TIMESTAMP']
+const pgToLogical = (pg) => {
+  const t = (pg || '').toLowerCase()
+  if (t.includes('character varying') || t === 'varchar' || t.includes('char')) return 'VARCHAR'
+  if (t === 'text') return 'TEXT'
+  if (t === 'integer' || t === 'bigint' || t === 'smallint') return 'INTEGER'
+  if (t === 'numeric' || t.includes('numeric') || t === 'double precision' || t === 'real') return 'NUMERIC'
+  if (t === 'boolean') return 'BOOLEAN'
+  if (t === 'date') return 'DATE'
+  if (t.startsWith('timestamp')) return 'TIMESTAMP'
+  return 'VARCHAR'
+}
+
+function EditableColumnRow({ tableName, col, rowCount = 0 }) {
   const qc = useQueryClient()
+  const origType = pgToLogical(col.data_type)
   const [nullable, setNullable] = useState(col.is_nullable === 'YES')
   const [defVal, setDefVal]     = useState(col.column_default || '')
+  const [dtype, setDtype]       = useState(origType)
   const [dirty, setDirty]       = useState(false)
+  const typeLocked = rowCount > 0
 
   const mut = useMutation({
     mutationFn: payload => dbDesignerApi.modifyColumn(tableName, col.column_name, payload),
@@ -1146,17 +1163,32 @@ function EditableColumnRow({ tableName, col }) {
       if (defVal === '') payload.drop_default = true
       else payload.default_value = defVal
     }
+    if (dtype !== origType) payload.data_type = dtype
     mut.mutate(payload)
   }
 
   return (
     <div className="grid grid-cols-12 gap-2 px-4 py-2.5 items-center border-b border-blue-50 hover:bg-blue-50/20 transition-colors">
-      <div className="col-span-4">
+      <div className="col-span-3">
         <p className="text-[11px] font-mono font-semibold text-slate-600 truncate">{col.column_name}</p>
         <p className="text-[9px] text-slate-400 truncate">{col.data_type}</p>
       </div>
+      {/* Datatype */}
+      <div className="col-span-2">
+        {typeLocked ? (
+          <span className="text-[10px] text-slate-400 inline-flex items-center gap-1" title={`Table has ${rowCount} row(s) — datatype locked. Clear data to change type.`}>
+            <Lock className="h-3 w-3" /> {dtype}
+          </span>
+        ) : (
+          <select value={dtype}
+            onChange={e => { setDtype(e.target.value); setDirty(true) }}
+            className="w-full text-[10px] px-1.5 py-1 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-blue-300 font-mono">
+            {EDIT_DATA_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+          </select>
+        )}
+      </div>
       {/* Nullable toggle */}
-      <div className="col-span-3 flex items-center gap-1.5">
+      <div className="col-span-2 flex items-center gap-1.5">
         <button type="button"
           onClick={() => { setNullable(v => !v); setDirty(true) }}
           className="w-8 h-4 rounded-full transition-all relative flex-shrink-0"
@@ -1187,7 +1219,7 @@ function EditableColumnRow({ tableName, col }) {
   )
 }
 
-function EditableColumnList({ tableName, existingCols }) {
+function EditableColumnList({ tableName, existingCols, rowCount = 0 }) {
   const userCols = (existingCols || []).filter(c => !COMMON_COL_SET.has(c.column_name))
   if (userCols.length === 0) return null
   return (
@@ -1198,17 +1230,23 @@ function EditableColumnList({ tableName, existingCols }) {
         <span className="text-[9px] font-semibold text-blue-600 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full ml-1">
           {userCols.length} column{userCols.length !== 1 ? 's' : ''}
         </span>
-        <span className="text-[9px] font-normal text-slate-400 ml-1">— toggle nullable or change default, then click ✓</span>
+        <span className="text-[9px] font-normal text-slate-400 ml-1">— toggle nullable, change default or datatype, then click ✓</span>
       </label>
+      {rowCount > 0 && (
+        <p className="text-[10px] text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mb-2 inline-flex items-center gap-1.5">
+          <Lock className="h-3 w-3" /> Table has {rowCount.toLocaleString()} row(s) — datatype editing is locked. Nullable &amp; default can still change.
+        </p>
+      )}
       <div className="rounded-xl overflow-hidden border border-blue-300 bg-white shadow-sm">
         <div className="grid grid-cols-12 gap-2 px-4 py-2 bg-blue-100 border-b border-blue-200 text-[9px] font-bold text-blue-700 uppercase tracking-widest">
-          <div className="col-span-4">Column</div>
-          <div className="col-span-3">Nullable</div>
+          <div className="col-span-3">Column</div>
+          <div className="col-span-2">Datatype</div>
+          <div className="col-span-2">Nullable</div>
           <div className="col-span-4">Default</div>
           <div className="col-span-1" />
         </div>
         {userCols.map(col => (
-          <EditableColumnRow key={col.column_name} tableName={tableName} col={col} />
+          <EditableColumnRow key={col.column_name} tableName={tableName} col={col} rowCount={rowCount} />
         ))}
       </div>
     </div>
@@ -1217,7 +1255,7 @@ function EditableColumnList({ tableName, existingCols }) {
 
 // ─── Table Editor ─────────────────────────────────────────────────────────────
 
-function TableEditor({ tableName: editTableName, existingCols, fields, onSave, onBack, onDrop, isSaving, allTables = [] }) {
+function TableEditor({ tableName: editTableName, existingCols, rowCount = 0, fields, onSave, onBack, onDrop, isSaving, allTables = [] }) {
   const isEdit = !!editTableName
   const [name, setName] = useState(editTableName || '')
   const [columns, setColumns] = useState([])
@@ -1432,7 +1470,7 @@ function TableEditor({ tableName: editTableName, existingCols, fields, onSave, o
 
               {/* Existing columns (editable) — sits right after New Columns to Add */}
               {isEdit && existingCols?.length > 0 && (
-                <EditableColumnList tableName={editTableName} existingCols={existingCols} />
+                <EditableColumnList tableName={editTableName} existingCols={existingCols} rowCount={rowCount} />
               )}
 
               {/* Computed columns — only for create mode */}
@@ -1635,6 +1673,7 @@ export default function TableDesigner({ onDesignChange }) {
       <TableEditor
         tableName={view === 'edit' ? editTableName : null}
         existingCols={existingColsData?.columns}
+        rowCount={existingColsData?.row_count ?? 0}
         fields={fields}
         onSave={handleSave}
         onBack={() => { setView('list'); setEditTN(null) }}

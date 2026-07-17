@@ -127,6 +127,9 @@ class ColumnCreate(BaseModel):
     field_icon:          Optional[str]   = None   # Lucide icon name shown in the field label (e.g. "Tag", "UserCircle")
     ui_widget:           Optional[str]   = None   # EMAIL|MOBILE|URL|PASSWORD|COLOR|DATETIME|TIME|RANGE|TOGGLE|RADIO
     source_table:        Optional[str]   = None   # tb_ table this column comes from (TABLE-source forms)|CHECKBOX
+    list_wrap:           bool            = True   # wrap long cell text in the list
+    bool_true_label:     Optional[str]   = None   # BOOLEAN col: text shown when true
+    bool_false_label:    Optional[str]   = None   # BOOLEAN col: text shown when false
 
 
 # ─── Lookup endpoints ──────────────────────────────────────────────────────────
@@ -620,6 +623,7 @@ async def update_table_theme(
     if "list_show_ref"      in payload: t.list_show_ref      = bool(payload["list_show_ref"])
     if "list_show_status"   in payload: t.list_show_status   = bool(payload["list_show_status"])
     if "list_show_date"     in payload: t.list_show_date     = bool(payload["list_show_date"])
+    if "list_wrap"          in payload: t.list_wrap          = bool(payload["list_wrap"])
     if "list_page_size"     in payload: t.list_page_size     = int(payload["list_page_size"]) if payload["list_page_size"] else None
     if "list_show_sr_no"    in payload: t.list_show_sr_no    = bool(payload["list_show_sr_no"])
     await db.commit()
@@ -794,6 +798,7 @@ async def update_column(
         "TOGGLE":    "BOOLEAN",
         "RADIO":     "VARCHAR(255)",
         "CHECKBOX":  "BOOLEAN",
+        "ENCRYPTED": "TEXT",
     }
     print(f"[update_column] old={old_data_type!r} new={col.data_type!r} table={physical_table} col={col.column_code}", flush=True)
     if old_data_type != col.data_type and col.data_type in PG_TYPE_MAP:
@@ -975,6 +980,7 @@ def _table_to_dict(t: CfgGenTable) -> dict:
         "list_show_ref":      getattr(t, 'list_show_ref',    True)  if getattr(t, 'list_show_ref',    None) is not None else True,
         "list_show_status":   getattr(t, 'list_show_status', True)  if getattr(t, 'list_show_status', None) is not None else True,
         "list_show_date":     getattr(t, 'list_show_date',   True)  if getattr(t, 'list_show_date',   None) is not None else True,
+        "list_wrap":          getattr(t, 'list_wrap',        True)  if getattr(t, 'list_wrap',        None) is not None else True,
         "list_page_size":     getattr(t, 'list_page_size',   None),
         "list_show_sr_no":    getattr(t, 'list_show_sr_no',  True)  if getattr(t, 'list_show_sr_no', None) is not None else True,
         "order_index":      t.order_index,
@@ -1054,6 +1060,9 @@ def _col_to_dict(c: CfgGenColumn) -> dict:
         "field_icon":        getattr(c, 'field_icon', None) or None,
         "ui_widget":         getattr(c, 'ui_widget', None) or None,
         "source_table":      getattr(c, 'source_table', None) or None,
+        "list_wrap":         getattr(c, 'list_wrap', True) if getattr(c, 'list_wrap', True) is not None else True,
+        "bool_true_label":   getattr(c, 'bool_true_label', None) or None,
+        "bool_false_label":  getattr(c, 'bool_false_label', None) or None,
         "created_at":        c.created_at.isoformat() if c.created_at else None,
     }
 

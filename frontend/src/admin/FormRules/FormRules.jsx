@@ -463,21 +463,30 @@ function RuleRow({ rule, onEdit, onDelete, onToggle }) {
 // ── Form Picker ───────────────────────────────────────────────────────────────
 function FormPicker({ forms, activeFormCode, onSelect }) {
   const [search, setSearch] = useState('')
+  const [moduleFilter, setModuleFilter] = useState('')   // '' = all modules
+
+  const modLabel = (f) => f.module_name || inferModule(f.display_name)
+
+  // Distinct module list for the filter dropdown
+  const moduleOptions = useMemo(() => {
+    const s = new Set(forms.map(modLabel))
+    return [...s].sort((a, b) => a.localeCompare(b))
+  }, [forms])
 
   const filtered = useMemo(() => {
-    if (!search.trim()) return forms
-    const q = search.toLowerCase()
-    return forms.filter(f =>
-      f.display_name.toLowerCase().includes(q) ||
-      f.table_code.toLowerCase().includes(q)
-    )
-  }, [forms, search])
+    const q = search.trim().toLowerCase()
+    return forms.filter(f => {
+      if (moduleFilter && modLabel(f) !== moduleFilter) return false
+      if (!q) return true
+      return f.display_name.toLowerCase().includes(q) || f.table_code.toLowerCase().includes(q)
+    })
+  }, [forms, search, moduleFilter])
 
-  // Group by first word as module
+  // Group by module
   const groups = useMemo(() => {
     const g = {}
     filtered.forEach(f => {
-      const mod = inferModule(f.display_name)
+      const mod = modLabel(f)
       if (!g[mod]) g[mod] = []
       g[mod].push(f)
     })
@@ -520,6 +529,20 @@ function FormPicker({ forms, activeFormCode, onSelect }) {
               <Filter className="h-3 w-3" />
             </button>
           )}
+        </div>
+        {/* Module filter */}
+        <div className="relative mt-2">
+          <Filter className="absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
+          <select
+            className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-400 bg-slate-50 appearance-none"
+            value={moduleFilter}
+            onChange={e => setModuleFilter(e.target.value)}
+          >
+            <option value="">All modules ({forms.length})</option>
+            {moduleOptions.map(m => (
+              <option key={m} value={m}>{m}</option>
+            ))}
+          </select>
         </div>
       </div>
 

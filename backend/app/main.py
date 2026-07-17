@@ -89,6 +89,9 @@ async def seed_initial_data():
             "CREATE TABLE IF NOT EXISTS doc_uploads (id SERIAL PRIMARY KEY, table_code VARCHAR(100) NOT NULL, record_id INTEGER NOT NULL, checklist_id INTEGER REFERENCES cfg_doc_checklist(id) ON DELETE SET NULL, file_name VARCHAR(255) NOT NULL, original_name VARCHAR(255) NOT NULL, file_path TEXT NOT NULL, file_size BIGINT NOT NULL, file_type VARCHAR(20) NOT NULL, file_hash VARCHAR(64), uploaded_by INTEGER, uploaded_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(), verification_status VARCHAR(20) DEFAULT 'PENDING', verified_by INTEGER, verified_at TIMESTAMP WITH TIME ZONE, verification_remarks TEXT)",
             # ── Phase 2: Doc Types Library ───────────────────────────────────────
             "CREATE TABLE IF NOT EXISTS cfg_doc_types (id SERIAL PRIMARY KEY, doc_type_code VARCHAR(50) UNIQUE NOT NULL, doc_type_name VARCHAR(200) NOT NULL, description TEXT, compress_on_upload BOOLEAN DEFAULT FALSE, compression_level VARCHAR(20) DEFAULT 'LIGHT', keep_original BOOLEAN DEFAULT TRUE, allowed_formats JSONB, max_size_mb FLOAT DEFAULT 10.0, is_active BOOLEAN DEFAULT TRUE, sort_order INTEGER DEFAULT 0, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(), updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW())",
+            # ── Document encryption at rest ─────────────────────────────────────
+            "ALTER TABLE cfg_doc_types ADD COLUMN IF NOT EXISTS encrypt_on_upload BOOLEAN DEFAULT FALSE",
+            "ALTER TABLE doc_uploads ADD COLUMN IF NOT EXISTS is_encrypted BOOLEAN DEFAULT FALSE",
             # ── Phase 2: inbox_mode on workflows ────────────────────────────────
             "ALTER TABLE cfg_workflows ADD COLUMN IF NOT EXISTS inbox_mode BOOLEAN DEFAULT FALSE",
             # ── Phase 2: SLA on workflow stages ─────────────────────────────────
@@ -273,6 +276,11 @@ ON CONFLICT DO NOTHING""",
             "ALTER TABLE cfg_gen_tables  ADD COLUMN IF NOT EXISTS source_tables JSON        DEFAULT NULL",
             "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS source_table  VARCHAR(100) DEFAULT NULL",
             "ALTER TABLE cfg_gen_tables  ADD COLUMN IF NOT EXISTS display_sql_mapping JSONB DEFAULT NULL",
+            # ── List display: per-column wrap + boolean labels ───────────────────
+            "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS list_wrap BOOLEAN DEFAULT TRUE",
+            "ALTER TABLE cfg_gen_tables  ADD COLUMN IF NOT EXISTS list_wrap BOOLEAN DEFAULT TRUE",
+            "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS bool_true_label VARCHAR(50)",
+            "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS bool_false_label VARCHAR(50)",
             # ── Budget masters (account_heads, program_categories) are now custom
             #    masters — master_account_heads / master_program_categories —
             #    seeded via /admin/seed/budget-masters, not created here.

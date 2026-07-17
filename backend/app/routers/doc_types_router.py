@@ -21,6 +21,7 @@ class DocTypeCreate(BaseModel):
     compress_on_upload: bool = False
     compression_level: str = "LIGHT"
     keep_original: bool = True
+    encrypt_on_upload: bool = False
     allowed_formats: Optional[List[str]] = None
     max_size_mb: float = 10.0
     is_active: bool = True
@@ -34,6 +35,7 @@ class DocTypeUpdate(BaseModel):
     compress_on_upload: bool = False
     compression_level: str = "LIGHT"
     keep_original: bool = True
+    encrypt_on_upload: bool = False
     allowed_formats: Optional[List[str]] = None
     max_size_mb: float = 10.0
     is_active: bool = True
@@ -52,6 +54,7 @@ def _dt(row: CfgDocType) -> dict:
         "compress_on_upload": row.compress_on_upload,
         "compression_level": row.compression_level,
         "keep_original":     row.keep_original,
+        "encrypt_on_upload": getattr(row, "encrypt_on_upload", False),
         "allowed_formats":   row.allowed_formats or [],
         "max_size_mb":       row.max_size_mb,
         "is_active":         row.is_active,
@@ -99,6 +102,7 @@ async def create_doc_type(
         compress_on_upload=payload.compress_on_upload,
         compression_level=payload.compression_level,
         keep_original=payload.keep_original,
+        encrypt_on_upload=payload.encrypt_on_upload,
         allowed_formats=payload.allowed_formats,
         max_size_mb=payload.max_size_mb,
         is_active=payload.is_active,
@@ -132,6 +136,7 @@ async def update_doc_type(
     dt.compress_on_upload = payload.compress_on_upload
     dt.compression_level = payload.compression_level
     dt.keep_original = payload.keep_original
+    dt.encrypt_on_upload = payload.encrypt_on_upload
     dt.allowed_formats = payload.allowed_formats
     dt.max_size_mb = payload.max_size_mb
     dt.is_active = payload.is_active

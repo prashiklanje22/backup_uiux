@@ -619,7 +619,7 @@ const MASTER_CONFIGS = {
         ),
       },
       {
-        key: 'department_id', label: 'Department', type: 'api-select', nullable: true,
+        key: 'department_id', label: 'Department', type: 'api-select', required: true,
         queryKey: 'offices-dept-select',
         fetchFn: () => masterCrudApi.listDepartments().then(rows =>
           rows.map(d => ({ value: String(d.id), label: `${d.dept_code} — ${d.dept_name}` }))

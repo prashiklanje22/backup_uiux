@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     # Generate with: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
     FIELD_ENCRYPTION_KEY: str = ""
 
+    # Document-file encryption at rest (Fernet). Falls back to FIELD_ENCRYPTION_KEY if blank.
+    DOC_ENCRYPTION_KEY: str = ""
+
     # Redis
     REDIS_ENABLED: bool = False
     REDIS_URL: str = "redis://localhost:6379/0"

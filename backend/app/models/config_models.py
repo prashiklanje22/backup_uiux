@@ -54,6 +54,7 @@ class CfgGenTable(Base):
     list_show_ref:      Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)      # show Reference column in list
     list_show_status:   Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)      # show Status column in list
     list_show_date:     Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)      # show Date column in list
+    list_wrap:          Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)      # form-level default: wrap long cell text in list
     list_page_size:     Mapped[Optional[int]]  = mapped_column(Integer,  nullable=True)     # rows per page (null = 100)
     list_show_sr_no:    Mapped[Optional[bool]] = mapped_column(Boolean,  nullable=True)     # show Sr No column in list
     # ── FILTER_GRID layout config ─────────────────────────────────────────────
@@ -137,6 +138,10 @@ class CfgGenColumn(Base):
     field_icon:        Mapped[Optional[str]] = mapped_column(String(50), nullable=True)  # Lucide icon name shown in the field label (e.g. "Tag", "UserCircle")
     ui_widget:         Mapped[Optional[str]] = mapped_column(String(30), nullable=True)  # EMAIL|MOBILE|URL|PASSWORD|COLOR|DATETIME|TIME|RANGE|TOGGLE|RADIO
     source_table:      Mapped[Optional[str]] = mapped_column(String(100), nullable=True)  # tb_ table this column comes from (TABLE-source forms)
+    # ── List (table) display config ───────────────────────────────────────────
+    list_wrap:         Mapped[bool] = mapped_column(Boolean, default=True)   # wrap long cell text in the list (False = single-line, truncate)
+    bool_true_label:   Mapped[Optional[str]] = mapped_column(String(50), nullable=True)  # BOOLEAN col: text shown when true  (default "Yes")
+    bool_false_label:  Mapped[Optional[str]] = mapped_column(String(50), nullable=True)  # BOOLEAN col: text shown when false (default "No")
     created_at: Mapped[DateTime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -469,6 +474,7 @@ class CfgDocType(Base):
     compress_on_upload: Mapped[bool] = mapped_column(Boolean, default=False)
     compression_level: Mapped[str] = mapped_column(String(20), default='LIGHT')  # LIGHT / MEDIUM / AGGRESSIVE
     keep_original: Mapped[bool] = mapped_column(Boolean, default=True)
+    encrypt_on_upload: Mapped[bool] = mapped_column(Boolean, default=False)  # encrypt file bytes at rest (Fernet)
     # File rules
     allowed_formats: Mapped[Optional[list]] = mapped_column(JSONB, nullable=True)  # ['pdf', 'jpg', ...]
     max_size_mb: Mapped[float] = mapped_column(Float, default=10.0)

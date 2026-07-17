@@ -15,12 +15,14 @@ router = APIRouter(prefix="/db-designer", tags=["DB Designer"])
 
 DATA_TYPE_SQL: dict[str, str] = {
     "CHAR":      "VARCHAR(255)",
+    "VARCHAR":   "VARCHAR(255)",
     "TEXT":      "TEXT",
     "NUMERIC":   "NUMERIC(18,4)",
     "INTEGER":   "INTEGER",
     "BOOLEAN":   "BOOLEAN DEFAULT FALSE",
     "DATE":      "DATE",
     "TIMESTAMP": "TIMESTAMP WITH TIME ZONE",
+    "ENCRYPTED": "TEXT",
 }
 
 COMMON_COL_NAMES = {"id", "tenant_id", "entity_id", "branch_id", "is_active",
@@ -73,7 +75,12 @@ async def get_table_columns(
         ORDER BY ordinal_position
     """), {"t": table_name})
     cols = [dict(r._mapping) for r in result.all()]
-    return {"table_name": table_name, "columns": cols}
+    # Row count — datatype edits are only allowed on empty tables
+    try:
+        row_count = (await db.execute(text(f'SELECT COUNT(*) FROM "{table_name}"'))).scalar() or 0
+    except Exception:
+        row_count = 0
+    return {"table_name": table_name, "columns": cols, "row_count": int(row_count)}
 
 
 class ComputedColumnIn(BaseModel):
@@ -378,6 +385,7 @@ class ModifyColumnIn(BaseModel):
     is_nullable: Optional[bool] = None
     default_value: Optional[str] = None
     drop_default: bool = False
+    data_type: Optional[str] = None   # logical type (VARCHAR/INTEGER/…); only allowed on empty tables
 
 
 @router.patch("/tables/{table_name}/columns/{col_name}")
@@ -391,6 +399,20 @@ async def modify_column(
     if col_name in COMMON_COL_NAMES:
         raise HTTPException(400, f"Cannot modify system column '{col_name}'")
     statements = []
+    # ── Datatype change — only when the table is empty ────────────────────────
+    if payload.data_type:
+        row_count = (await db.execute(text(f'SELECT COUNT(*) FROM "{table_name}"'))).scalar() or 0
+        if row_count > 0:
+            raise HTTPException(
+                400,
+                f"Cannot change data type: table has {row_count} row(s). "
+                f"Datatype edits are only allowed while the table is empty."
+            )
+        new_sql = DATA_TYPE_SQL.get(payload.data_type, payload.data_type).split(" DEFAULT ")[0]
+        statements.append(
+            f'ALTER TABLE "{table_name}" ALTER COLUMN "{col_name}" TYPE {new_sql} '
+            f'USING "{col_name}"::text::{new_sql}'
+        )
     if payload.is_nullable is not None:
         if payload.is_nullable:
             statements.append(f'ALTER TABLE "{table_name}" ALTER COLUMN "{col_name}" DROP NOT NULL')

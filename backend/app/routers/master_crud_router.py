@@ -185,7 +185,7 @@ class OfficeIn(BaseModel):
     office_name:     str
     office_type:     Optional[str] = None
     parent_office_id: Optional[int] = None
-    department_id:   Optional[int] = None
+    department_id:   int
     ddo_code:        Optional[str] = None
     treasury_unit:   Optional[str] = None
     address:         Optional[str] = None

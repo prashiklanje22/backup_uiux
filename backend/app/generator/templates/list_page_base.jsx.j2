@@ -350,7 +350,7 @@ export function {{ class_name }}ListPageBase({ extraFilters, extraActions, extra
                     </td>
 {% endif %}
 {% for col in list_columns %}
-                    <td className="px-4 {{ row_py }} text-sm text-slate-700">
+                    <td className="px-4 {{ row_py }} text-sm text-slate-700{{ ' whitespace-nowrap' if not (table.list_wrap and col.list_wrap) else '' }}">
 {% if col.ref_type == 'MASTER' and col.ref_target %}
                       <LookupLabel refType="MASTER" refTarget="{{ col.ref_target }}" id={row.{{ col.column_code }}}{{ ' displayFields="' + col.ref_display + '"' if col.ref_display else '' }} />
 {% elif col.ref_type == 'FORM' and col.ref_target %}
@@ -365,9 +365,9 @@ export function {{ class_name }}ListPageBase({ extraFilters, extraActions, extra
                       <span className="font-medium tabular-nums">{row.{{ col.column_code }} != null ? Number(row.{{ col.column_code }}).toLocaleString('en-IN') : '—'}</span>
 {% elif col.data_type == 'BOOLEAN' %}
                       {row.{{ col.column_code }} === true
-                        ? <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full ring-1 ring-emerald-200"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />Yes</span>
+                        ? <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full ring-1 ring-emerald-200"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />{{ col.bool_true_label or 'Yes' }}</span>
                         : row.{{ col.column_code }} === false
-                        ? <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full ring-1 ring-slate-200"><span className="w-1.5 h-1.5 rounded-full bg-slate-400" />No</span>
+                        ? <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full ring-1 ring-slate-200"><span className="w-1.5 h-1.5 rounded-full bg-slate-400" />{{ col.bool_false_label or 'No' }}</span>
                         : <span className="text-slate-300">—</span>}
 {% elif col.data_type == 'EMAIL' %}
                       {row.{{ col.column_code }} ? <a href={`mailto:${row.{{ col.column_code }}}`} className="text-indigo-600 hover:underline text-sm" onClick={e => e.stopPropagation()}>{row.{{ col.column_code }}}</a> : <span className="text-slate-300">—</span>}

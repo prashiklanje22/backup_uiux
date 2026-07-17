@@ -58,6 +58,8 @@ DATATYPE_MAP = {
     "TOGGLE":    {"sql": "BOOLEAN",              "sa": "Boolean",              "mapped": "bool",    "js": "boolean", "nullable_mapped": "Optional[bool]"},
     "RADIO":     {"sql": "VARCHAR(255)",         "sa": "String(255)",          "mapped": "str",     "js": "string",  "nullable_mapped": "Optional[str]"},
     "CHECKBOX":  {"sql": "BOOLEAN",              "sa": "Boolean",              "mapped": "bool",    "js": "boolean", "nullable_mapped": "Optional[bool]"},
+    # ── Encrypted data type — stored as TEXT (Fernet ciphertext); auto-encrypted ──
+    "ENCRYPTED": {"sql": "TEXT",                 "sa": "Text",                 "mapped": "str",     "js": "string",  "nullable_mapped": "Optional[str]"},
 }
 
 # ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -132,6 +134,9 @@ def build_column_context(col: CfgGenColumn) -> dict:
         "is_encrypted":    getattr(col, 'is_encrypted', False) or False,
         "is_readonly":     getattr(col, 'is_readonly',  False) or False,
         "char_case":       getattr(col, 'char_case', None) or None,
+        "list_wrap":       getattr(col, 'list_wrap', True) if getattr(col, 'list_wrap', True) is not None else True,
+        "bool_true_label":  getattr(col, 'bool_true_label',  None) or None,
+        "bool_false_label": getattr(col, 'bool_false_label', None) or None,
         "lov_mapping":     col.lov_mapping or {},
         "group_code":        getattr(col, 'group_code',        None)  or None,
         "group_label":       getattr(col, 'group_label',       None)  or None,
@@ -352,6 +357,7 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
             "list_show_ref":     getattr(table, 'list_show_ref',    None) is not False,
             "list_show_status":  getattr(table, 'list_show_status', None) is not False,
             "list_show_date":    getattr(table, 'list_show_date',   None) is not False,
+            "list_wrap":         getattr(table, 'list_wrap',        None) is not False,
             # FILTER_GRID layout config
             "grid_query_mode":   getattr(table, 'grid_query_mode',  None) or 'STRUCTURED',
             "grid_raw_sql":      getattr(table, 'grid_raw_sql',     None) or '',
@@ -376,7 +382,7 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
         "list_columns":      _build_list_columns(col_contexts, fixed_filter_keys, getattr(table, 'list_columns_order', None)),
         "form_columns":      form_columns_visible,
         "filter_columns":      [c for c in col_contexts if c["is_list_filter"] and c["column_code"] not in fixed_filter_keys],
-        "encrypted_columns":   [c for c in col_contexts if c.get("is_encrypted")],
+        "encrypted_columns":   [c for c in col_contexts if c.get("is_encrypted") or c.get("data_type") == "ENCRYPTED"],
         "has_head_id_col":     has_head_id_col,
         # Variant context
         "is_variant":        is_variant,

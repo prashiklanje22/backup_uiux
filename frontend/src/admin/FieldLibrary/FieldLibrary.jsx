@@ -10,7 +10,7 @@ import CodeGroupPicker from '../shared/CodeGroupPicker'
 
 const DATA_TYPES = [
   'VARCHAR', 'TEXT', 'INTEGER', 'NUMERIC', 'BOOLEAN', 'DATE', 'TIMESTAMP',
-  'EMAIL', 'MOBILE', 'URL', 'PASSWORD', 'COLOR', 'TIME', 'DATETIME', 'RANGE', 'TOGGLE', 'RADIO', 'CHECKBOX',
+  'EMAIL', 'MOBILE', 'URL', 'PASSWORD', 'ENCRYPTED', 'COLOR', 'TIME', 'DATETIME', 'RANGE', 'TOGGLE', 'RADIO', 'CHECKBOX',
 ]
 
 const TYPE_COLORS = {
@@ -21,6 +21,8 @@ const TYPE_COLORS = {
   BOOLEAN:   'bg-pink-50 text-pink-700',
   DATE:      'bg-amber-50 text-amber-700',
   TIMESTAMP: 'bg-orange-50 text-orange-700',
+  ENCRYPTED: 'bg-red-50 text-red-700',
+  PASSWORD:  'bg-red-50 text-red-700',
 }
 
 // â”€â”€â”€ Static Options Row Builder â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

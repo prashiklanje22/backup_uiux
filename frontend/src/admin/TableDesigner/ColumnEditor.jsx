@@ -7,7 +7,7 @@ import CodeGroupPicker from '../shared/CodeGroupPicker'
 
 const DATA_TYPES = [
   'VARCHAR', 'TEXT', 'INTEGER', 'NUMERIC', 'DATE', 'BOOLEAN', 'TIMESTAMP',
-  'EMAIL', 'MOBILE', 'URL', 'PASSWORD', 'COLOR', 'TIME', 'DATETIME', 'RANGE', 'TOGGLE', 'RADIO', 'CHECKBOX',
+  'EMAIL', 'MOBILE', 'URL', 'PASSWORD', 'ENCRYPTED', 'COLOR', 'TIME', 'DATETIME', 'RANGE', 'TOGGLE', 'RADIO', 'CHECKBOX',
 ]
 const REF_TYPES  = [
   { value: '',            label: 'No Reference (plain input)' },

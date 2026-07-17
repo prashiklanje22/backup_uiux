@@ -55,3 +55,4 @@ class DocUpload(Base):
     original_size_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     stored_size_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     compression_applied: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_encrypted: Mapped[bool] = mapped_column(Boolean, default=False)  # file bytes stored encrypted

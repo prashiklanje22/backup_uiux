@@ -24,7 +24,7 @@ class Form{{ class_name }}_{{ grp.model_suffix }}(Base):
 {% endif %}
 {% set ns = namespace(seen=[]) %}
 {% for col in grp.columns %}
-{% if col.column_code not in ns.seen %}
+{% if col.column_code not in ns.seen and not col.exclude_from_save %}
 {% set ns.seen = ns.seen + [col.column_code] %}
 {% if col.actual_db_name != col.column_code %}
     {{ col.column_code }}: Mapped[{{ col.mapped_type }}] = mapped_column({{ col.sa_type }}, name={{ col.actual_db_name | tojson }}{% if not col.is_nullable %}, nullable=False{% endif %})
@@ -73,7 +73,7 @@ class Form{{ class_name }}(Base):
 {% endif %}
 {% set ns = namespace(seen=[]) %}
 {% for col in columns %}
-{% if col.column_code not in ns.seen %}
+{% if col.column_code not in ns.seen and not col.exclude_from_save %}
 {% set ns.seen = ns.seen + [col.column_code] %}
 {% if col.actual_db_name != col.column_code %}
     {{ col.column_code }}: Mapped[{{ col.mapped_type }}] = mapped_column({{ col.sa_type }}, name={{ col.actual_db_name | tojson }}{% if not col.is_nullable %}, nullable=False{% endif %})

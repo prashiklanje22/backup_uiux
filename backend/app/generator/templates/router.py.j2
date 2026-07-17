@@ -372,6 +372,8 @@ async def create_record(
         await db.rollback()
         raise HTTPException(status_code=422, detail=f"Data integrity error: {str(e.orig)[:200]}")
 {% else %}
+    # Drop any keys that aren't real model columns (e.g. display-only / exclude-from-save fields)
+    data = {k: v for k, v in data.items() if k in M.__table__.columns.keys()}
     record = M(**data)
     db.add(record)
     try:

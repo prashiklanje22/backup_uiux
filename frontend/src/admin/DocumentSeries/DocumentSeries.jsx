@@ -591,7 +591,9 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
   const formOptions   = formsForModule.map(f => ({ value: f.form_code, label: f.display_name, hint: f.module_code }))
   const tenantOptions = tenants.map(t => ({ value: String(t.tenant_id), label: `[${t.tenant_code}] ${t.tenant_name}` }))
   const tCodeOptions  = [{ value: '', label: '— None —' }, ...tCodes.map(t => ({ value: t.trans_type_code, label: `${t.trans_type_code} — ${t.trans_type_name}` }))]
-  const columnOptions = formColumns.map(c => ({ value: c.column_code, label: c.column_label, hint: c.column_code }))
+  // Custom field can embed ANY column's value; target column must hold a string
+  const columnOptions     = formColumns.map(c => ({ value: c.column_code, label: c.column_label, hint: c.column_code }))
+  const textColumnOptions = formColumns.filter(c => c.is_text !== false).map(c => ({ value: c.column_code, label: c.column_label, hint: c.column_code }))
 
   // preview
   const preview = buildPreview(form)
@@ -971,12 +973,12 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
               <SearchableSelect
                 value={form.target_column}
                 onChange={v => set('target_column', v)}
-                options={[{ value: '', label: 'Default — record_number' }, ...columnOptions]}
+                options={[{ value: '', label: 'Default — record_number' }, ...textColumnOptions]}
                 placeholder={form.form_code ? 'Default — record_number' : 'Select a form first'}
                 disabled={disabled('target_column') || !form.form_code}
               />
               <p className="text-[11px] text-slate-400 mt-1">
-                The column the generated number is saved into. Leave as default to use the built-in <code className="font-mono">record_number</code> column.
+                The column the generated number is saved into (text columns only). Leave as default to use the built-in <code className="font-mono">record_number</code> column.
               </p>
             </div>
 

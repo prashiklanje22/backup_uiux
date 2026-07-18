@@ -325,45 +325,64 @@ async def list_form_columns(
 ):
     from app.models.config_models import CfgGenColumn
 
-    # 1) Physical string columns (present only once the form's table is generated)
+    # Internal/system columns hidden from both pickers (never meaningful targets)
+    _HIDE = {
+        "id", "created_at", "updated_at", "created_by", "updated_by",
+        "tenant_id", "entity_id", "branch_id",
+    }
+    # Non-text types — a column of one of these CANNOT hold a document number
+    _NON_TEXT_PG  = {
+        "integer", "bigint", "smallint", "numeric", "double precision", "real",
+        "date", "timestamp without time zone", "timestamp with time zone",
+        "time without time zone", "boolean", "json", "jsonb",
+    }
+    _NON_TEXT_CFG = {
+        "INTEGER", "BIGINT", "SMALLINT", "NUMERIC", "DECIMAL", "FLOAT", "DOUBLE",
+        "DATE", "DATETIME", "TIMESTAMP", "TIME", "BOOLEAN", "JSON", "JSONB",
+    }
+
+    # 1) ALL physical columns (present once the form's table is generated)
     table_name = f"form_{form_code}"
     db_cols_result = await db.execute(text("""
         SELECT column_name, data_type
         FROM information_schema.columns
-        WHERE table_schema = 'public'
-          AND table_name   = :tname
-          AND data_type IN ('character varying','text','character','name')
+        WHERE table_schema = 'public' AND table_name = :tname
         ORDER BY ordinal_position
     """), {"tname": table_name})
-    db_cols = {r.column_name: r.data_type for r in db_cols_result.all()}
+    phys_cols = [(r.column_name, r.data_type) for r in db_cols_result.all()]
+    phys_type = {c: dt for c, dt in phys_cols}
 
-    # 2) Configured columns (source of truth — works even before generation)
-    cfg_result = await db.execute(
+    # 2) ALL configured columns (source of truth — works even before generation)
+    cfg_rows = (await db.execute(
         select(CfgGenColumn.column_code, CfgGenColumn.column_label, CfgGenColumn.data_type)
         .where(CfgGenColumn.table_code == form_code)
-    )
-    labels: dict[str, str] = {}
-    cfg_string_cols: dict[str, str] = {}
-    _STRING_TYPES = {"VARCHAR", "TEXT", "STRING", "CHAR", "CHARACTER", "ENCRYPTED"}
-    for r in cfg_result.all():
-        labels[r.column_code] = r.column_label
-        if (r.data_type or "").upper() in _STRING_TYPES:
-            cfg_string_cols[r.column_code] = "VARCHAR"
+    )).all()
+    labels    = {r.column_code: r.column_label for r in cfg_rows}
+    cfg_type  = {r.column_code: (r.data_type or "") for r in cfg_rows}
 
     def _label(col: str) -> str:
         return labels.get(col) or col.replace("_", " ").title()
 
-    # Merge — physical columns first (in table order), then any config-only string
-    # columns not yet materialised. Deduped by column_code.
-    merged: dict[str, str] = {}
-    for col, dt in db_cols.items():
-        merged[col] = "VARCHAR" if dt == "character varying" else "TEXT"
-    for col, dt in cfg_string_cols.items():
-        merged.setdefault(col, dt)
+    def _is_text(col: str) -> bool:
+        pg = phys_type.get(col)
+        if pg is not None:                       # physical type is authoritative
+            return pg.lower() not in _NON_TEXT_PG
+        return cfg_type.get(col, "").upper() not in _NON_TEXT_CFG
+
+    # Ordered union: physical columns first (table order), then config-only columns
+    order: list[str] = [c for c, _ in phys_cols if c not in _HIDE]
+    for r in cfg_rows:
+        if r.column_code not in order and r.column_code not in _HIDE:
+            order.append(r.column_code)
 
     return [
-        {"column_code": col, "column_label": _label(col), "data_type": dt}
-        for col, dt in merged.items()
+        {
+            "column_code":  col,
+            "column_label": _label(col),
+            "data_type":    phys_type.get(col) or cfg_type.get(col) or "VARCHAR",
+            "is_text":      _is_text(col),
+        }
+        for col in order
     ]
 
 

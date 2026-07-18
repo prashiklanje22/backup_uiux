@@ -171,6 +171,7 @@ class DocSeries(Base):
 
     id:                   Mapped[int]            = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     tenant_id:            Mapped[Optional[int]]   = mapped_column(BigInteger, ForeignKey("tenant_master.tenant_id"), nullable=True)
+    series_name:          Mapped[Optional[str]]   = mapped_column(String(100), nullable=True)
     trans_type_code:      Mapped[Optional[str]]   = mapped_column(String(20),  nullable=True)
     form_code:            Mapped[Optional[str]]   = mapped_column(String(50),  nullable=True)
     prefix:               Mapped[str]             = mapped_column(String(20),  nullable=False)

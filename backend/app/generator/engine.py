@@ -366,6 +366,7 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
             "number_prefix":       table.number_prefix or table_code.upper(),
             "db_table_name":       db_table_name,
             "form_type":           form_type,
+            "is_transaction":      bool(getattr(table, 'is_transaction', False)),
             "save_button_position": getattr(table, 'save_button_position', 'BOTTOM') or 'BOTTOM',
             # UI Theme — baked in at generation time (Phase 1)
             "primary_color":     getattr(table, 'primary_color',     None) or '#6366f1',
@@ -841,6 +842,7 @@ async def _generate_subtable(
             "number_prefix":  lines_table_code.upper(),
             "db_table_name":  db_table_name,
             "form_type":      "LINES",
+            "is_transaction": False,
             "source_type":    lines_source_type,
             "source_tables":  lines_source_tables,
             "is_table_source": lines_is_table_src,

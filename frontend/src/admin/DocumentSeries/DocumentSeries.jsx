@@ -10,6 +10,7 @@ import {
 import { docSeriesApi } from '../../core/api/docSeriesApi'
 import client from '../../core/api/client'
 import { useAuth } from '../../core/auth/AuthContext'
+import SearchableSelect from '../../components/SearchableSelect'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -61,6 +62,7 @@ const RESET_LABEL = {
 
 const EMPTY = {
   tenant_id: '',
+  series_name: '',
   trans_type_code: '',
   form_code: '',
   prefix: '',
@@ -116,130 +118,6 @@ function buildPreview(f) {
   if (cf && f.custom_field_position !== 'AFTER_PREFIX') segs.push(cf)
   segs.push(pad)
   return segs.join(sep)
-}
-
-// ─── Searchable select ──────────────────────────────────────────────────────────
-// options: [{ value, label, hint? }]. Drop-in replacement for a native <select>.
-// The panel is portalled to <body> with fixed positioning so it is never clipped
-// by an ancestor's overflow (modal scroll area, cards) and flips up near the
-// viewport bottom.
-function SearchableSelect({ value, onChange, options = [], placeholder = '— Select —', disabled = false, searchable = true }) {
-  const [open, setOpen] = useState(false)
-  const [q, setQ]       = useState('')
-  const [pos, setPos]   = useState(null)   // { left, top?, bottom?, width }
-  const triggerRef      = useRef(null)
-  const panelRef        = useRef(null)
-
-  const PANEL_MAX = 320
-
-  const place = () => {
-    const el = triggerRef.current
-    if (!el) return
-    const r = el.getBoundingClientRect()
-    const spaceBelow = window.innerHeight - r.bottom
-    const openUp = spaceBelow < PANEL_MAX && r.top > spaceBelow
-    setPos({
-      left:  r.left,
-      width: r.width,
-      ...(openUp ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }),
-    })
-  }
-
-  const toggle = () => {
-    if (disabled) return
-    if (!open) { place(); setQ('') }
-    setOpen(o => !o)
-  }
-
-  useEffect(() => {
-    if (!open) return
-    const onDown = e => {
-      if (triggerRef.current?.contains(e.target)) return
-      if (panelRef.current?.contains(e.target)) return
-      setOpen(false)
-    }
-    const reposition = () => place()
-    document.addEventListener('mousedown', onDown)
-    window.addEventListener('resize', reposition)
-    window.addEventListener('scroll', reposition, true)   // capture inner scrolls too
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      window.removeEventListener('resize', reposition)
-      window.removeEventListener('scroll', reposition, true)
-    }
-  }, [open])
-
-  const sel = options.find(o => String(o.value) === String(value))
-  const ql  = q.trim().toLowerCase()
-  const filtered = ql
-    ? options.filter(o =>
-        (o.label || '').toLowerCase().includes(ql) ||
-        (o.hint  || '').toLowerCase().includes(ql) ||
-        String(o.value).toLowerCase().includes(ql))
-    : options
-
-  return (
-    <>
-      <button
-        ref={triggerRef}
-        type="button"
-        disabled={disabled}
-        onClick={toggle}
-        className={`input w-full flex items-center justify-between gap-2 text-left ${disabled ? 'opacity-60 cursor-not-allowed' : ''}`}
-      >
-        <span className={`truncate text-sm ${sel ? 'text-slate-800' : 'text-slate-400'}`}>
-          {sel ? sel.label : placeholder}
-        </span>
-        <ChevronDown className={`h-4 w-4 flex-shrink-0 text-slate-400 transition-transform duration-150 ${open ? 'rotate-180' : ''}`} />
-      </button>
-
-      {open && pos && createPortal(
-        <div
-          ref={panelRef}
-          style={{ position: 'fixed', left: pos.left, width: pos.width, top: pos.top, bottom: pos.bottom, zIndex: 60 }}
-          className="bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden"
-        >
-          {searchable && (
-            <div className="p-2 border-b border-slate-100">
-              <div className="flex items-center gap-2 bg-slate-50 rounded-lg px-2.5 py-1.5">
-                <Search className="h-3.5 w-3.5 text-slate-400 flex-shrink-0" />
-                <input
-                  autoFocus
-                  className="flex-1 bg-transparent text-sm outline-none text-slate-800 placeholder:text-slate-400"
-                  placeholder="Search…"
-                  value={q}
-                  onChange={e => setQ(e.target.value)}
-                />
-                {q && <button type="button" onClick={() => setQ('')}><X className="h-3.5 w-3.5 text-slate-400 hover:text-slate-600" /></button>}
-              </div>
-            </div>
-          )}
-          <div className="max-h-60 overflow-y-auto py-1">
-            {filtered.length === 0 ? (
-              <p className="text-xs text-slate-400 text-center py-3">No matches</p>
-            ) : filtered.map(o => {
-              const active = String(o.value) === String(value)
-              return (
-                <button
-                  key={String(o.value)}
-                  type="button"
-                  onClick={() => { onChange(o.value); setOpen(false); setQ('') }}
-                  className={`w-full text-left px-3 py-2 text-sm flex items-center justify-between gap-2 transition-colors ${active ? 'bg-indigo-50 text-indigo-700' : 'text-slate-700 hover:bg-slate-50'}`}
-                >
-                  <span className="truncate">{o.label}</span>
-                  <span className="flex items-center gap-1.5 flex-shrink-0">
-                    {o.hint && <span className="text-[10px] font-mono text-slate-400">{o.hint}</span>}
-                    {active && <Check className="h-3.5 w-3.5 text-indigo-500" />}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        </div>,
-        document.body,
-      )}
-    </>
-  )
 }
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
@@ -722,6 +600,7 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
     if (editing) {
       setForm({
         tenant_id:            editing.tenant_id || '',
+        series_name:          editing.series_name || '',
         trans_type_code:      editing.trans_type_code || '',
         form_code:            editing.form_code || '',
         prefix:               editing.prefix,
@@ -770,10 +649,13 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
     if (isSuperAdmin && !isEdit && !form.tenant_id) return setErr('Please select a tenant')
     if (!form.form_code) return setErr('Please select a form')
     if (!form.prefix.trim()) return setErr('Prefix is required')
+    if (form.prefix.trim().length > 3) return setErr('Prefix must be at most 3 characters')
     if (!form.reset_period) return setErr('Reset period is required')
     saveMut.mutate({
       ...form,
       form_code:             form.form_code,
+      series_name:           form.series_name?.trim() || null,
+      prefix:                form.prefix.trim(),
       target_column:         form.target_column || null,
       custom_field_code:     form.custom_field_code || null,
       custom_field_position: form.custom_field_code ? form.custom_field_position : null,
@@ -925,18 +807,35 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
               </label>
             </div>
 
-            {/* Module filter */}
+            {/* Series Name */}
+            <div className="col-span-2">
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                Series Name
+              </label>
+              <input
+                type="text"
+                value={form.series_name}
+                onChange={e => set('series_name', e.target.value)}
+                disabled={disabled('series_name')}
+                placeholder="e.g. Budget Estimate Series"
+                className="input w-full"
+              />
+              <p className="text-[11px] text-slate-400 mt-1">Friendly name shown in the Form Designer series dropdown</p>
+            </div>
+
             {/* Prefix */}
             <div>
               <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
                 Prefix <span className="text-red-400">*</span>
+                <span className="ml-1.5 text-[10px] font-normal normal-case text-slate-400">(max 3 chars)</span>
               </label>
               <input
                 type="text"
                 value={form.prefix}
-                onChange={e => set('prefix', e.target.value.toUpperCase())}
+                onChange={e => set('prefix', e.target.value.toUpperCase().slice(0, 3))}
                 disabled={disabled('prefix')}
-                placeholder="e.g. PO, INV, GRN"
+                maxLength={3}
+                placeholder="e.g. PO, INV"
                 className="input w-full font-mono font-bold tracking-widest"
               />
             </div>

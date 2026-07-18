@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { adminApi } from '../../core/api/adminApi'
 import client from '../../core/api/client'
 import ColumnEditor from './ColumnEditor'
+import SearchableSelect from '../../components/SearchableSelect'
 import {
   ArrowLeft, Plus, Edit2, Trash2, ArrowUp, ArrowDown,
   Zap, Eye, Loader2, CheckCircle, Layout, BookOpen, Check, X, Layers, Search,
@@ -1387,44 +1388,47 @@ export default function TableEditor() {
             <div className="grid grid-cols-2 gap-4 mt-3">
               <div>
                 <label className="label">Transaction Type (T-Code)</label>
-                <select
-                  className="input"
-                  value={tableForm.t_code_id}
-                  onChange={e => { setT('t_code_id', e.target.value ? Number(e.target.value) : ''); setT('doc_series_id', '') }}
-                >
-                  <option value="">— Select T-Code —</option>
-                  {tCodes.map(t => (
-                    <option key={t.id} value={t.id}>
-                      {t.trans_type_code} — {t.trans_type_name}
-                    </option>
-                  ))}
-                </select>
+                <SearchableSelect
+                  value={tableForm.t_code_id ? String(tableForm.t_code_id) : ''}
+                  onChange={v => { setT('t_code_id', v ? Number(v) : ''); setT('doc_series_id', '') }}
+                  options={[
+                    { value: '', label: '— Select T-Code —' },
+                    ...tCodes.map(t => ({ value: String(t.id), label: `${t.trans_type_code} — ${t.trans_type_name}`, hint: t.trans_type_code })),
+                  ]}
+                  placeholder="— Select T-Code —"
+                />
               </div>
               <div>
                 <label className="label">Document Series</label>
-                <select
-                  className="input"
-                  value={tableForm.doc_series_id}
-                  onChange={e => setT('doc_series_id', e.target.value ? Number(e.target.value) : '')}
-                >
-                  <option value="">— Select Series —</option>
-                  {(() => {
-                    const selectedTCode = tCodes.find(t => t.id === Number(tableForm.t_code_id))
-                    const filtered = selectedTCode
-                      ? docSeriesList.filter(s => s.trans_type_code === selectedTCode.trans_type_code)
-                      : docSeriesList
-                    return filtered.map(s => (
-                      <option key={s.id} value={s.id}>
-                        {s.prefix}{s.separator}… ({s.trans_type_code || 'any'})
-                      </option>
-                    ))
-                  })()}
-                </select>
-                {tableForm.doc_series_id && (
-                  <p className="text-xs text-amber-700 mt-1">
-                    Number saved into column: <code className="font-mono bg-amber-100 px-1 rounded">record_number</code>
-                  </p>
-                )}
+                {(() => {
+                  const selectedTCode = tCodes.find(t => t.id === Number(tableForm.t_code_id))
+                  const filtered = selectedTCode
+                    ? docSeriesList.filter(s => s.trans_type_code === selectedTCode.trans_type_code)
+                    : docSeriesList
+                  const seriesLabel = (s) =>
+                    s.series_name || `${s.prefix}${s.separator}… (${s.trans_type_code || 'any'})`
+                  const opts = [
+                    { value: '', label: '— Select Series —' },
+                    ...filtered.map(s => ({ value: String(s.id), label: seriesLabel(s), hint: s.prefix })),
+                  ]
+                  const selectedSeries = docSeriesList.find(s => s.id === Number(tableForm.doc_series_id))
+                  const targetCol = selectedSeries?.target_column || 'record_number'
+                  return (
+                    <>
+                      <SearchableSelect
+                        value={tableForm.doc_series_id ? String(tableForm.doc_series_id) : ''}
+                        onChange={v => setT('doc_series_id', v ? Number(v) : '')}
+                        options={opts}
+                        placeholder="— Select Series —"
+                      />
+                      {tableForm.doc_series_id && (
+                        <p className="text-xs text-amber-700 mt-1">
+                          Number saved into column: <code className="font-mono bg-amber-100 px-1 rounded">{targetCol}</code>
+                        </p>
+                      )}
+                    </>
+                  )
+                })()}
               </div>
             </div>
           )}

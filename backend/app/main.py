@@ -316,6 +316,7 @@ ON CONFLICT DO NOTHING""",
             "ALTER TABLE doc_series ADD COLUMN IF NOT EXISTS reset_day INTEGER NOT NULL DEFAULT 1",
             "ALTER TABLE doc_series ADD COLUMN IF NOT EXISTS custom_field_code VARCHAR(50)",
             "ALTER TABLE doc_series ADD COLUMN IF NOT EXISTS custom_field_position VARCHAR(20)",
+            "ALTER TABLE doc_series ADD COLUMN IF NOT EXISTS series_name VARCHAR(100)",
             # ── Access-Control history (dedicated audit trail) ───────────────────
             """CREATE TABLE IF NOT EXISTS access_control_history (
                 id                BIGSERIAL PRIMARY KEY,

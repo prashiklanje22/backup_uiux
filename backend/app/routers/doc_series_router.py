@@ -7,7 +7,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, text
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from app.core.database import get_db
 from app.core.dependencies import get_current_user, AuthUser
@@ -20,6 +20,7 @@ router = APIRouter(prefix="/doc-series", tags=["Document Series"])
 
 class DocSeriesIn(BaseModel):
     tenant_id:            Optional[int]  = None   # admin can assign to a specific tenant
+    series_name:          Optional[str]  = None
     trans_type_code:      Optional[str]  = None
     form_code:            Optional[str]  = None
     prefix:               str
@@ -39,6 +40,16 @@ class DocSeriesIn(BaseModel):
     target_column:        Optional[str]  = None
     is_active:            bool           = True
 
+    @field_validator("prefix")
+    @classmethod
+    def _prefix_max_3(cls, v: str) -> str:
+        v = (v or "").strip()
+        if not v:
+            raise ValueError("Prefix is required")
+        if len(v) > 3:
+            raise ValueError("Prefix must be at most 3 characters")
+        return v
+
 
 # ─── Serialiser ───────────────────────────────────────────────────────────────
 
@@ -46,6 +57,7 @@ def _series_row(s: DocSeries, max_used: int | None = None) -> dict:
     return {
         "id":                   s.id,
         "tenant_id":            s.tenant_id,
+        "series_name":          s.series_name,
         "trans_type_code":      s.trans_type_code,
         "form_code":            s.form_code,
         "prefix":               s.prefix,
@@ -135,6 +147,10 @@ async def create_series(
     db.add(s)
     await db.commit()
     await db.refresh(s)
+    # Flush the resolve cache so a form that was looked up before this series
+    # existed (and cached a miss) picks it up immediately.
+    from app.services.doc_series_service import invalidate_series_cache
+    invalidate_series_cache(s.form_code)
     return _series_row(s)
 
 

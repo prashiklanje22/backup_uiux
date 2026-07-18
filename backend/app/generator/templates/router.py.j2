@@ -387,16 +387,20 @@ async def create_record(
         await db.rollback()
         raise HTTPException(status_code=422, detail=f"Data integrity error: {str(e.orig)[:200]}")
 {% endif %}
-{% if src_has_record_number %}
-    # Generate record number via Document Series (if configured), else hardcoded fallback
+{% if src_has_record_number or table.is_transaction %}
+    # Generate document number via Document Series (writes to the series' target
+    # column — record_number by default, or any column the admin selected).
     from app.services.doc_series_service import apply_record_number as _arn
-    if not await _arn(db, record, "{{ table.table_code }}", user):
-        if not record.record_number:
-            from datetime import date
-            yr = date.today().strftime("%Y-%m")
-            record.record_number = f"{{ table.number_prefix }}/{yr}/{record.id:05d}"
-            await db.commit()
-            await db.refresh(record)
+    _num_applied = await _arn(db, record, "{{ table.table_code }}", user)
+{% if src_has_record_number %}
+    if not _num_applied and not record.record_number:
+        # Hardcoded fallback only when this form has a record_number column
+        from datetime import date
+        yr = date.today().strftime("%Y-%m")
+        record.record_number = f"{{ table.number_prefix }}/{yr}/{record.id:05d}"
+        await db.commit()
+        await db.refresh(record)
+{% endif %}
 {% endif %}
     # Post-save hooks (register handlers in app/hooks/)
     from app.core.hook_registry import run_hooks as _run_hooks

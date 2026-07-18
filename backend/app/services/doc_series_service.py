@@ -296,12 +296,30 @@ async def apply_record_number(db: AsyncSession, record, form_code: str, user) ->
     Returns False if no active series is configured — caller can apply its own fallback.
     """
     from datetime import date as _date
+    from app.models.org_models import DocSeries
 
     tenant_id  = getattr(user, "tenant_id", None)
     entity_id  = getattr(user, "entity_id", None)
     branch_id  = getattr(user, "branch_id", None)
 
-    series = await _resolve_series(db, form_code, tenant_id, entity_id, branch_id)
+    # 1) Explicit link set in Form Designer (cfg_gen_tables.doc_series_id) wins —
+    #    this is the series the admin picked for this exact form.
+    series = None
+    try:
+        dsid = (await db.execute(
+            text("SELECT doc_series_id FROM cfg_gen_tables WHERE table_code = :t"),
+            {"t": form_code},
+        )).scalar()
+        if dsid:
+            series = (await db.execute(
+                select(DocSeries).where(DocSeries.id == dsid, DocSeries.is_active.is_(True))
+            )).scalars().first()
+    except Exception:
+        series = None
+
+    # 2) Fall back to scope resolution by form_code (Document Series → Form binding)
+    if not series:
+        series = await _resolve_series(db, form_code, tenant_id, entity_id, branch_id)
     if not series:
         return False
 

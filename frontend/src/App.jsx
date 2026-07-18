@@ -62,6 +62,7 @@ import AuditTrailAdmin from './admin/AuditTrail/AuditTrailAdmin'
 import EntityAccessControl from './portal/EntityAccessControl'
 import PlatformAdmin from './admin/Platform/PlatformAdmin'
 import NotificationsAdmin from './admin/Notifications/NotificationsAdmin'
+import ESignSettings from './admin/ESign/ESignSettings'
 import { CUSTOM_PAGE_ROUTES } from './custom-pages/_routes.js'
 import InboxPage          from './pages/InboxPage'
 import NewApplicationPage from './pages/NewApplicationPage'
@@ -316,6 +317,7 @@ export default function App() {
             <Route path="deploy"          element={<DeployPage />} />
             <Route path="platform"        element={<PlatformAdmin />} />
             <Route path="notifications"   element={<NotificationsAdmin />} />
+            <Route path="esign"           element={<ESignSettings />} />
           </Route>
 
           {/* ── App ───────────────────────────────────────────────────────── */}

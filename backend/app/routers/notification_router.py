@@ -276,6 +276,8 @@ async def list_outbox(
     channel:    Optional[str] = Query(None),
     status:     Optional[str] = Query(None),
     event_code: Optional[str] = Query(None),
+    date_from:  Optional[str] = Query(None),   # inclusive, YYYY-MM-DD
+    date_to:    Optional[str] = Query(None),   # inclusive, YYYY-MM-DD
     page:       int = Query(1, ge=1),
     page_size:  int = Query(50, ge=1, le=200),
     db:   AsyncSession = Depends(get_db),
@@ -287,6 +289,18 @@ async def list_outbox(
     if channel:    q = q.where(NotifOutbox.channel    == channel)
     if status:     q = q.where(NotifOutbox.status     == status)
     if event_code: q = q.where(NotifOutbox.event_code == event_code)
+    from datetime import datetime, timedelta
+    if date_from:
+        try:
+            q = q.where(NotifOutbox.created_at >= datetime.strptime(date_from, "%Y-%m-%d"))
+        except ValueError:
+            pass
+    if date_to:
+        try:
+            # inclusive of the whole end day
+            q = q.where(NotifOutbox.created_at < datetime.strptime(date_to, "%Y-%m-%d") + timedelta(days=1))
+        except ValueError:
+            pass
     q = q.offset((page - 1) * page_size).limit(page_size)
     result = await db.execute(q)
     return [_n(r) for r in result.scalars().all()]

@@ -61,6 +61,7 @@ const NAV_SECTIONS = [
       { to: '/admin/deploy',       end: false, icon: Rocket,    label: 'Deploy',           color: '#6366f1', toolCode: 'DEPLOY'           },
       { to: '/admin/audit-trail',    end: false, icon: Activity,  label: 'Audit Trail',    color: '#8b5cf6', toolCode: 'AUDIT_TRAIL'    },
       { to: '/admin/notifications',  end: false, icon: Bell,      label: 'Notifications',  color: '#6366f1'                                  },
+      { to: '/admin/esign',          end: false, icon: ShieldCheck, label: 'E-Signing',    color: '#e11d48'                                  },
     ],
   },
   {

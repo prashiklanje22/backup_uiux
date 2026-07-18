@@ -5,6 +5,9 @@ from sqlalchemy import text
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
 from app.core.config import settings
+from app.core.system_columns import (
+    OPTIONAL_SYSTEM_COLUMNS, OPTIONAL_SYSTEM_COLUMN_NAMES, system_column_ddl,
+)
 from pydantic import BaseModel
 from typing import Optional, List
 import httpx
@@ -26,7 +29,7 @@ DATA_TYPE_SQL: dict[str, str] = {
 }
 
 COMMON_COL_NAMES = {"id", "tenant_id", "entity_id", "branch_id", "is_active",
-                    "created_at", "updated_at", "created_by", "updated_by"}
+                    "created_at", "updated_at", "created_by", "updated_by"} | OPTIONAL_SYSTEM_COLUMN_NAMES
 
 
 # ─── Tables ───────────────────────────────────────────────────────────────────
@@ -105,6 +108,7 @@ class CreateTableIn(BaseModel):
     table_name: str
     columns: List[dict]           # [{field_code, sql_type, is_nullable, default_value}]
     include_is_active: bool = True
+    system_columns: List[str] = []  # optional system columns to include (see OPTIONAL_SYSTEM_COLUMNS)
     computed_columns: List[ComputedColumnIn] = []
     foreign_keys: List[ForeignKeyIn] = []
     indexes: List[IndexIn] = []
@@ -133,6 +137,12 @@ async def create_table(
     ]
     if payload.include_is_active:
         col_defs.append("is_active BOOLEAN DEFAULT TRUE")
+
+    # Optional system columns (admin-selected toggles)
+    for sc in payload.system_columns:
+        ddl = system_column_ddl(sc)
+        if ddl:
+            col_defs.append("  " + ddl)
 
     for col in payload.columns:
         name = col.get("field_code", "").strip().lower()
@@ -432,6 +442,42 @@ async def modify_column(
         await db.rollback()
         raise HTTPException(400, f"Modify column failed: {str(e)[:400]}")
     return {"modified": col_name, "changes": statements}
+
+
+@router.get("/system-columns")
+async def list_system_columns(user=Depends(get_current_user)):
+    """Registry of optional system columns available to toggle onto tables."""
+    return [
+        {"name": name, "sql_type": spec[0], "label": spec[1]}
+        for name, spec in OPTIONAL_SYSTEM_COLUMNS.items()
+    ]
+
+
+class AddSystemColumnsIn(BaseModel):
+    system_columns: List[str]
+
+
+@router.post("/tables/{table_name}/system-columns")
+async def add_system_columns(
+    table_name: str,
+    payload: AddSystemColumnsIn,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """Add selected optional system columns to an EXISTING table (idempotent)."""
+    added = []
+    for sc in payload.system_columns:
+        spec = OPTIONAL_SYSTEM_COLUMNS.get(sc)
+        if not spec:
+            continue
+        ddl = f'ALTER TABLE "{table_name}" ADD COLUMN IF NOT EXISTS "{sc}" {spec[0]}'
+        try:
+            await db.execute(text(ddl))
+            await db.commit()
+            added.append(sc)
+        except Exception:
+            await db.rollback()
+    return {"added": added}
 
 
 @router.post("/tables/{table_name}/indexes", status_code=201)

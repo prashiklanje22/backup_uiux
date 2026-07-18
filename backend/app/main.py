@@ -276,11 +276,61 @@ ON CONFLICT DO NOTHING""",
             "ALTER TABLE cfg_gen_tables  ADD COLUMN IF NOT EXISTS source_tables JSON        DEFAULT NULL",
             "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS source_table  VARCHAR(100) DEFAULT NULL",
             "ALTER TABLE cfg_gen_tables  ADD COLUMN IF NOT EXISTS display_sql_mapping JSONB DEFAULT NULL",
+            # ── E-signing config + signatures ────────────────────────────────────
+            """CREATE TABLE IF NOT EXISTS cfg_esign_config (
+                id               SERIAL PRIMARY KEY,
+                scope_code       VARCHAR(100) NOT NULL UNIQUE,
+                enabled          BOOLEAN DEFAULT FALSE,
+                level            VARCHAR(4) DEFAULT 'L1',
+                provider         VARCHAR(50),
+                provider_config  JSONB,
+                require_on_status VARCHAR(30),
+                created_at       TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+                updated_at       TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+            )""",
+            """CREATE TABLE IF NOT EXISTS record_signatures (
+                id            BIGSERIAL PRIMARY KEY,
+                table_code    VARCHAR(100) NOT NULL,
+                record_id     BIGINT NOT NULL,
+                signer_id     INTEGER,
+                signer_name   VARCHAR(200),
+                signer_role   VARCHAR(100),
+                level         VARCHAR(4) DEFAULT 'L1',
+                status        VARCHAR(20) DEFAULT 'SIGNED',
+                record_hash   VARCHAR(64),
+                provider      VARCHAR(50),
+                provider_ref  VARCHAR(200),
+                remarks       TEXT,
+                signed_at     TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+                ip_address    VARCHAR(50)
+            )""",
+            "CREATE INDEX IF NOT EXISTS idx_record_signatures_rec ON record_signatures (table_code, record_id)",
             # ── List display: per-column wrap + boolean labels ───────────────────
             "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS list_wrap BOOLEAN DEFAULT TRUE",
             "ALTER TABLE cfg_gen_tables  ADD COLUMN IF NOT EXISTS list_wrap BOOLEAN DEFAULT TRUE",
             "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS bool_true_label VARCHAR(50)",
             "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS bool_false_label VARCHAR(50)",
+            # ── Document Series: monthly reset day + custom-field token ───────────
+            "ALTER TABLE doc_series ADD COLUMN IF NOT EXISTS reset_day INTEGER NOT NULL DEFAULT 1",
+            "ALTER TABLE doc_series ADD COLUMN IF NOT EXISTS custom_field_code VARCHAR(50)",
+            "ALTER TABLE doc_series ADD COLUMN IF NOT EXISTS custom_field_position VARCHAR(20)",
+            # ── Access-Control history (dedicated audit trail) ───────────────────
+            """CREATE TABLE IF NOT EXISTS access_control_history (
+                id                BIGSERIAL PRIMARY KEY,
+                action            VARCHAR(40)  NOT NULL,
+                entity_type       VARCHAR(20)  NOT NULL,
+                entity_code       VARCHAR(100),
+                entity_name       VARCHAR(200),
+                target_code       VARCHAR(100),
+                target_name       VARCHAR(200),
+                details           JSONB,
+                performed_by_id   INTEGER,
+                performed_by_name VARCHAR(200),
+                ip_address        VARCHAR(50),
+                created_at        TIMESTAMP WITH TIME ZONE DEFAULT now()
+            )""",
+            "CREATE INDEX IF NOT EXISTS idx_ac_history_created ON access_control_history (created_at DESC)",
+            "CREATE INDEX IF NOT EXISTS idx_ac_history_entity ON access_control_history (entity_type, entity_code)",
             # ── Budget masters (account_heads, program_categories) are now custom
             #    masters — master_account_heads / master_program_categories —
             #    seeded via /admin/seed/budget-masters, not created here.
@@ -603,6 +653,12 @@ app.include_router(db_designer_router, prefix="/api")
 
 from app.routers.notification_router import router as notification_router
 app.include_router(notification_router, prefix="/api")
+
+from app.routers.esign_router import router as esign_router
+app.include_router(esign_router, prefix="/api")
+
+from app.routers.ac_history_router import router as ac_history_router
+app.include_router(ac_history_router, prefix="/api")
 
 # ─── Auto-register generated routers ─────────────────────────────────────────
 # Wrapped in try/except per router so a single bad generated file cannot crash

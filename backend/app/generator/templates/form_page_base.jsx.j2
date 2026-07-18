@@ -8,6 +8,7 @@ import FieldRenderer from '../../engines/FieldRenderer'
 import { useFormValidation } from '../../engines/useFormValidation'
 import WorkflowTimeline from '../../engines/WorkflowTimeline'
 import DocChecklistPanel from '../../components/DocChecklistPanel'
+import ESignPanel from '../../engines/ESignPanel'
 import { uploadDocument } from '../../core/api/docChecklistApi'
 import { {{ camel_name }}Api } from '../services/{{ camel_name }}Api'
 import client from '../../core/api/client'
@@ -688,6 +689,9 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
           onMandatoryStatus={setDocStatus}
         />
       </div>
+
+      {/* ── Digital Signature ──────────────────────────────────────────── */}
+      {!isNew && <ESignPanel tableCode="{{ table.table_code }}" recordId={id} />}
 
       {/* ── Action confirmation modal ───────────────────────────────────── */}
       {showActionModal && (

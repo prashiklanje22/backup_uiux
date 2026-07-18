@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Plus, Pencil, Trash2, ChevronDown, ChevronRight, RotateCcw,
   Eye, Hash, AlertTriangle, CheckCircle2, Loader2, X, RefreshCw,
   Lock, Unlock, History, SlidersHorizontal, Database, Shield,
-  TrendingUp, Zap,
+  TrendingUp, Zap, Search, Check,
 } from 'lucide-react'
 import { docSeriesApi } from '../../core/api/docSeriesApi'
 import client from '../../core/api/client'
@@ -40,6 +41,11 @@ const SEPARATORS = [
   { value: '', label: 'None' },
 ]
 
+const CUSTOM_FIELD_POSITIONS = [
+  { value: 'AFTER_PREFIX', label: 'After prefix  (PO / ‹field› / 2025-26 / 00001)' },
+  { value: 'AFTER_PERIOD', label: 'Before number  (PO / 2025-26 / ‹field› / 00001)' },
+]
+
 const SCOPE_COLOR = {
   BRANCH: 'bg-violet-50 text-violet-700 border-violet-200',
   ENTITY: 'bg-blue-50 text-blue-700 border-blue-200',
@@ -63,8 +69,11 @@ const EMPTY = {
   start_from: 1,
   reset_period: 'FINANCIAL_YEAR',
   fy_start_month: 4,
+  reset_day: 1,
   include_period_in_no: true,
   period_format: 'YYYY-MM',
+  custom_field_code: '',
+  custom_field_position: 'AFTER_PERIOD',
   scope_level: 'TENANT',
   scope_entity_id: '',
   scope_branch_id: '',
@@ -80,13 +89,17 @@ function Skeleton({ className = '' }) {
 
 function buildPreview(f) {
   if (!f.prefix) return ''
-  const sep = f.separator || '/'
+  const sep = f.separator ?? '/'
   const pad = String(f.start_from || 1).padStart(f.zero_padding || 5, '0')
   const now = new Date()
   let period = ''
   if (f.include_period_in_no && f.reset_period !== 'NEVER') {
     if (f.reset_period === 'MONTHLY') {
-      period = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+      // roll the displayed month back one if we're before the reset day
+      let y = now.getFullYear(), m = now.getMonth() + 1
+      const rd = Number(f.reset_day) || 1
+      if (rd > 1 && now.getDate() < rd) { m -= 1; if (m === 0) { m = 12; y -= 1 } }
+      period = f.period_format === 'YYYY' ? String(y) : `${y}-${String(m).padStart(2, '0')}`
     } else if (f.reset_period === 'YEARLY') {
       period = String(now.getFullYear())
     } else if (f.reset_period === 'FINANCIAL_YEAR') {
@@ -96,7 +109,137 @@ function buildPreview(f) {
         : `${String(fy).slice(-2)}-${String(fy + 1).slice(-2)}`
     }
   }
-  return period ? `${f.prefix}${sep}${period}${sep}${pad}` : `${f.prefix}${sep}${pad}`
+  const cf = f.custom_field_code ? `‹${f.custom_field_code}›` : ''
+  const segs = [f.prefix]
+  if (cf && f.custom_field_position === 'AFTER_PREFIX') segs.push(cf)
+  if (period) segs.push(period)
+  if (cf && f.custom_field_position !== 'AFTER_PREFIX') segs.push(cf)
+  segs.push(pad)
+  return segs.join(sep)
+}
+
+// ─── Searchable select ──────────────────────────────────────────────────────────
+// options: [{ value, label, hint? }]. Drop-in replacement for a native <select>.
+// The panel is portalled to <body> with fixed positioning so it is never clipped
+// by an ancestor's overflow (modal scroll area, cards) and flips up near the
+// viewport bottom.
+function SearchableSelect({ value, onChange, options = [], placeholder = '— Select —', disabled = false, searchable = true }) {
+  const [open, setOpen] = useState(false)
+  const [q, setQ]       = useState('')
+  const [pos, setPos]   = useState(null)   // { left, top?, bottom?, width }
+  const triggerRef      = useRef(null)
+  const panelRef        = useRef(null)
+
+  const PANEL_MAX = 320
+
+  const place = () => {
+    const el = triggerRef.current
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    const spaceBelow = window.innerHeight - r.bottom
+    const openUp = spaceBelow < PANEL_MAX && r.top > spaceBelow
+    setPos({
+      left:  r.left,
+      width: r.width,
+      ...(openUp ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }),
+    })
+  }
+
+  const toggle = () => {
+    if (disabled) return
+    if (!open) { place(); setQ('') }
+    setOpen(o => !o)
+  }
+
+  useEffect(() => {
+    if (!open) return
+    const onDown = e => {
+      if (triggerRef.current?.contains(e.target)) return
+      if (panelRef.current?.contains(e.target)) return
+      setOpen(false)
+    }
+    const reposition = () => place()
+    document.addEventListener('mousedown', onDown)
+    window.addEventListener('resize', reposition)
+    window.addEventListener('scroll', reposition, true)   // capture inner scrolls too
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      window.removeEventListener('resize', reposition)
+      window.removeEventListener('scroll', reposition, true)
+    }
+  }, [open])
+
+  const sel = options.find(o => String(o.value) === String(value))
+  const ql  = q.trim().toLowerCase()
+  const filtered = ql
+    ? options.filter(o =>
+        (o.label || '').toLowerCase().includes(ql) ||
+        (o.hint  || '').toLowerCase().includes(ql) ||
+        String(o.value).toLowerCase().includes(ql))
+    : options
+
+  return (
+    <>
+      <button
+        ref={triggerRef}
+        type="button"
+        disabled={disabled}
+        onClick={toggle}
+        className={`input w-full flex items-center justify-between gap-2 text-left ${disabled ? 'opacity-60 cursor-not-allowed' : ''}`}
+      >
+        <span className={`truncate text-sm ${sel ? 'text-slate-800' : 'text-slate-400'}`}>
+          {sel ? sel.label : placeholder}
+        </span>
+        <ChevronDown className={`h-4 w-4 flex-shrink-0 text-slate-400 transition-transform duration-150 ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {open && pos && createPortal(
+        <div
+          ref={panelRef}
+          style={{ position: 'fixed', left: pos.left, width: pos.width, top: pos.top, bottom: pos.bottom, zIndex: 60 }}
+          className="bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden"
+        >
+          {searchable && (
+            <div className="p-2 border-b border-slate-100">
+              <div className="flex items-center gap-2 bg-slate-50 rounded-lg px-2.5 py-1.5">
+                <Search className="h-3.5 w-3.5 text-slate-400 flex-shrink-0" />
+                <input
+                  autoFocus
+                  className="flex-1 bg-transparent text-sm outline-none text-slate-800 placeholder:text-slate-400"
+                  placeholder="Search…"
+                  value={q}
+                  onChange={e => setQ(e.target.value)}
+                />
+                {q && <button type="button" onClick={() => setQ('')}><X className="h-3.5 w-3.5 text-slate-400 hover:text-slate-600" /></button>}
+              </div>
+            </div>
+          )}
+          <div className="max-h-60 overflow-y-auto py-1">
+            {filtered.length === 0 ? (
+              <p className="text-xs text-slate-400 text-center py-3">No matches</p>
+            ) : filtered.map(o => {
+              const active = String(o.value) === String(value)
+              return (
+                <button
+                  key={String(o.value)}
+                  type="button"
+                  onClick={() => { onChange(o.value); setOpen(false); setQ('') }}
+                  className={`w-full text-left px-3 py-2 text-sm flex items-center justify-between gap-2 transition-colors ${active ? 'bg-indigo-50 text-indigo-700' : 'text-slate-700 hover:bg-slate-50'}`}
+                >
+                  <span className="truncate">{o.label}</span>
+                  <span className="flex items-center gap-1.5 flex-shrink-0">
+                    {o.hint && <span className="text-[10px] font-mono text-slate-400">{o.hint}</span>}
+                    {active && <Check className="h-3.5 w-3.5 text-indigo-500" />}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>,
+        document.body,
+      )}
+    </>
+  )
 }
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
@@ -215,35 +358,25 @@ export default function DocumentSeries() {
           </div>
 
           {/* Module */}
-          <div className="flex flex-col gap-1 min-w-[160px]">
+          <div className="flex flex-col gap-1 min-w-[180px]">
             <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest pl-1">Module</label>
-            <div className="relative">
-              <select
-                value={moduleFilter}
-                onChange={e => { setModule(e.target.value); setFormF('') }}
-                className={`w-full pl-3 pr-8 py-2 text-sm border rounded-xl appearance-none transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 ${moduleFilter ? 'bg-indigo-50 border-indigo-300 text-indigo-800 font-medium' : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'}`}
-              >
-                <option value="">All Modules</option>
-                {modules.map(m => <option key={m} value={m}>{m}</option>)}
-              </select>
-              <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
-            </div>
+            <SearchableSelect
+              value={moduleFilter}
+              onChange={v => { setModule(v); setFormF('') }}
+              options={[{ value: '', label: 'All Modules' }, ...modules.map(m => ({ value: m, label: m }))]}
+              placeholder="All Modules"
+            />
           </div>
 
           {/* Form */}
-          <div className="flex flex-col gap-1 min-w-[200px]">
+          <div className="flex flex-col gap-1 min-w-[220px]">
             <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest pl-1">Form</label>
-            <div className="relative">
-              <select
-                value={formFilter}
-                onChange={e => setFormF(e.target.value)}
-                className={`w-full pl-3 pr-8 py-2 text-sm border rounded-xl appearance-none transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 ${formFilter ? 'bg-indigo-50 border-indigo-300 text-indigo-800 font-medium' : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'}`}
-              >
-                <option value="">All Forms</option>
-                {filteredForms.map(f => <option key={f.form_code} value={f.form_code}>{f.display_name}</option>)}
-              </select>
-              <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
-            </div>
+            <SearchableSelect
+              value={formFilter}
+              onChange={v => setFormF(v)}
+              options={[{ value: '', label: 'All Forms' }, ...filteredForms.map(f => ({ value: f.form_code, label: f.display_name, hint: f.module_code }))]}
+              placeholder="All Forms"
+            />
           </div>
 
           {(moduleFilter || formFilter) && (
@@ -553,6 +686,7 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
 
   const [form, setForm]     = useState(EMPTY)
   const [err, setErr]       = useState('')
+  const [formModule, setFormModule] = useState('')   // module filter for the Form dropdown
 
   const { data: tenants = [] } = useQuery({
     queryKey: ['doc-series-tenants'],
@@ -560,6 +694,26 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
     enabled:  isSuperAdmin,
     staleTime: 120_000,
   })
+
+  // Columns of the selected form — used for target column + custom field pickers
+  const { data: formColumns = [] } = useQuery({
+    queryKey: ['doc-series-columns', form.form_code],
+    queryFn:  () => docSeriesApi.listColumns(form.form_code),
+    enabled:  !!form.form_code,
+    staleTime: 60_000,
+  })
+
+  // ── Dropdown option lists (module → form cascade, all searchable) ──
+  const moduleOptions = [
+    { value: '', label: 'All modules' },
+    ...[...new Set((forms || []).map(f => f.module_code).filter(Boolean))].sort()
+      .map(m => ({ value: m, label: m })),
+  ]
+  const formsForModule = formModule ? (forms || []).filter(f => f.module_code === formModule) : (forms || [])
+  const formOptions   = formsForModule.map(f => ({ value: f.form_code, label: f.display_name, hint: f.module_code }))
+  const tenantOptions = tenants.map(t => ({ value: String(t.tenant_id), label: `[${t.tenant_code}] ${t.tenant_name}` }))
+  const tCodeOptions  = [{ value: '', label: '— None —' }, ...tCodes.map(t => ({ value: t.trans_type_code, label: `${t.trans_type_code} — ${t.trans_type_name}` }))]
+  const columnOptions = formColumns.map(c => ({ value: c.column_code, label: c.column_label, hint: c.column_code }))
 
   // preview
   const preview = buildPreview(form)
@@ -569,21 +723,30 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
       setForm({
         tenant_id:            editing.tenant_id || '',
         trans_type_code:      editing.trans_type_code || '',
+        form_code:            editing.form_code || '',
         prefix:               editing.prefix,
         separator:            editing.separator,
         zero_padding:         editing.zero_padding,
         start_from:           editing.start_from,
         reset_period:         editing.reset_period,
         fy_start_month:       editing.fy_start_month,
+        reset_day:            editing.reset_day ?? 1,
         include_period_in_no: editing.include_period_in_no,
         period_format:        editing.period_format,
+        custom_field_code:    editing.custom_field_code || '',
+        custom_field_position: editing.custom_field_position || 'AFTER_PERIOD',
         scope_level:          editing.scope_level,
         scope_entity_id:      editing.scope_entity_id || '',
         scope_branch_id:      editing.scope_branch_id || '',
+        target_column:        editing.target_column || '',
         is_active:            editing.is_active,
       })
+      // Preselect the module filter to the editing form's module
+      const ef = (forms || []).find(f => f.form_code === editing.form_code)
+      setFormModule(ef?.module_code || '')
     } else {
       setForm(EMPTY)
+      setFormModule('')
     }
     setErr('')
   }, [editing, forms])
@@ -605,19 +768,23 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
   const handleSave = () => {
     setErr('')
     if (isSuperAdmin && !isEdit && !form.tenant_id) return setErr('Please select a tenant')
+    if (!form.form_code) return setErr('Please select a form')
     if (!form.prefix.trim()) return setErr('Prefix is required')
     if (!form.reset_period) return setErr('Reset period is required')
     saveMut.mutate({
       ...form,
-      form_code:       null,
-      target_column:   null,
-      tenant_id:       form.tenant_id ? Number(form.tenant_id) : null,
-      scope_entity_id: form.scope_entity_id || null,
-      scope_branch_id: form.scope_branch_id || null,
-      trans_type_code: form.trans_type_code || null,
-      zero_padding:    Number(form.zero_padding),
-      start_from:      Number(form.start_from),
-      fy_start_month:  Number(form.fy_start_month),
+      form_code:             form.form_code,
+      target_column:         form.target_column || null,
+      custom_field_code:     form.custom_field_code || null,
+      custom_field_position: form.custom_field_code ? form.custom_field_position : null,
+      tenant_id:             form.tenant_id ? Number(form.tenant_id) : null,
+      scope_entity_id:       form.scope_entity_id || null,
+      scope_branch_id:       form.scope_branch_id || null,
+      trans_type_code:       form.trans_type_code || null,
+      zero_padding:          Number(form.zero_padding),
+      start_from:            Number(form.start_from),
+      fy_start_month:        Number(form.fy_start_month),
+      reset_day:             Number(form.reset_day) || 1,
     })
   }
 
@@ -690,45 +857,60 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
                     — assign so branch users can match this series
                   </span>
                 </label>
-                <div className="relative">
-                  <select
-                    value={form.tenant_id}
-                    onChange={e => set('tenant_id', e.target.value)}
-                    disabled={isEdit && !!editing?.tenant_id}
-                    className={`input w-full pr-8 appearance-none ${!form.tenant_id ? 'border-amber-300 bg-amber-50' : ''}`}
-                  >
-                    <option value="">— Select tenant —</option>
-                    {tenants.map(t => (
-                      <option key={t.tenant_id} value={t.tenant_id}>
-                        [{t.tenant_code}] {t.tenant_name}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
-                </div>
+                <SearchableSelect
+                  value={form.tenant_id ? String(form.tenant_id) : ''}
+                  onChange={v => set('tenant_id', v)}
+                  options={tenantOptions}
+                  placeholder="— Select tenant —"
+                  disabled={isEdit && !!editing?.tenant_id}
+                />
               </div>
             )}
+
+            {/* Module filter — narrows the Form list */}
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                Module
+              </label>
+              <SearchableSelect
+                value={formModule}
+                onChange={v => {
+                  setFormModule(v)
+                  // if the selected form no longer belongs to the chosen module, clear it
+                  const stillValid = (forms || []).some(f => f.form_code === form.form_code && (!v || f.module_code === v))
+                  if (!stillValid) { set('form_code', ''); set('target_column', ''); set('custom_field_code', '') }
+                }}
+                options={moduleOptions}
+                placeholder="All modules"
+                disabled={disabled('form_code')}
+              />
+            </div>
+
+            {/* Form binding — required so target column & custom field can reference its columns */}
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                Form <span className="text-red-400">*</span>
+              </label>
+              <SearchableSelect
+                value={form.form_code}
+                onChange={v => { set('form_code', v); set('target_column', ''); set('custom_field_code', '') }}
+                options={formOptions}
+                placeholder="— Select form —"
+                disabled={disabled('form_code')}
+              />
+            </div>
 
             <div>
               <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
                 Transaction Type Code
               </label>
-              <div className="relative">
-                <select
-                  value={form.trans_type_code}
-                  onChange={e => set('trans_type_code', e.target.value)}
-                  disabled={disabled('trans_type_code')}
-                  className="input w-full pr-8 appearance-none"
-                >
-                  <option value="">— None —</option>
-                  {tCodes.map(t => (
-                    <option key={t.trans_type_code} value={t.trans_type_code}>
-                      {t.trans_type_code} — {t.trans_type_name}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
-              </div>
+              <SearchableSelect
+                value={form.trans_type_code}
+                onChange={v => set('trans_type_code', v)}
+                options={tCodeOptions}
+                placeholder="— None —"
+                disabled={disabled('trans_type_code')}
+              />
             </div>
 
             <div className="flex items-end pb-1">
@@ -762,17 +944,13 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
             {/* Separator */}
             <div>
               <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Separator</label>
-              <div className="relative">
-                <select
-                  value={form.separator}
-                  onChange={e => set('separator', e.target.value)}
-                  disabled={disabled('separator')}
-                  className="input w-full pr-8 appearance-none font-mono"
-                >
-                  {SEPARATORS.map(s => <option key={s.value || '__none'} value={s.value}>{s.label}</option>)}
-                </select>
-                <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
-              </div>
+              <SearchableSelect
+                value={form.separator}
+                onChange={v => set('separator', v)}
+                options={SEPARATORS.map(s => ({ value: s.value, label: s.label }))}
+                disabled={disabled('separator')}
+                searchable={false}
+              />
             </div>
 
             {/* Number digits */}
@@ -810,17 +988,13 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
               <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
                 Reset Period <span className="text-red-400">*</span>
               </label>
-              <div className="relative">
-                <select
-                  value={form.reset_period}
-                  onChange={e => set('reset_period', e.target.value)}
-                  disabled={disabled('reset_period')}
-                  className="input w-full pr-8 appearance-none"
-                >
-                  {RESET_PERIODS.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
-                </select>
-                <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
-              </div>
+              <SearchableSelect
+                value={form.reset_period}
+                onChange={v => set('reset_period', v)}
+                options={RESET_PERIODS.map(r => ({ value: r.value, label: r.label }))}
+                disabled={disabled('reset_period')}
+                searchable={false}
+              />
             </div>
 
             {/* FY Start Month */}
@@ -837,20 +1011,32 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
               <p className="text-[11px] text-slate-400 mt-1">1 = Jan, 4 = Apr (India standard)</p>
             </div>
 
+            {/* Monthly reset day — only when reset period is Monthly */}
+            {form.reset_period === 'MONTHLY' && (
+              <div>
+                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Reset Day (of month)</label>
+                <input
+                  type="number"
+                  min="1" max="28"
+                  value={form.reset_day}
+                  onChange={e => set('reset_day', Math.min(28, Math.max(1, parseInt(e.target.value) || 1)))}
+                  disabled={disabled('reset_day')}
+                  className="input w-full"
+                />
+                <p className="text-[11px] text-slate-400 mt-1">Counter rolls over on this day (e.g. 15 = reset on the 15th)</p>
+              </div>
+            )}
+
             {/* Period format */}
             <div>
               <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Period Format</label>
-              <div className="relative">
-                <select
-                  value={form.period_format}
-                  onChange={e => set('period_format', e.target.value)}
-                  disabled={disabled('period_format')}
-                  className="input w-full pr-8 appearance-none"
-                >
-                  {PERIOD_FORMATS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
-                </select>
-                <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
-              </div>
+              <SearchableSelect
+                value={form.period_format}
+                onChange={v => set('period_format', v)}
+                options={PERIOD_FORMATS.map(p => ({ value: p.value, label: p.label }))}
+                disabled={disabled('period_format')}
+                searchable={false}
+              />
             </div>
 
             {/* Include period toggle */}
@@ -869,18 +1055,62 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
             {/* Scope */}
             <div>
               <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Scope</label>
-              <div className="relative">
-                <select
-                  value={form.scope_level}
-                  onChange={e => set('scope_level', e.target.value)}
-                  disabled={disabled('scope_level')}
-                  className="input w-full pr-8 appearance-none"
-                >
-                  {SCOPE_LEVELS.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
-                </select>
-                <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none" />
-              </div>
+              <SearchableSelect
+                value={form.scope_level}
+                onChange={v => set('scope_level', v)}
+                options={SCOPE_LEVELS.map(s => ({ value: s.value, label: s.label }))}
+                disabled={disabled('scope_level')}
+                searchable={false}
+              />
             </div>
+
+            {/* ── Target column (where the number is written) ── */}
+            <div className="col-span-2 pt-2 mt-1 border-t border-slate-100">
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                Target Column
+              </label>
+              <SearchableSelect
+                value={form.target_column}
+                onChange={v => set('target_column', v)}
+                options={[{ value: '', label: 'Default — record_number' }, ...columnOptions]}
+                placeholder={form.form_code ? 'Default — record_number' : 'Select a form first'}
+                disabled={disabled('target_column') || !form.form_code}
+              />
+              <p className="text-[11px] text-slate-400 mt-1">
+                The column the generated number is saved into. Leave as default to use the built-in <code className="font-mono">record_number</code> column.
+              </p>
+            </div>
+
+            {/* ── Custom field token (value pulled from the record payload) ── */}
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                Custom Field in Number
+              </label>
+              <SearchableSelect
+                value={form.custom_field_code}
+                onChange={v => set('custom_field_code', v)}
+                options={[{ value: '', label: '— None —' }, ...columnOptions]}
+                placeholder={form.form_code ? '— None —' : 'Select a form first'}
+                disabled={disabled('custom_field_code') || !form.form_code}
+              />
+              <p className="text-[11px] text-slate-400 mt-1">e.g. Office Code — its value is embedded in each number</p>
+            </div>
+
+            {/* Position — only when a custom field is chosen */}
+            {form.custom_field_code && (
+              <div>
+                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                  Custom Field Position
+                </label>
+                <SearchableSelect
+                  value={form.custom_field_position}
+                  onChange={v => set('custom_field_position', v)}
+                  options={CUSTOM_FIELD_POSITIONS.map(p => ({ value: p.value, label: p.label }))}
+                  disabled={disabled('custom_field_position')}
+                  searchable={false}
+                />
+              </div>
+            )}
 
           </div>
 

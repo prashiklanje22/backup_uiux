@@ -1,6 +1,6 @@
 from __future__ import annotations
 from typing import Optional, List
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, delete, or_
 from pydantic import BaseModel
@@ -8,8 +8,11 @@ from app.core.database import get_db
 from app.core.dependencies import get_current_user
 from app.models.auth_models import Role, RolePermission
 from app.models.config_models import CfgGenTable
+from app.services.ac_history_service import log_ac
 
 router = APIRouter(prefix="/permissions", tags=["Permissions"])
+
+_PERM_KEYS = ("can_view", "can_create", "can_edit", "can_delete", "can_approve", "can_export")
 
 
 # ─── Pydantic Schemas ─────────────────────────────────────────────────────────
@@ -203,6 +206,7 @@ class BulkPermPayload(BaseModel):
 async def set_role_permissions_bulk(
     role_code: str,
     payload: BulkPermPayload,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     user=Depends(get_current_user),
 ):
@@ -222,13 +226,19 @@ async def set_role_permissions_bulk(
     )
     module_map = {t.table_code: t.module_code for t in table_result.scalars().all()}
 
+    # Snapshot old permissions (per form → set of granted perm keys) to diff for history
+    old_r = await db.execute(select(RolePermission).where(RolePermission.role_id == role.id))
+    old_map = {p.form_code: {k for k in _PERM_KEYS if getattr(p, k)} for p in old_r.scalars().all()}
+
     # Wipe existing permissions for this role
     await db.execute(delete(RolePermission).where(RolePermission.role_id == role.id))
 
     # Re-insert only rows that have at least one permission granted
+    new_map: dict[str, set] = {}
     for item in payload.forms:
-        if any([item.can_view, item.can_create, item.can_edit,
-                item.can_delete, item.can_approve, item.can_export]):
+        granted = {k for k in _PERM_KEYS if getattr(item, k)}
+        if granted:
+            new_map[item.form_code] = granted
             db.add(RolePermission(
                 role_id=     role.id,
                 module_code= module_map.get(item.form_code, item.form_code),
@@ -241,6 +251,24 @@ async def set_role_permissions_bulk(
                 can_export=  item.can_export,
             ))
 
+    # History: one entry per form whose permission set actually changed
+    for form_code in set(old_map) | set(new_map):
+        before = old_map.get(form_code, set())
+        after  = new_map.get(form_code, set())
+        if before == after:
+            continue
+        if after:
+            action = "PERMISSION_GRANTED" if not before else "PERMISSION_UPDATED"
+        else:
+            action = "PERMISSION_REVOKED"
+        await log_ac(
+            db, action=action, entity_type="PERMISSION",
+            entity_code=role.role_code, entity_name=role.role_name,
+            target_code=form_code,
+            details={"before": sorted(before), "after": sorted(after)},
+            user=user, request=request,
+        )
+
     await db.commit()
     result = await db.execute(
         select(RolePermission).where(RolePermission.role_id == role.id)
@@ -252,6 +280,7 @@ async def set_role_permissions_bulk(
 async def delete_permission(
     role_code: str,
     form_code: str,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     user=Depends(get_current_user),
 ):
@@ -269,4 +298,9 @@ async def delete_permission(
         raise HTTPException(404, f"No permissions found for role '{role_code}' on form '{form_code}'")
 
     await db.delete(perm)
+    await log_ac(
+        db, action="PERMISSION_REVOKED", entity_type="PERMISSION",
+        entity_code=role.role_code, entity_name=role.role_name,
+        target_code=form_code, user=user, request=request,
+    )
     await db.commit()

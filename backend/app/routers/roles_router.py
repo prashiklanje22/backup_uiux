@@ -1,13 +1,14 @@
 """Role Management — create, update, toggle roles."""
 from __future__ import annotations
 from typing import Optional, List
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, delete
 from pydantic import BaseModel
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
 from app.models.auth_models import Role, AppUser, UserRole
+from app.services.ac_history_service import log_ac
 
 router = APIRouter(prefix="/roles", tags=["Roles"])
 
@@ -51,6 +52,7 @@ async def list_roles(
 @router.post("", status_code=201)
 async def create_role(
     payload: RoleCreate,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     user=Depends(get_current_user),
 ):
@@ -67,6 +69,12 @@ async def create_role(
     data["role_code"] = clean
     role = Role(**data)
     db.add(role)
+    await log_ac(
+        db, action="ROLE_CREATED", entity_type="ROLE",
+        entity_code=clean, entity_name=payload.role_name,
+        details={"role_category": payload.role_category, "description": payload.description},
+        user=user, request=request,
+    )
     await db.commit()
     await db.refresh(role)
     return _to_dict(role)
@@ -76,6 +84,7 @@ async def create_role(
 async def update_role(
     role_code: str,
     payload: RoleUpdate,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     user=Depends(get_current_user),
 ):
@@ -85,8 +94,19 @@ async def update_role(
     role = result.scalar_one_or_none()
     if not role:
         raise HTTPException(404, f"Role '{role_code}' not found")
+    # Capture changed fields for the history detail
+    changes = {}
     for k, v in payload.model_dump().items():
+        old = getattr(role, k, None)
+        if old != v:
+            changes[k] = {"from": old, "to": v}
         setattr(role, k, v)
+    await log_ac(
+        db, action="ROLE_UPDATED", entity_type="ROLE",
+        entity_code=role.role_code, entity_name=role.role_name,
+        details={"changes": changes} if changes else None,
+        user=user, request=request,
+    )
     await db.commit()
     await db.refresh(role)
     return _to_dict(role)
@@ -134,6 +154,7 @@ class UserAssign(BaseModel):
 async def set_role_users(
     role_code: str,
     payload: UserAssign,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     user=Depends(get_current_user),
 ):
@@ -146,12 +167,42 @@ async def set_role_users(
     if not role:
         raise HTTPException(404, f"Role '{role_code}' not found")
 
+    # Snapshot current assignments to diff against the new set
+    old_r = await db.execute(select(UserRole.user_id).where(UserRole.role_id == role.id))
+    old_ids = {row[0] for row in old_r.all()}
+    new_ids = set(payload.user_ids)
+    added   = new_ids - old_ids
+    removed = old_ids - new_ids
+
     # Delete all existing assignments for this role
     await db.execute(delete(UserRole).where(UserRole.role_id == role.id))
 
     # Add new assignments
-    for uid in set(payload.user_ids):
+    for uid in new_ids:
         db.add(UserRole(user_id=uid, role_id=role.id))
+
+    # Resolve names for the affected users for a readable history
+    name_map = {}
+    if added or removed:
+        u_r = await db.execute(
+            select(AppUser.id, AppUser.login_id, AppUser.full_name)
+            .where(AppUser.id.in_(added | removed))
+        )
+        name_map = {uid: (login, full) for uid, login, full in u_r.all()}
+    for uid in added:
+        login, full = name_map.get(uid, (str(uid), None))
+        await log_ac(
+            db, action="USER_ASSIGNED_TO_ROLE", entity_type="ROLE",
+            entity_code=role.role_code, entity_name=role.role_name,
+            target_code=login, target_name=full, user=user, request=request,
+        )
+    for uid in removed:
+        login, full = name_map.get(uid, (str(uid), None))
+        await log_ac(
+            db, action="USER_REMOVED_FROM_ROLE", entity_type="ROLE",
+            entity_code=role.role_code, entity_name=role.role_name,
+            target_code=login, target_name=full, user=user, request=request,
+        )
 
     await db.commit()
     return {"ok": True, "role_code": role_code, "user_count": len(payload.user_ids)}
@@ -160,6 +211,7 @@ async def set_role_users(
 @router.put("/{role_code}/toggle")
 async def toggle_role(
     role_code: str,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     user=Depends(get_current_user),
 ):
@@ -170,6 +222,11 @@ async def toggle_role(
     if not role:
         raise HTTPException(404, f"Role '{role_code}' not found")
     role.is_active = not role.is_active
+    await log_ac(
+        db, action="ROLE_ACTIVATED" if role.is_active else "ROLE_DEACTIVATED",
+        entity_type="ROLE", entity_code=role.role_code, entity_name=role.role_name,
+        user=user, request=request,
+    )
     await db.commit()
     await db.refresh(role)
     return _to_dict(role)

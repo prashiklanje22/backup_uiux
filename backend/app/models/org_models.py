@@ -179,8 +179,11 @@ class DocSeries(Base):
     start_from:           Mapped[int]             = mapped_column(Integer,     nullable=False, default=1)
     reset_period:         Mapped[str]             = mapped_column(String(20),  nullable=False)
     fy_start_month:       Mapped[int]             = mapped_column(Integer,     nullable=False, default=4)
+    reset_day:            Mapped[int]             = mapped_column(Integer,     nullable=False, default=1)   # day-of-month the MONTHLY bucket rolls over
     include_period_in_no: Mapped[bool]            = mapped_column(Boolean,     nullable=False, default=True)
     period_format:        Mapped[str]             = mapped_column(String(20),  nullable=False, default='YYYY-MM')
+    custom_field_code:    Mapped[Optional[str]]   = mapped_column(String(50),  nullable=True)   # payload field whose value is embedded in the number
+    custom_field_position:Mapped[Optional[str]]   = mapped_column(String(20),  nullable=True)   # AFTER_PREFIX | AFTER_PERIOD
     scope_level:          Mapped[str]             = mapped_column(String(20),  nullable=False, default='TENANT')
     scope_entity_id:      Mapped[Optional[int]]   = mapped_column(BigInteger,  nullable=True)
     scope_branch_id:      Mapped[Optional[int]]   = mapped_column(BigInteger,  nullable=True)

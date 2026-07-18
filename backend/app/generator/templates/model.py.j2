@@ -82,6 +82,12 @@ class Form{{ class_name }}(Base):
 {% endif %}
 {% endif %}
 {% endfor %}
+{% for scol in system_columns_present %}
+{% if scol.column_code not in ns.seen %}
+{% set ns.seen = ns.seen + [scol.column_code] %}
+    {{ scol.column_code }}: Mapped[{{ scol.mapped_type }}] = mapped_column({{ scol.sa_type }}, nullable=True)
+{% endif %}
+{% endfor %}
 {% if src_has_status and 'status' not in ns.seen %}
     status: Mapped[str] = mapped_column(String(30), default="DRAFT")
 {% endif %}

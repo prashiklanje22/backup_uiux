@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { FolderOpen, Clock, AlertTriangle, CheckCircle, RefreshCw, Loader2, Plus } from 'lucide-react'
 import client from '../core/api/client'
+import DateRangeFilter, { last7Days, inRange } from '../components/DateRangeFilter'
 
 const appApi = {
   list: (status) => client.get('/applications', { params: status ? { status } : {} }).then(r => r.data),
@@ -38,12 +39,15 @@ function SlaBadge({ sla_status, sla_due_at }) {
 export default function MyApplicationsPage() {
   const navigate = useNavigate()
   const [statusFilter, setStatusFilter] = useState('')
+  const [range, setRange] = useState(last7Days())
 
-  const { data: items = [], isLoading, refetch } = useQuery({
+  const { data: allItems = [], isLoading, refetch } = useQuery({
     queryKey: ['my-applications', statusFilter],
     queryFn:  () => appApi.list(statusFilter),
     staleTime: 0,
   })
+
+  const items = allItems.filter(a => inRange(a.created_at, range.from, range.to))
 
   const STATUS_TABS = ['', 'DRAFT', 'SUBMITTED', 'RETURNED', 'APPROVED', 'REJECTED']
 
@@ -57,7 +61,12 @@ export default function MyApplicationsPage() {
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">All applications you created or are involved in</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
+          <DateRangeFilter
+            from={range.from} to={range.to}
+            onChange={setRange}
+            onReset={() => setRange(last7Days())}
+          />
           <button onClick={() => refetch()} className="btn-secondary flex items-center gap-1.5">
             <RefreshCw className="h-4 w-4" /> Refresh
           </button>
@@ -89,7 +98,11 @@ export default function MyApplicationsPage() {
         <div className="card p-16 text-center text-slate-400">
           <FolderOpen className="h-12 w-12 mx-auto mb-3 text-slate-200" />
           <p className="text-sm font-medium">No applications found</p>
-          <p className="text-xs mt-1">Click "New Application" to start one</p>
+          <p className="text-xs mt-1">
+            {allItems.length > 0
+              ? 'None in the selected date range — widen the range above'
+              : 'Click "New Application" to start one'}
+          </p>
         </div>
       ) : (
         <div className="space-y-2">

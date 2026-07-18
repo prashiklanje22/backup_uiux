@@ -3,7 +3,7 @@
 # DO NOT EDIT — regenerate using the Table Designer admin panel
 from __future__ import annotations
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, update, or_, text as _text
 from sqlalchemy.exc import IntegrityError
@@ -12,6 +12,7 @@ from datetime import datetime, timezone, date
 from typing import Optional
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
+from app.core.system_columns import stamp_system_columns as _stamp_sys
 from app.models.history_models import GenWorkflowHistory
 
 router = APIRouter(
@@ -310,6 +311,7 @@ async def get_record(
 @router.post("/records", status_code=status.HTTP_201_CREATED)
 async def create_record(
     payload: {{ class_name }}Create,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     user=Depends(get_current_user),
 ):
@@ -342,6 +344,8 @@ async def create_record(
         _tbl = (await db.execute(select(_CGT).where(_CGT.table_code == "{{ table.table_code }}"))).scalar_one_or_none()
         data["status"] = "DRAFT" if (_tbl and _tbl.workflow_code) else "APPROVED"
 {% endif %}
+    # Auto-fill optional system columns present on this table
+    data = await _stamp_sys(M, data, db=db, table_code="{{ table.table_code }}", user=user, request=request, is_update=False)
 {% if is_table_source %}
     # TABLE-SOURCE: step 1 — save primary record to obtain its auto-generated id
     _SYSTEM_FIELDS = {'tenant_id', 'entity_id', 'branch_id', 'created_by', 'updated_by'}
@@ -418,6 +422,7 @@ _PROTECTED_FIELDS = {
 async def update_record(
     record_id: int,
     payload: {{ class_name }}Create,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     user=Depends(get_current_user),
 ):
@@ -448,6 +453,11 @@ async def update_record(
         if k not in _PROTECTED_FIELDS
     }
     data["updated_by"] = user.id
+    # Auto-fill optional system columns present on this table
+    data = await _stamp_sys(M, data, db=db, table_code="{{ table.table_code }}", user=user, request=request,
+                            is_update=True, record_id=record_id,
+                            current_version=getattr(record, "version_number", None))
+    data.pop("status", None)  # never change status via a plain edit
 {% if encrypted_columns %}
     for _ec in _ENCRYPTED_COLS:
         if _ec in data and data[_ec] is not None:

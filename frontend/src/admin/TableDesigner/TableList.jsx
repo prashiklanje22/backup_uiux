@@ -128,6 +128,7 @@ const MODAL_FORM_TYPES = [
 function NewFormModal({ modules, presetModule, onClose, onNext, creating = false }) {
   const [step, setStep]       = useState(1)
   const [selCols, setSelCols] = useState({}) // { [table_name]: string[] }
+  const [tableSearch, setTableSearch] = useState('') // Step-2 source-table filter
   const [form, setForm] = useState({
     form_type:     'SINGLE',
     source_type:   'TABLE',
@@ -171,6 +172,15 @@ function NewFormModal({ modules, presetModule, onClose, onNext, creating = false
     )
     return filtered.length > 0 ? filtered : allSourceTables
   }, [allSourceTables, form.module_code])
+
+  const visibleTables = useMemo(() => {
+    const q = tableSearch.trim().toLowerCase()
+    if (!q) return moduleFilteredTables
+    return moduleFilteredTables.filter(t =>
+      t.table_name.toLowerCase().includes(q) ||
+      (t.columns || []).some(c => c.column_name.toLowerCase().includes(q))
+    )
+  }, [moduleFilteredTables, tableSearch])
 
   const validate = () => {
     const e = {}
@@ -282,8 +292,28 @@ function NewFormModal({ modules, presetModule, onClose, onNext, creating = false
                   </div>
                 )}
 
+                {/* Search source tables */}
+                <div className="relative mb-3">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={tableSearch}
+                    onChange={e => setTableSearch(e.target.value)}
+                    placeholder="Search tables or columns…"
+                    className="w-full pl-9 pr-8 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-400/30 focus:border-purple-300"
+                  />
+                  {tableSearch && (
+                    <button type="button" onClick={() => setTableSearch('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                      <X className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+
+                {visibleTables.length === 0 ? (
+                  <p className="text-center text-sm text-slate-400 py-6">No tables match "{tableSearch}"</p>
+                ) : (
                 <div className="space-y-2">
-                  {moduleFilteredTables.map(t => {
+                  {visibleTables.map(t => {
                     const checked       = (form.source_tables || []).includes(t.table_name)
                     const tSelCols      = selCols[t.table_name] || []
                     const allColNames   = t.columns.map(c => c.column_name)
@@ -390,6 +420,7 @@ function NewFormModal({ modules, presetModule, onClose, onNext, creating = false
                     )
                   })}
                 </div>
+                )}
                 </>
               )}
               {(form.source_tables || []).length > 0 && (

@@ -5,12 +5,14 @@ import {
   Search, UserX, UserCheck, Shield, Check, Users, Lock,
   ChevronRight, AlertCircle, Save,
   Eye, FilePlus, Trash2, BadgeCheck, Download, BarChart2, FileCode2, Wrench,
+  History, Clock, RefreshCw,
 } from 'lucide-react'
 import client from '../../core/api/client'
 import { usersApi } from '../../core/api/usersApi'
 import { masterCrudApi } from '../../core/api/masterCrudApi'
 import { adminApi } from '../../core/api/adminApi'
 import TourButton from '../TourButton'
+import DateRangeFilter from '../../components/DateRangeFilter'
 
 // ─── Toast notification system ───────────────────────────────────────────────
 
@@ -174,10 +176,11 @@ const EMPTY_PERMS = () => ({
 // ─── Tab Bar ─────────────────────────────────────────────────────────────────
 
 const TABS = [
-  { key: 'users',  label: 'Users',       icon: Users  },
-  { key: 'roles',  label: 'Roles',       icon: Shield },
-  { key: 'access', label: 'Form Access', icon: Lock   },
-  { key: 'tools',  label: 'Dev Tools',   icon: Wrench },
+  { key: 'users',   label: 'Users',       icon: Users  },
+  { key: 'roles',   label: 'Roles',       icon: Shield },
+  { key: 'access',  label: 'Form Access', icon: Lock   },
+  { key: 'tools',   label: 'Dev Tools',   icon: Wrench },
+  { key: 'history', label: 'History',     icon: History },
 ]
 
 function TabBar({ active, onChange }) {
@@ -2086,6 +2089,156 @@ function ToolsTab() {
   )
 }
 
+// ══════════════════════════════════════════════════════════════════════════════
+// TAB 5 — HISTORY  (dedicated access-control audit trail)
+// ══════════════════════════════════════════════════════════════════════════════
+
+const AC_ACTION_META = {
+  ROLE_CREATED:           { label: 'Role created',       cls: 'bg-green-100 text-green-700'   },
+  ROLE_UPDATED:           { label: 'Role updated',       cls: 'bg-blue-100 text-blue-700'     },
+  ROLE_ACTIVATED:         { label: 'Role activated',     cls: 'bg-green-100 text-green-700'   },
+  ROLE_DEACTIVATED:       { label: 'Role deactivated',   cls: 'bg-slate-100 text-slate-600'   },
+  USER_ASSIGNED_TO_ROLE:  { label: 'User → role',        cls: 'bg-indigo-100 text-indigo-700' },
+  USER_REMOVED_FROM_ROLE: { label: 'User ✕ role',        cls: 'bg-amber-100 text-amber-700'   },
+  PERMISSION_GRANTED:     { label: 'Permission granted', cls: 'bg-green-100 text-green-700'   },
+  PERMISSION_UPDATED:     { label: 'Permission updated', cls: 'bg-blue-100 text-blue-700'     },
+  PERMISSION_REVOKED:     { label: 'Permission revoked', cls: 'bg-red-100 text-red-700'       },
+  USER_CREATED:           { label: 'User created',       cls: 'bg-green-100 text-green-700'   },
+  USER_UPDATED:           { label: 'User updated',       cls: 'bg-blue-100 text-blue-700'     },
+  USER_ACTIVATED:         { label: 'User activated',     cls: 'bg-green-100 text-green-700'   },
+  USER_DEACTIVATED:       { label: 'User deactivated',   cls: 'bg-slate-100 text-slate-600'   },
+  PASSWORD_RESET:         { label: 'Password reset',     cls: 'bg-amber-100 text-amber-700'   },
+}
+
+function HistoryDetails({ h }) {
+  const d = h.details
+  if (h.target_code) {
+    return <span className="text-slate-600">{h.target_name || h.target_code}{h.target_name ? <span className="text-slate-400 font-mono ml-1">({h.target_code})</span> : null}</span>
+  }
+  if (d?.changes && typeof d.changes === 'object') {
+    const keys = Object.keys(d.changes)
+    if (keys.length === 0) return <span className="text-slate-300">—</span>
+    return (
+      <div className="flex flex-wrap gap-1">
+        {keys.map(k => (
+          <span key={k} className="text-[11px] bg-slate-100 rounded px-1.5 py-0.5 text-slate-600">
+            <span className="font-mono">{k}</span>: {String(d.changes[k].from ?? '∅')} → {String(d.changes[k].to ?? '∅')}
+          </span>
+        ))}
+      </div>
+    )
+  }
+  if (d?.before || d?.after) {
+    const fmt = (a) => (a && a.length ? a.map(x => x.replace('can_', '')).join(', ') : '—')
+    return (
+      <span className="text-[11px] text-slate-600">
+        <span className="text-slate-400">{fmt(d.before)}</span> → <strong>{fmt(d.after)}</strong>
+      </span>
+    )
+  }
+  return <span className="text-slate-300">—</span>
+}
+
+function HistoryTab() {
+  const [entityType, setEntityType] = useState('')
+  const [search, setSearch]         = useState('')
+  const [range, setRange]           = useState({ from: '', to: '' })
+
+  const params = {
+    ...(entityType ? { entity_type: entityType } : {}),
+    ...(search ? { search } : {}),
+    ...(range.from ? { date_from: range.from } : {}),
+    ...(range.to ? { date_to: range.to } : {}),
+  }
+
+  const { data: rows = [], isLoading, refetch } = useQuery({
+    queryKey: ['ac-history', params],
+    queryFn:  () => client.get('/access-control/history', { params }).then(r => r.data),
+  })
+
+  const ENTITY_TABS = [
+    { v: '',           label: 'All' },
+    { v: 'ROLE',       label: 'Roles' },
+    { v: 'USER',       label: 'Users' },
+    { v: 'PERMISSION', label: 'Permissions' },
+  ]
+
+  return (
+    <div className="flex flex-col h-full gap-3">
+      {/* Toolbar */}
+      <div className="flex items-center gap-3 flex-wrap flex-shrink-0">
+        <div className="flex items-center gap-1">
+          {ENTITY_TABS.map(t => (
+            <button key={t.v || 'all'} onClick={() => setEntityType(t.v)}
+              className={`text-xs px-3 py-1.5 rounded-lg border font-semibold transition-colors
+                ${entityType === t.v ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-500 border-slate-200 hover:border-indigo-400'}`}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <div className="relative">
+          <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+          <input value={search} onChange={e => setSearch(e.target.value)}
+            placeholder="Search role / user / form…"
+            className="pl-8 pr-3 py-1.5 text-sm border border-slate-200 rounded-lg w-60 focus:outline-none focus:ring-2 focus:ring-indigo-300" />
+        </div>
+        <DateRangeFilter from={range.from} to={range.to} onChange={setRange}
+          onReset={() => setRange({ from: '', to: '' })} />
+        <button onClick={() => refetch()} className="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-400 transition-colors">
+          <RefreshCw className="h-4 w-4" />
+        </button>
+        <span className="text-xs text-slate-400 ml-auto">{rows.length} events</span>
+      </div>
+
+      {/* Table */}
+      <div className="card overflow-hidden flex flex-col flex-1 min-h-0">
+        {isLoading ? (
+          <div className="p-8 text-center text-slate-400 text-sm flex items-center justify-center gap-2">
+            <Loader2 className="h-5 w-5 animate-spin" /> Loading history…
+          </div>
+        ) : rows.length === 0 ? (
+          <p className="p-10 text-center text-slate-400 text-sm">No history events for the current filters</p>
+        ) : (
+          <div className="flex-1 overflow-y-auto min-h-0">
+            <table className="min-w-full">
+              <thead className="sticky top-0 z-10">
+                <tr className="bg-slate-50 border-b-2 border-slate-200">
+                  {['When', 'Action', 'Subject', 'Detail', 'By'].map(h => (
+                    <th key={h} className="px-4 py-2.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider text-left">{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map(h => {
+                  const meta = AC_ACTION_META[h.action] || { label: h.action, cls: 'bg-slate-100 text-slate-600' }
+                  return (
+                    <tr key={h.id} className="hover:bg-indigo-50/40 transition-colors">
+                      <td className="px-4 py-2.5 whitespace-nowrap text-[11px] text-slate-500">
+                        <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3 text-slate-300" />
+                          {h.created_at ? new Date(h.created_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${meta.cls}`}>{meta.label}</span>
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <p className="text-sm text-slate-800 leading-tight">{h.entity_name || h.entity_code || '—'}</p>
+                        {h.entity_code && h.entity_name && <p className="text-[10px] font-mono text-slate-400">{h.entity_code}</p>}
+                      </td>
+                      <td className="px-4 py-2.5 max-w-sm"><HistoryDetails h={h} /></td>
+                      <td className="px-4 py-2.5 text-xs text-slate-500 whitespace-nowrap">{h.performed_by_name || '—'}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 export default function AccessControl() {
   const [tab, setTab] = useState('users')
 
@@ -2110,10 +2263,11 @@ export default function AccessControl() {
 
         {/* Tab content — fills all remaining vertical space */}
         <div className={`flex-1 min-h-0 bg-slate-50 ${tab === 'tools' ? 'p-4' : 'px-6 py-4'}`}>
-          {tab === 'users'  && <UsersTab />}
-          {tab === 'roles'  && <RolesTab />}
-          {tab === 'access' && <FormAccessTab />}
-          {tab === 'tools'  && <div className="h-full"><ToolsTab /></div>}
+          {tab === 'users'   && <UsersTab />}
+          {tab === 'roles'   && <RolesTab />}
+          {tab === 'access'  && <FormAccessTab />}
+          {tab === 'tools'   && <div className="h-full"><ToolsTab /></div>}
+          {tab === 'history' && <HistoryTab />}
         </div>
       </div>
     </ToastProvider>

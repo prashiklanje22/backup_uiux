@@ -26,12 +26,25 @@ _series_cache_lock = threading.Lock()
 
 # ─── Period computation ────────────────────────────────────────────────────────
 
-def _compute_period_key(reset_period: str, fy_start_month: int, today: date) -> str:
+def _monthly_bucket(today: date, reset_day: int) -> tuple[int, int]:
+    """Return (year, month) of the MONTHLY bucket `today` falls in.
+    The bucket rolls over on `reset_day`: before that day, `today` still
+    belongs to the previous month's bucket."""
+    y, m = today.year, today.month
+    if reset_day and reset_day > 1 and today.day < reset_day:
+        m -= 1
+        if m == 0:
+            m, y = 12, y - 1
+    return y, m
+
+
+def _compute_period_key(reset_period: str, fy_start_month: int, today: date, reset_day: int = 1) -> str:
     """Return a period key string used as the sequence bucket."""
     if reset_period == "NEVER":
         return "ALL"
     if reset_period == "MONTHLY":
-        return today.strftime("%Y_%m")
+        y, m = _monthly_bucket(today, reset_day)
+        return f"{y}_{m:02d}"
     if reset_period == "YEARLY":
         return str(today.year)
     if reset_period == "FINANCIAL_YEAR":
@@ -40,14 +53,15 @@ def _compute_period_key(reset_period: str, fy_start_month: int, today: date) -> 
     return "ALL"
 
 
-def _format_period_display(reset_period: str, fy_start_month: int, period_format: str, today: date) -> str:
+def _format_period_display(reset_period: str, fy_start_month: int, period_format: str, today: date, reset_day: int = 1) -> str:
     """Return the human-readable period segment embedded in the number string."""
     if reset_period == "NEVER":
         return ""
     if reset_period == "MONTHLY":
+        y, m = _monthly_bucket(today, reset_day)
         if period_format == "YYYY":
-            return str(today.year)
-        return today.strftime("%Y-%m")
+            return str(y)
+        return f"{y}-{m:02d}"
     if reset_period == "YEARLY":
         return str(today.year)
     if reset_period == "FINANCIAL_YEAR":
@@ -60,6 +74,35 @@ def _format_period_display(reset_period: str, fy_start_month: int, period_format
         # default: YY-YY for financial year
         return f"{str(start_year)[2:]}-{str(end_year)[2:]}"
     return ""
+
+
+# ─── Number composition ────────────────────────────────────────────────────────
+
+def _compose_number(series, padded: str, today: date, custom_val: Optional[str] = None) -> str:
+    """Assemble the final number string from prefix, optional period segment,
+    an optional custom-field value pulled from the record payload, and the
+    zero-padded running number — all joined by the configured separator."""
+    sep = series.separator or ""
+    reset_day = getattr(series, "reset_day", 1) or 1
+
+    period_str = ""
+    if series.include_period_in_no and series.reset_period != "NEVER":
+        period_str = _format_period_display(
+            series.reset_period, series.fy_start_month, series.period_format, today, reset_day
+        )
+
+    pos = getattr(series, "custom_field_position", None)
+    cval = str(custom_val).strip() if custom_val not in (None, "") else None
+
+    segs: list[str] = [series.prefix]
+    if cval and pos == "AFTER_PREFIX":
+        segs.append(cval)
+    if period_str:
+        segs.append(period_str)
+    if cval and pos in ("AFTER_PERIOD", "BEFORE_NUMBER"):
+        segs.append(cval)
+    segs.append(padded)
+    return sep.join(segs)
 
 
 # ─── Scope resolution ─────────────────────────────────────────────────────────
@@ -183,20 +226,14 @@ async def get_next_number(
     if today is None:
         today = date.today()
 
-    period_key = _compute_period_key(series.reset_period, series.fy_start_month, today)
+    period_key = _compute_period_key(series.reset_period, series.fy_start_month, today, getattr(series, "reset_day", 1))
     seq_name = await _get_or_create_sequence(db, series.id, period_key, series.start_from)
 
     result = await db.execute(text(f'SELECT NEXTVAL(\'"{seq_name}"\')'))
     next_val: int = result.scalar()
 
     padded = str(next_val).zfill(series.zero_padding)
-
-    if series.include_period_in_no and series.reset_period != "NEVER":
-        period_str = _format_period_display(
-            series.reset_period, series.fy_start_month, series.period_format, today
-        )
-        return f"{series.prefix}{series.separator}{period_str}{series.separator}{padded}"
-    return f"{series.prefix}{series.separator}{padded}"
+    return _compose_number(series, padded, today)
 
 
 async def preview_next_number(
@@ -218,7 +255,7 @@ async def preview_next_number(
     if not series:
         return "—"
 
-    period_key = _compute_period_key(series.reset_period, series.fy_start_month, today)
+    period_key = _compute_period_key(series.reset_period, series.fy_start_month, today, getattr(series, "reset_day", 1))
     next_val = 1
 
     ctr = await db.execute(
@@ -238,20 +275,24 @@ async def preview_next_number(
 
     padded = str(next_val).zfill(series.zero_padding)
 
-    if series.include_period_in_no and series.reset_period != "NEVER":
-        period_str = _format_period_display(
-            series.reset_period, series.fy_start_month, series.period_format, today
-        )
-        return f"{series.prefix}{series.separator}{period_str}{series.separator}{padded}"
-    return f"{series.prefix}{series.separator}{padded}"
+    # Preview has no record — show a placeholder for the custom field, if configured
+    custom_placeholder = None
+    if getattr(series, "custom_field_code", None):
+        custom_placeholder = f"‹{series.custom_field_code}›"
+    return _compose_number(series, padded, today, custom_placeholder)
+
+
+# Column the number falls back to when the admin didn't pick a target column
+DEFAULT_TARGET_COLUMN = "record_number"
 
 
 async def apply_record_number(db: AsyncSession, record, form_code: str, user) -> bool:
     """
     Resolve the configured series for this form+user scope, generate the next number,
-    and write it to the series' target_column on the record.
+    and write it to the series' target_column on the record — or to the default
+    ``record_number`` column when the admin left the target column unset.
 
-    Returns True if a number was applied (series found + target_column set).
+    Returns True if a number was applied (series found + a writable column exists).
     Returns False if no active series is configured — caller can apply its own fallback.
     """
     from datetime import date as _date
@@ -261,27 +302,32 @@ async def apply_record_number(db: AsyncSession, record, form_code: str, user) ->
     branch_id  = getattr(user, "branch_id", None)
 
     series = await _resolve_series(db, form_code, tenant_id, entity_id, branch_id)
-    if not series or not series.target_column:
+    if not series:
+        return False
+
+    # Target column: admin's choice, else the default record_number column (if present)
+    target_column = series.target_column or DEFAULT_TARGET_COLUMN
+    if not hasattr(record, target_column):
         return False
 
     today      = _date.today()
-    period_key = _compute_period_key(series.reset_period, series.fy_start_month, today)
+    period_key = _compute_period_key(series.reset_period, series.fy_start_month, today, getattr(series, "reset_day", 1))
     seq_name   = await _get_or_create_sequence(db, series.id, period_key, series.start_from)
 
     result   = await db.execute(text(f'SELECT NEXTVAL(\'"{seq_name}"\')'))
     next_val: int = result.scalar()
     padded   = str(next_val).zfill(series.zero_padding)
 
-    if series.include_period_in_no and series.reset_period != "NEVER":
-        period_str = _format_period_display(
-            series.reset_period, series.fy_start_month, series.period_format, today
-        )
-        number = f"{series.prefix}{series.separator}{period_str}{series.separator}{padded}"
-    else:
-        number = f"{series.prefix}{series.separator}{padded}"
+    # Pull the custom-field value from the record payload, if configured
+    custom_val = None
+    cfc = getattr(series, "custom_field_code", None)
+    if cfc:
+        custom_val = getattr(record, cfc, None)
+
+    number = _compose_number(series, padded, today, custom_val)
 
     try:
-        setattr(record, series.target_column, number)
+        setattr(record, target_column, number)
     except AttributeError:
         return False
 

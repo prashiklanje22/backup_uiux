@@ -28,8 +28,11 @@ class DocSeriesIn(BaseModel):
     start_from:           int            = 1
     reset_period:         str
     fy_start_month:       int            = 4
+    reset_day:            int            = 1
     include_period_in_no: bool           = True
     period_format:        str            = "YYYY-MM"
+    custom_field_code:    Optional[str]  = None
+    custom_field_position:Optional[str]  = None
     scope_level:          str            = "TENANT"
     scope_entity_id:      Optional[int]  = None
     scope_branch_id:      Optional[int]  = None
@@ -51,8 +54,11 @@ def _series_row(s: DocSeries, max_used: int | None = None) -> dict:
         "start_from":           s.start_from,
         "reset_period":         s.reset_period,
         "fy_start_month":       s.fy_start_month,
+        "reset_day":            s.reset_day,
         "include_period_in_no": s.include_period_in_no,
         "period_format":        s.period_format,
+        "custom_field_code":    s.custom_field_code,
+        "custom_field_position":s.custom_field_position,
         "scope_level":          s.scope_level,
         "scope_entity_id":      s.scope_entity_id,
         "scope_branch_id":      s.scope_branch_id,
@@ -303,6 +309,7 @@ async def list_form_columns(
 ):
     from app.models.config_models import CfgGenColumn
 
+    # 1) Physical string columns (present only once the form's table is generated)
     table_name = f"form_{form_code}"
     db_cols_result = await db.execute(text("""
         SELECT column_name, data_type
@@ -314,19 +321,33 @@ async def list_form_columns(
     """), {"tname": table_name})
     db_cols = {r.column_name: r.data_type for r in db_cols_result.all()}
 
-    label_result = await db.execute(
-        select(CfgGenColumn.column_code, CfgGenColumn.column_label)
+    # 2) Configured columns (source of truth — works even before generation)
+    cfg_result = await db.execute(
+        select(CfgGenColumn.column_code, CfgGenColumn.column_label, CfgGenColumn.data_type)
         .where(CfgGenColumn.table_code == form_code)
     )
-    labels = {r.column_code: r.column_label for r in label_result.all()}
+    labels: dict[str, str] = {}
+    cfg_string_cols: dict[str, str] = {}
+    _STRING_TYPES = {"VARCHAR", "TEXT", "STRING", "CHAR", "CHARACTER", "ENCRYPTED"}
+    for r in cfg_result.all():
+        labels[r.column_code] = r.column_label
+        if (r.data_type or "").upper() in _STRING_TYPES:
+            cfg_string_cols[r.column_code] = "VARCHAR"
 
     def _label(col: str) -> str:
-        return labels.get(col, col.replace("_", " ").title())
+        return labels.get(col) or col.replace("_", " ").title()
+
+    # Merge — physical columns first (in table order), then any config-only string
+    # columns not yet materialised. Deduped by column_code.
+    merged: dict[str, str] = {}
+    for col, dt in db_cols.items():
+        merged[col] = "VARCHAR" if dt == "character varying" else "TEXT"
+    for col, dt in cfg_string_cols.items():
+        merged.setdefault(col, dt)
 
     return [
-        {"column_code": col, "column_label": _label(col),
-         "data_type": "VARCHAR" if dt == "character varying" else "TEXT"}
-        for col, dt in db_cols.items()
+        {"column_code": col, "column_label": _label(col), "data_type": dt}
+        for col, dt in merged.items()
     ]
 
 

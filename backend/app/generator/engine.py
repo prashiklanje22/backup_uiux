@@ -323,7 +323,40 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
             if _sec not in step_table_map:
                 step_table_map[_sec] = _col.get('source_table_name') or (source_tables[0] if source_tables else '')
 
+    # Optional system columns physically present on the table → map them in the model
+    from app.core.system_columns import OPTIONAL_SYSTEM_COLUMNS as _OSC
+    _SYS_SA = {
+        "display_transaction_no": ("String(50)", "Optional[str]"),
+        "financial_year":     ("String(20)",  "Optional[str]"),
+        "department":         ("Integer",     "Optional[int]"),
+        "office":             ("Integer",     "Optional[int]"),
+        "transaction_type":   ("String(50)",  "Optional[str]"),
+        "module_name":        ("String(50)",  "Optional[str]"),
+        "source_channel":     ("String(30)",  "Optional[str]"),
+        "source_ip_device":   ("String(200)", "Optional[str]"),
+        "geo_tag":            ("String(120)", "Optional[str]"),
+        "version_number":     ("Integer",     "Optional[int]"),
+        "current_owner_role": ("String(100)", "Optional[str]"),
+        "attachment_count":   ("Integer",     "Optional[int]"),
+        "data_quality_score": ("Numeric(5,2)", "Optional[Decimal]"),
+        "retention_category": ("String(50)",  "Optional[str]"),
+    }
+    system_columns_present = []
+    try:
+        _present_cols = set((await db.execute(
+            text("SELECT column_name FROM information_schema.columns WHERE table_name = :t AND table_schema = 'public'"),
+            {"t": db_table_name},
+        )).scalars().all())
+        _existing_ctx = {c["column_code"] for c in col_contexts}
+        for _n in _OSC:
+            if _n in _present_cols and _n not in _existing_ctx:
+                _sa, _mp = _SYS_SA[_n]
+                system_columns_present.append({"column_code": _n, "sa_type": _sa, "mapped_type": _mp})
+    except Exception:
+        system_columns_present = []
+
     ctx = {
+        "system_columns_present": system_columns_present,
         "table": {
             "table_code":          table.table_code,
             "table_name":          table.table_name,

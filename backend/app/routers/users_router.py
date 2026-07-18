@@ -3,7 +3,7 @@ User Management — create, update, assign roles, activate/deactivate users.
 """
 from __future__ import annotations
 from typing import Optional, List
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, delete
 from pydantic import BaseModel
@@ -11,6 +11,7 @@ from app.core.database import get_db
 from app.core.dependencies import get_current_user
 from app.core.security import hash_password
 from app.models.auth_models import AppUser, Role, UserRole, UserOffice
+from app.services.ac_history_service import log_ac
 
 router = APIRouter(prefix="/users", tags=["User Management"])
 
@@ -88,6 +89,7 @@ async def list_users(
 @router.post("", status_code=201)
 async def create_user(
     payload: UserCreate,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     user             = Depends(get_current_user),
 ):
@@ -115,6 +117,12 @@ async def create_user(
     db.add(new_user)
     await db.flush()
     await _sync_offices(new_user.id, payload.office_ids, db)
+    await log_ac(
+        db, action="USER_CREATED", entity_type="USER",
+        entity_code=new_user.login_id, entity_name=new_user.full_name,
+        details={"is_superuser": payload.is_superuser, "user_type": payload.user_type},
+        user=user, request=request,
+    )
     await db.commit()
     await db.refresh(new_user)
     return _user(new_user, [], payload.office_ids)
@@ -145,10 +153,20 @@ async def get_user(
 async def update_user(
     user_id: int,
     payload: UserUpdate,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     user             = Depends(get_current_user),
 ):
     u, roles = await _get_with_roles(user_id, db)
+    _tracked = ("full_name", "employee_id", "email", "mobile", "auth_mode",
+                "department_id", "office_id", "entity_id", "branch_id",
+                "is_superuser", "user_type")
+    changes = {}
+    for k in _tracked:
+        old = getattr(u, k, None)
+        new = getattr(payload, k)
+        if old != new:
+            changes[k] = {"from": old, "to": new}
     u.full_name     = payload.full_name
     u.employee_id   = payload.employee_id
     u.email         = payload.email
@@ -161,6 +179,12 @@ async def update_user(
     u.is_superuser  = payload.is_superuser
     u.user_type     = payload.user_type
     await _sync_offices(user_id, payload.office_ids, db)
+    await log_ac(
+        db, action="USER_UPDATED", entity_type="USER",
+        entity_code=u.login_id, entity_name=u.full_name,
+        details={"changes": changes} if changes else None,
+        user=user, request=request,
+    )
     await db.commit()
     await db.refresh(u)
     return _user(u, roles, payload.office_ids)
@@ -170,6 +194,7 @@ async def update_user(
 async def reset_password(
     user_id: int,
     payload: PasswordReset,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     user             = Depends(get_current_user),
 ):
@@ -177,6 +202,11 @@ async def reset_password(
         raise HTTPException(400, "Password must be at least 6 characters")
     u, roles = await _get_with_roles(user_id, db)
     u.password_hash = hash_password(payload.new_password)
+    await log_ac(
+        db, action="PASSWORD_RESET", entity_type="USER",
+        entity_code=u.login_id, entity_name=u.full_name,
+        user=user, request=request,
+    )
     await db.commit()
     return {"message": "Password updated successfully"}
 
@@ -185,6 +215,7 @@ async def reset_password(
 async def assign_roles(
     user_id: int,
     payload: RoleAssign,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     user             = Depends(get_current_user),
 ):
@@ -201,12 +232,34 @@ async def assign_roles(
     if missing:
         raise HTTPException(400, f"Unknown role codes: {', '.join(missing)}")
 
+    # Snapshot existing role codes to diff for history
+    old_r = await db.execute(
+        select(Role.role_code, Role.role_name)
+        .join(UserRole, Role.id == UserRole.role_id)
+        .where(UserRole.user_id == user_id)
+    )
+    old_codes = {rc: rn for rc, rn in old_r.all()}
+    new_codes = {r.role_code: r.role_name for r in roles}
+
     # Delete existing assignments
     await db.execute(delete(UserRole).where(UserRole.user_id == user_id))
 
     # Insert new assignments
     for role in roles:
         db.add(UserRole(user_id=user_id, role_id=role.id))
+
+    for rc in set(new_codes) - set(old_codes):
+        await log_ac(
+            db, action="USER_ASSIGNED_TO_ROLE", entity_type="USER",
+            entity_code=u.login_id, entity_name=u.full_name,
+            target_code=rc, target_name=new_codes[rc], user=user, request=request,
+        )
+    for rc in set(old_codes) - set(new_codes):
+        await log_ac(
+            db, action="USER_REMOVED_FROM_ROLE", entity_type="USER",
+            entity_code=u.login_id, entity_name=u.full_name,
+            target_code=rc, target_name=old_codes[rc], user=user, request=request,
+        )
 
     await db.commit()
 
@@ -217,6 +270,7 @@ async def assign_roles(
 @router.put("/{user_id}/toggle-active")
 async def toggle_active(
     user_id: int,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     user             = Depends(get_current_user),
 ):
@@ -224,6 +278,11 @@ async def toggle_active(
     if u.id == user.id:
         raise HTTPException(400, "Cannot deactivate your own account")
     u.is_active = not u.is_active
+    await log_ac(
+        db, action="USER_ACTIVATED" if u.is_active else "USER_DEACTIVATED",
+        entity_type="USER", entity_code=u.login_id, entity_name=u.full_name,
+        user=user, request=request,
+    )
     await db.commit()
     await db.refresh(u)
     return _user(u, roles, await _get_office_ids(u.id, db))

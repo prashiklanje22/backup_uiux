@@ -88,13 +88,18 @@ export default function LovGridDropdown({
     // 2. Check already-loaded options
     const found = options.find(o => String(o.id) === String(value))
     if (found) { setDisplay(getDisplay(found)); return }
-    // 3. Initial load: fetch all rows and locate the matching one
-    //    (lookup endpoint has no ?id= filter param)
+    // 3. Initial load (e.g. edit mode): fetch all rows and locate the matching one
+    //    (lookup endpoint has no ?id= filter param). Re-run the LOV auto-fill so
+    //    display-only dependent fields (code/name…) repopulate on edit.
     client.get(`${fetchUrl}${fetchUrl.includes('?') ? '&' : '?'}limit=${limit}`)
       .then(r => {
         const items = Array.isArray(r.data) ? r.data : []
         const match = items.find(i => String(i.id) === String(value))
-        if (match) { selectedItemRef.current = match; setDisplay(getDisplay(match)) }
+        if (match) {
+          selectedItemRef.current = match
+          setDisplay(getDisplay(match))
+          onSelectFull?.(match)   // re-derive auto-fill targets on load
+        }
         else if (items[0]) setDisplay(getDisplay(items[0]))
       })
       .catch(() => setDisplay(`#${value}`))

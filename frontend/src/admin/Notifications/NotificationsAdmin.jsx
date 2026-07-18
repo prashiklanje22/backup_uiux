@@ -8,6 +8,7 @@ import {
 import { toast } from 'sonner'
 import client from '../../core/api/client'
 import notificationsApi from '../../core/api/notificationsApi'
+import DateRangeFilter, { last7Days } from '../../components/DateRangeFilter'
 
 // ── Data helpers ──────────────────────────────────────────────────────────────
 const fetchRoles   = () => client.get('/roles').then(r => r.data)
@@ -906,7 +907,8 @@ function RulesTab() {
 // OUTBOX TAB
 // ══════════════════════════════════════════════════════════════════════════════
 function OutboxTab() {
-  const [filters, setFilters] = useState({ channel: '', status: '', event_code: '', page: 1 })
+  const _def = last7Days()
+  const [filters, setFilters] = useState({ channel: '', status: '', event_code: '', date_from: _def.from, date_to: _def.to, page: 1 })
   const f = (k, v) => setFilters(p => ({ ...p, [k]: v, page: 1 }))
 
   const { data: rows = [], isLoading, refetch } = useQuery({
@@ -945,6 +947,14 @@ function OutboxTab() {
         </div>
         <input className="border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300 w-40"
           placeholder="Event code…" value={filters.event_code} onChange={e => f('event_code', e.target.value)} />
+        <div className="w-px h-5 bg-gray-200" />
+        {/* Date range — defaults to last 7 days */}
+        <DateRangeFilter
+          from={filters.date_from}
+          to={filters.date_to}
+          onChange={({ from, to }) => setFilters(p => ({ ...p, date_from: from, date_to: to, page: 1 }))}
+          onReset={() => { const d = last7Days(); setFilters(p => ({ ...p, date_from: d.from, date_to: d.to, page: 1 })) }}
+        />
         <button onClick={() => refetch()} className="p-2 rounded-xl border hover:bg-gray-50 text-gray-400 transition-colors">
           <RefreshCw className="h-4 w-4" />
         </button>

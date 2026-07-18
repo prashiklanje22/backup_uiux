@@ -1266,6 +1266,38 @@ function TableEditor({ tableName: editTableName, existingCols, rowCount = 0, fie
   const [editSubTab, setEditSubTab] = useState('columns') // 'columns' | 'fk' | 'indexes'
   const [includeIsActive, setIncludeIsActive] = useState(true)
 
+  // ── Optional system columns (toggles; default ON for new tables) ───────────
+  const { data: sysColRegistry = [] } = useQuery({
+    queryKey: ['db-system-columns'],
+    queryFn:  dbDesignerApi.listSystemColumns,
+    staleTime: 300000,
+  })
+  const [sysColsSel, setSysColsSel] = useState(null)   // null = not yet initialised
+  useEffect(() => {
+    if (sysColsSel === null && sysColRegistry.length) {
+      // new table → all ON; edit → none preselected (existing ones detected separately)
+      setSysColsSel(new Set(isEdit ? [] : sysColRegistry.map(c => c.name)))
+    }
+  }, [sysColRegistry, sysColsSel, isEdit])
+  const toggleSysCol = (n) => setSysColsSel(prev => {
+    const s = new Set(prev || [])
+    s.has(n) ? s.delete(n) : s.add(n)
+    return s
+  })
+  const existingSysCols = useMemo(
+    () => new Set((existingCols || []).map(c => c.column_name).filter(n => sysColRegistry.some(s => s.name === n))),
+    [existingCols, sysColRegistry],
+  )
+  const _teQc = useQueryClient()
+  const addSysMut = useMutation({
+    mutationFn: (cols) => dbDesignerApi.addSystemColumns(editTableName, cols),
+    onSuccess: (d) => {
+      toast.success(`Added ${(d.added || []).length} system column(s)`)
+      _teQc.invalidateQueries({ queryKey: ['db-designer-cols', editTableName] })
+    },
+    onError: (e) => toast.error(e.response?.data?.detail || 'Add failed'),
+  })
+
   const existingCodeSet = useMemo(() => new Set((existingCols || []).map(c => c.column_name)), [existingCols])
   const selectedCodes = useMemo(() => new Set(columns.map(c => c.field_code)), [columns])
 
@@ -1287,7 +1319,7 @@ function TableEditor({ tableName: editTableName, existingCols, rowCount = 0, fie
   const handleSave = () => {
     if (!isEdit && !name.trim()) { toast.error('Enter a table name'); return }
     if (columns.length === 0) { toast.error('Add at least one column'); return }
-    onSave(isEdit ? null : name.trim(), columns, includeIsActive, computedCols, fks, indexes)
+    onSave(isEdit ? null : name.trim(), columns, includeIsActive, computedCols, fks, indexes, [...(sysColsSel || [])])
   }
 
   const handleDrop = () => {
@@ -1470,7 +1502,31 @@ function TableEditor({ tableName: editTableName, existingCols, rowCount = 0, fie
 
               {/* Existing columns (editable) — sits right after New Columns to Add */}
               {isEdit && existingCols?.length > 0 && (
-                <EditableColumnList tableName={editTableName} existingCols={existingCols} rowCount={rowCount} />
+                <>
+                  <EditableColumnList tableName={editTableName} existingCols={existingCols} rowCount={rowCount} />
+
+                  {/* Add optional system columns to this existing table */}
+                  {sysColRegistry.some(sc => !existingSysCols.has(sc.name)) && (
+                    <div className="mt-4">
+                      <label className="text-[11px] font-bold text-indigo-700 uppercase tracking-widest mb-2 block flex items-center gap-1.5">
+                        <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" />
+                        Add system columns
+                      </label>
+                      <div className="flex flex-wrap gap-2">
+                        {sysColRegistry.filter(sc => !existingSysCols.has(sc.name)).map(sc => (
+                          <button key={sc.name} type="button"
+                            disabled={addSysMut.isPending}
+                            onClick={() => addSysMut.mutate([sc.name])}
+                            className="text-[11px] font-mono px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 disabled:opacity-50"
+                            title={`Add ${sc.sql_type} · ${sc.label}`}>
+                            + {sc.name}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="text-[10px] text-slate-400 mt-1.5">Adds the column now; values are stamped automatically on save after you Regenerate the form.</p>
+                    </div>
+                  )}
+                </>
               )}
 
               {/* Computed columns — only for create mode */}
@@ -1525,6 +1581,34 @@ function TableEditor({ tableName: editTableName, existingCols, rowCount = 0, fie
                     </div>
                   ))}
                 </div>
+
+                {/* Optional system columns — toggle add or not (default on); value stamped on save */}
+                {sysColRegistry.length > 0 && (
+                  <div className="mt-3 rounded-xl overflow-hidden border border-indigo-200 shadow-sm">
+                    <div className="px-4 py-1.5 bg-indigo-50 border-b border-indigo-200 text-[9px] font-bold text-indigo-600 uppercase tracking-widest">
+                      Optional system columns — auto-filled on save when included
+                    </div>
+                    {sysColRegistry.map(sc => {
+                      const on = !!(sysColsSel && sysColsSel.has(sc.name))
+                      return (
+                        <div key={sc.name} className="flex items-center px-4 py-2 border-b border-slate-100 last:border-0"
+                          style={{ background: on ? '#eef2ff' : '#f8fafc' }}>
+                          <span className="text-[11px] font-mono w-40 flex-shrink-0"
+                            style={{ color: on ? '#4f46e5' : '#94a3b8' }}>{sc.name}</span>
+                          <span className="text-[10px] text-slate-400 flex-1">{sc.sql_type} · {sc.label}</span>
+                          <button type="button"
+                            onClick={() => toggleSysCol(sc.name)}
+                            className="w-8 h-4 rounded-full transition-all relative flex-shrink-0"
+                            style={{ background: on ? '#6366f1' : '#e2e8f0' }}
+                            title={`Toggle ${sc.name}`}>
+                            <span className="absolute top-0.5 w-3 h-3 bg-white rounded-full shadow transition-all"
+                              style={{ left: on ? '18px' : '2px' }} />
+                          </button>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
               </div>
 
             </div>
@@ -1607,11 +1691,12 @@ export default function TableDesigner({ onDesignChange }) {
   })
 
   const createMutation = useMutation({
-    mutationFn: ({ tableName, columns, includeIsActive, computedCols, fks, indexes }) =>
+    mutationFn: ({ tableName, columns, includeIsActive, computedCols, fks, indexes, systemCols }) =>
       dbDesignerApi.createTable({
         table_name: tableName,
         columns,
         include_is_active: includeIsActive,
+        system_columns: systemCols || [],
         computed_columns: computedCols,
         foreign_keys: fks,
         indexes,
@@ -1651,9 +1736,9 @@ export default function TableDesigner({ onDesignChange }) {
     setView('edit')
   }
 
-  const handleSave = (tableName, columns, includeIsActive, computedCols = [], fks = [], indexes = []) => {
+  const handleSave = (tableName, columns, includeIsActive, computedCols = [], fks = [], indexes = [], systemCols = []) => {
     if (view === 'create') {
-      createMutation.mutate({ tableName, columns, includeIsActive, computedCols, fks, indexes })
+      createMutation.mutate({ tableName, columns, includeIsActive, computedCols, fks, indexes, systemCols })
     } else {
       addColsMutation.mutate({ tableName: editTableName, columns })
     }

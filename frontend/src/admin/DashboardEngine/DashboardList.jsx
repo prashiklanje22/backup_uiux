@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import {
   Plus, Edit2, Trash2, PanelTop, Star, Eye, EyeOff,
-  Search, X, Loader2, Sparkles,
+  Search, X, Loader2, Sparkles, Users, Check, Globe,
 } from 'lucide-react'
 import { dashboardEngineApi } from '../../core/api/dashboardEngineApi'
 import { toast } from 'sonner'
@@ -146,9 +146,93 @@ function DeleteConfirmModal({ dashboard, onClose, onConfirm, deleting }) {
   )
 }
 
+// ─── Roles Modal (assign which roles see this dashboard) ──────────────────────
+
+function RolesModal({ dashboard, roles, onClose, onSave, saving }) {
+  const [selected, setSelected] = useState(() => new Set(dashboard.role_codes || []))
+  const toggle = (code) =>
+    setSelected(prev => {
+      const next = new Set(prev)
+      next.has(code) ? next.delete(code) : next.add(code)
+      return next
+    })
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center"
+      style={{ background: 'rgba(15,14,28,0.7)', backdropFilter: 'blur(4px)' }}
+      onClick={e => e.target === e.currentTarget && onClose()}>
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+        <div className="px-6 py-4 flex items-center justify-between"
+          style={{ background: 'linear-gradient(135deg, #6366f1 0%, #4338ca 100%)' }}>
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-xl flex items-center justify-center" style={{ background: 'rgba(255,255,255,0.2)' }}>
+              <Users className="h-4 w-4 text-white" />
+            </div>
+            <div>
+              <p className="text-white font-bold text-sm">Assign Roles</p>
+              <p className="text-white/70 text-xs truncate max-w-[240px]">{dashboard.name}</p>
+            </div>
+          </div>
+          <button onClick={onClose} className="w-7 h-7 rounded-lg flex items-center justify-center"
+            style={{ background: 'rgba(255,255,255,0.15)' }}>
+            <X className="h-4 w-4 text-white" />
+          </button>
+        </div>
+
+        <div className="p-5">
+          <p className="text-xs text-slate-500 mb-3">
+            Pick the roles that should see this dashboard. <strong>Select none</strong> to make it the
+            global default (shown to everyone without a role-specific dashboard).
+          </p>
+          <div className="max-h-64 overflow-y-auto space-y-1.5 pr-1">
+            {roles.length === 0 && <p className="text-sm text-slate-400 py-4 text-center">No roles found</p>}
+            {roles.map(r => {
+              const on = selected.has(r.role_code)
+              return (
+                <button key={r.role_code} type="button" onClick={() => toggle(r.role_code)}
+                  className="w-full flex items-center gap-3 px-3 py-2 rounded-xl border text-left transition-all"
+                  style={on
+                    ? { background: '#eef2ff', borderColor: '#c7d2fe' }
+                    : { background: '#fff', borderColor: '#e2e8f0' }}>
+                  <span className="w-5 h-5 rounded-md flex items-center justify-center flex-shrink-0"
+                    style={on ? { background: '#6366f1' } : { background: '#f1f5f9', border: '1px solid #e2e8f0' }}>
+                    {on && <Check className="h-3 w-3 text-white" />}
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-sm font-semibold text-slate-700 truncate">{r.role_name}</span>
+                    <span className="block text-[10px] font-mono text-slate-400 truncate">{r.role_code}</span>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        <div className="px-5 pb-5 flex items-center justify-between gap-2">
+          <span className="text-xs text-slate-400">
+            {selected.size === 0 ? 'Global (all users)' : `${selected.size} role${selected.size !== 1 ? 's' : ''}`}
+          </span>
+          <div className="flex gap-2">
+            <button onClick={onClose}
+              className="px-4 py-2 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl">
+              Cancel
+            </button>
+            <button onClick={() => onSave([...selected])} disabled={saving}
+              className="flex items-center gap-2 px-5 py-2 text-sm font-bold text-white rounded-xl disabled:opacity-60"
+              style={{ background: 'linear-gradient(135deg, #6366f1, #4338ca)' }}>
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+              Save Roles
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 // ─── Dashboard Card ───────────────────────────────────────────────────────────
 
-function DashboardCard({ dashboard, onBuild, onDelete, onToggle }) {
+function DashboardCard({ dashboard, onBuild, onDelete, onToggle, onRoles }) {
   const [hovered, setHovered] = useState(false)
 
   return (
@@ -201,6 +285,25 @@ function DashboardCard({ dashboard, onBuild, onDelete, onToggle }) {
           <p className="text-xs text-slate-300 italic">No description</p>
         )}
 
+        {/* Role visibility */}
+        <div className="flex items-center gap-1.5 mt-3 flex-wrap">
+          {(dashboard.role_codes && dashboard.role_codes.length > 0) ? (
+            dashboard.role_codes.map(rc => (
+              <span key={rc} className="flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full"
+                style={{ background: '#eef2ff', color: '#4338ca', border: '1px solid #c7d2fe' }}>
+                <Users className="h-2.5 w-2.5" />
+                {rc.replace(/^role_/, '')}
+              </span>
+            ))
+          ) : (
+            <span className="flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full"
+              style={{ background: '#f0fdf4', color: '#15803d', border: '1px solid #bbf7d0' }}>
+              <Globe className="h-2.5 w-2.5" />
+              Global — all users
+            </span>
+          )}
+        </div>
+
         {/* Toggle row */}
         <div className="flex items-center gap-2 mt-4 pt-3 flex-wrap"
           style={{ borderTop: '1px solid #f1f5f9' }}>
@@ -221,6 +324,13 @@ function DashboardCard({ dashboard, onBuild, onDelete, onToggle }) {
               : { background: '#f8fafc', color: '#94a3b8', border: '1px solid #e2e8f0' }}>
             {dashboard.is_active ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
             {dashboard.is_active ? 'Active' : 'Inactive'}
+          </button>
+          <button
+            onClick={() => onRoles(dashboard)}
+            className="flex items-center gap-1.5 text-[11px] font-semibold transition-all px-2.5 py-1.5 rounded-lg"
+            style={{ background: '#eef2ff', color: '#4338ca', border: '1px solid #c7d2fe' }}>
+            <Users className="h-3 w-3" />
+            Roles
           </button>
         </div>
       </div>
@@ -259,10 +369,18 @@ export default function DashboardList() {
   const [deleting, setDeleting] = useState(false)
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
+  const [rolesTarget, setRolesTarget] = useState(null)
+  const [savingRoles, setSavingRoles] = useState(false)
 
   const { data: dashboards = [], isLoading } = useQuery({
     queryKey: ['admin-dashboards'],
     queryFn:  dashboardEngineApi.list,
+  })
+
+  const { data: roles = [] } = useQuery({
+    queryKey: ['dashboard-assignable-roles'],
+    queryFn:  dashboardEngineApi.listRoles,
+    staleTime: 120_000,
   })
 
   const createMut = useMutation({
@@ -292,6 +410,21 @@ export default function DashboardList() {
 
   const handleCreate = (name) => {
     createMut.mutate({ name, is_default: true, is_active: true })
+  }
+
+  const handleSaveRoles = async (codes) => {
+    if (!rolesTarget) return
+    setSavingRoles(true)
+    try {
+      await dashboardEngineApi.update(rolesTarget.id, { role_codes: codes })
+      qc.invalidateQueries({ queryKey: ['admin-dashboards'] })
+      toast.success('Role visibility updated')
+      setRolesTarget(null)
+    } catch (e) {
+      toast.error(e.response?.data?.detail || 'Failed to update roles')
+    } finally {
+      setSavingRoles(false)
+    }
   }
 
   const handleDelete = async () => {
@@ -434,6 +567,7 @@ export default function DashboardList() {
                 onBuild={id => navigate(`/admin/dashboards/${id}`)}
                 onDelete={setDeleteTarget}
                 onToggle={(id, patch) => toggleMut.mutate({ id, patch })}
+                onRoles={setRolesTarget}
               />
             ))}
           </div>
@@ -441,14 +575,18 @@ export default function DashboardList() {
 
         {/* ── Legend ── */}
         {dashboards.length > 0 && (
-          <div className="flex items-center gap-5 text-xs text-slate-400 pt-1">
+          <div className="flex items-center gap-5 text-xs text-slate-400 pt-1 flex-wrap">
             <span className="flex items-center gap-1.5">
-              <Star className="h-3.5 w-3.5 text-amber-400 fill-current" />
-              Default = shown to all users on login
+              <Users className="h-3.5 w-3.5" style={{ color: '#6366f1' }} />
+              Roles = users with a matching role see this dashboard
             </span>
             <span className="flex items-center gap-1.5">
-              <Eye className="h-3.5 w-3.5 text-green-400" />
-              Active = dashboard is live
+              <Globe className="h-3.5 w-3.5 text-green-500" />
+              No roles = global default (everyone else)
+            </span>
+            <span className="flex items-center gap-1.5">
+              <Star className="h-3.5 w-3.5 text-amber-400 fill-current" />
+              Default = wins when a user matches several
             </span>
           </div>
         )}
@@ -467,6 +605,15 @@ export default function DashboardList() {
           onClose={() => setDeleteTarget(null)}
           onConfirm={handleDelete}
           deleting={deleting}
+        />
+      )}
+      {rolesTarget && (
+        <RolesModal
+          dashboard={rolesTarget}
+          roles={roles}
+          onClose={() => setRolesTarget(null)}
+          onSave={handleSaveRoles}
+          saving={savingRoles}
         />
       )}
     </div>

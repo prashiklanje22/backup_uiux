@@ -4,6 +4,7 @@ const ADMIN = '/admin/dashboards'
 
 export const dashboardEngineApi = {
   // ── Admin: Dashboard CRUD ─────────────────────────────────────────────────
+  listRoles:    ()             => client.get(`${ADMIN}/roles`).then(r => r.data),
   list:         ()             => client.get(ADMIN).then(r => r.data),
   create:       (data)         => client.post(ADMIN, data).then(r => r.data),
   get:          (id)           => client.get(`${ADMIN}/${id}`).then(r => r.data),

@@ -11,12 +11,16 @@ from pydantic import BaseModel
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
 from app.models.audit_models import CfgAuditConfig, AuditLog
+from app.models.config_models import CfgGenTable
 
 router = APIRouter(prefix="/admin/audit", tags=["Audit Trail Admin"])
+
+_LEVELS = {"LOW", "MID", "FORENSIC"}
 
 
 class AuditConfigUpsert(BaseModel):
     is_enabled: bool = True
+    audit_level: str = "MID"          # LOW | MID | FORENSIC
     capture_field_changes: bool = True
     capture_stage_changes: bool = True
     capture_doc_events: bool = True
@@ -28,6 +32,7 @@ def _cfg(c: CfgAuditConfig) -> dict:
         "id":                   c.id,
         "table_code":           c.table_code,
         "is_enabled":           c.is_enabled,
+        "audit_level":          (getattr(c, "audit_level", None) or "MID"),
         "capture_field_changes": c.capture_field_changes,
         "capture_stage_changes": c.capture_stage_changes,
         "capture_doc_events":   c.capture_doc_events,
@@ -79,11 +84,14 @@ async def upsert_config(
         select(CfgAuditConfig).where(CfgAuditConfig.table_code == table_code)
     )
     cfg = result.scalar_one_or_none()
+    data = body.model_dump()
+    lvl = (data.get("audit_level") or "MID").upper()
+    data["audit_level"] = lvl if lvl in _LEVELS else "MID"
     if cfg:
-        for k, v in body.model_dump().items():
+        for k, v in data.items():
             setattr(cfg, k, v)
     else:
-        cfg = CfgAuditConfig(table_code=table_code, **body.model_dump())
+        cfg = CfgAuditConfig(table_code=table_code, **data)
         db.add(cfg)
     await db.commit()
     await db.refresh(cfg)
@@ -95,8 +103,11 @@ async def upsert_config(
 @router.get("/logs")
 async def list_logs(
     table_code: Optional[str] = None,
+    module_code: Optional[str] = None,
     record_id: Optional[int] = None,
     action: Optional[str] = None,
+    date_from: Optional[str] = None,   # ISO date/datetime (inclusive)
+    date_to: Optional[str] = None,     # ISO date/datetime (inclusive; whole day if date-only)
     limit: int = Query(50, le=200),
     offset: int = 0,
     db: AsyncSession = Depends(get_db),
@@ -107,10 +118,34 @@ async def list_logs(
     q = select(AuditLog)
     if table_code:
         q = q.where(AuditLog.table_code == table_code)
+    elif module_code:
+        # all forms in the module (aligned to Form Designer's cfg_gen_tables)
+        q = q.where(AuditLog.table_code.in_(
+            select(CfgGenTable.table_code).where(CfgGenTable.module_code == module_code)
+        ))
     if record_id is not None:
         q = q.where(AuditLog.record_id == record_id)
     if action:
         q = q.where(AuditLog.action == action)
+
+    def _parse(s: str, end: bool):
+        try:
+            if len(s) == 10:  # date only (YYYY-MM-DD)
+                d = datetime.fromisoformat(s)
+                return d.replace(hour=23, minute=59, second=59) if end else d
+            return datetime.fromisoformat(s)
+        except (ValueError, TypeError):
+            return None
+
+    if date_from:
+        d = _parse(date_from, end=False)
+        if d is not None:
+            q = q.where(AuditLog.changed_at >= d)
+    if date_to:
+        d = _parse(date_to, end=True)
+        if d is not None:
+            q = q.where(AuditLog.changed_at <= d)
+
     q = q.order_by(desc(AuditLog.changed_at)).offset(offset).limit(limit)
     result = await db.execute(q)
     return [_log(r) for r in result.scalars().all()]

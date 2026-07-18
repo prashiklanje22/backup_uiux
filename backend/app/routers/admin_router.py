@@ -471,7 +471,10 @@ async def update_table(
         ds = await db.get(DocSeries, payload.doc_series_id)
         if ds:
             ds.form_code = table_code
-            ds.target_column = "record_number"
+            # Preserve the series' configured target column — only set the
+            # default when it hasn't been configured yet (don't clobber on relink).
+            if not ds.target_column:
+                ds.target_column = "record_number"
 
     await db.commit()
     await db.refresh(t)

@@ -20,6 +20,7 @@ export default function SearchableSelect({
   const panelRef        = useRef(null)
 
   const PANEL_MAX = 320
+  const MIN_W = 224   // don't let a narrow trigger clip option labels
 
   const place = () => {
     const el = triggerRef.current
@@ -27,9 +28,13 @@ export default function SearchableSelect({
     const r = el.getBoundingClientRect()
     const spaceBelow = window.innerHeight - r.bottom
     const openUp = spaceBelow < PANEL_MAX && r.top > spaceBelow
+    // Panel is at least as wide as the trigger, but never narrower than MIN_W,
+    // and always kept fully inside the viewport (so labels are never clipped).
+    const width = Math.min(Math.max(r.width, MIN_W), window.innerWidth - 16)
+    const left  = Math.max(8, Math.min(r.left, window.innerWidth - width - 8))
     setPos({
-      left:  r.left,
-      width: r.width,
+      left,
+      width,
       ...(openUp ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }),
     })
   }

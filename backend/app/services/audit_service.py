@@ -36,13 +36,25 @@ async def log_audit(
         if not cfg:
             return  # Audit not configured or disabled for this form
 
-        # Respect per-capture toggles
-        if action in ("CREATE", "UPDATE", "DELETE") and not cfg.capture_field_changes:
-            return
-        if action == "STAGE_CHANGE" and not cfg.capture_stage_changes:
-            return
-        if action in ("DOC_UPLOAD", "DOC_VERIFY") and not cfg.capture_doc_events:
-            return
+        # ── Audit level tiering ───────────────────────────────────────────────
+        #   LOW      = lifecycle only (CREATE / DELETE / STAGE_CHANGE, no field values)
+        #   MID      = LOW + field before→after diffs (UPDATE)
+        #   FORENSIC = MID + document events (and full field values retained)
+        level = (getattr(cfg, "audit_level", None) or "MID").upper()
+
+        if action == "UPDATE":
+            if level == "LOW":                 return   # no field-value tracking at LOW
+            if not cfg.capture_field_changes:  return
+        elif action == "STAGE_CHANGE":
+            if not cfg.capture_stage_changes:  return
+        elif action in ("DOC_UPLOAD", "DOC_VERIFY"):
+            if level != "FORENSIC":            return   # document events only at FORENSIC
+            if not cfg.capture_doc_events:     return
+        # CREATE / DELETE are lifecycle events — always recorded when enabled
+
+        # LOW records lifecycle events without field values
+        if level == "LOW":
+            changes = []
 
         log = AuditLog(
             table_code=table_code,

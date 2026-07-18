@@ -595,6 +595,18 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
   // Custom field can embed ANY column's value; target column must hold a string
   const columnOptions     = formColumns.map(c => ({ value: c.column_code, label: c.column_label, hint: c.column_code }))
   const textColumnOptions = formColumns.filter(c => c.is_text !== false).map(c => ({ value: c.column_code, label: c.column_label, hint: c.column_code }))
+  // Target column options — always include the currently-saved value so it shows
+  // as selected even when it isn't in the fetched column list (e.g. record_number
+  // or a system column). Without this the picker falls back to the placeholder,
+  // which looks like it reset to default.
+  const targetColumnOptions = (() => {
+    const opts = [{ value: '', label: 'Default — record_number' }, ...textColumnOptions]
+    const cur = form.target_column
+    if (cur && !opts.some(o => String(o.value) === String(cur))) {
+      opts.push({ value: cur, label: cur === 'record_number' ? 'Default — record_number' : cur, hint: cur })
+    }
+    return opts
+  })()
 
   // Is the chosen custom field a reference/FK column? (drives the ref-column picker)
   const customFieldMeta = formColumns.find(c => c.column_code === form.custom_field_code)
@@ -990,7 +1002,7 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
               <SearchableSelect
                 value={form.target_column}
                 onChange={v => set('target_column', v)}
-                options={[{ value: '', label: 'Default — record_number' }, ...textColumnOptions]}
+                options={targetColumnOptions}
                 placeholder={form.form_code ? 'Default — record_number' : 'Select a form first'}
                 disabled={disabled('target_column') || !form.form_code}
               />

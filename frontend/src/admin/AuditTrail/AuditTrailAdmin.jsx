@@ -8,6 +8,7 @@ import {
   ArrowRight, User, Layers, Hash,
 } from 'lucide-react'
 import client from '../../core/api/client'
+import SearchableSelect from '../../components/SearchableSelect'
 
 // ─── API ──────────────────────────────────────────────────────────────────────
 
@@ -38,6 +39,30 @@ const RETENTION_OPTIONS = [
   { value: 365,   label: '1 year' },
   { value: 730,   label: '2 years' },
 ]
+
+// Audit depth tiers
+const AUDIT_LEVELS = [
+  { value: 'LOW',      label: 'Low',      color: '#64748b', hint: 'Lifecycle only — create / delete / stage (no field values)' },
+  { value: 'MID',      label: 'Mid',      color: '#6366f1', hint: 'Low + field before→after changes' },
+  { value: 'FORENSIC', label: 'Forensic', color: '#dc2626', hint: 'Everything — field changes + document events' },
+]
+
+function LevelSelect({ value, onChange }) {
+  return (
+    <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100" title="Audit depth level">
+      {AUDIT_LEVELS.map(l => {
+        const on = (value || 'MID') === l.value
+        return (
+          <button key={l.value} onClick={() => onChange(l.value)} title={l.hint}
+            className="px-2.5 py-1 rounded-md text-[11px] font-bold transition-all"
+            style={on ? { background: l.color, color: '#fff' } : { color: '#64748b' }}>
+            {l.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
@@ -113,7 +138,7 @@ function ActionBadge({ action }) {
 
 function FormAvatar({ name, tableCode }) {
   const initials = name?.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() || '??'
-  const hue = tableCode?.charCodeAt(0) * 137 % 360
+  const hue = ((tableCode?.charCodeAt(0) || 0) * 137) % 360
   return (
     <div
       className="h-10 w-10 rounded-xl flex items-center justify-center text-white text-xs font-bold shadow-sm flex-shrink-0"
@@ -128,15 +153,14 @@ function FormAvatar({ name, tableCode }) {
 
 function FormConfigRow({ form, config, onUpdate }) {
   const enabled   = config?.is_enabled ?? false
-  const fieldChg  = config?.capture_field_changes ?? true
-  const stageChg  = config?.capture_stage_changes ?? true
-  const docEvt    = config?.capture_doc_events ?? true
+  const level     = config?.audit_level ?? 'MID'
   const retention = config?.retention_days ?? null
 
   const patch = (partial) => onUpdate({ ...extractConfig(config), ...partial })
 
   const extractConfig = (c) => ({
     is_enabled:           c?.is_enabled ?? false,
+    audit_level:          c?.audit_level ?? 'MID',
     capture_field_changes: c?.capture_field_changes ?? true,
     capture_stage_changes: c?.capture_stage_changes ?? true,
     capture_doc_events:   c?.capture_doc_events ?? true,
@@ -156,12 +180,10 @@ function FormConfigRow({ form, config, onUpdate }) {
         <p className="text-xs text-slate-400 font-mono">{form.table_code}</p>
       </div>
 
-      {/* Capture chips — visible only when enabled */}
+      {/* Audit level — visible only when enabled */}
       {enabled ? (
-        <div className="hidden md:flex items-center gap-2">
-          <CaptureChip label="Fields" icon={FileText}  color="blue"   enabled={fieldChg} onChange={v => patch({ capture_field_changes: v })} />
-          <CaptureChip label="Stages" icon={GitBranch} color="purple" enabled={stageChg} onChange={v => patch({ capture_stage_changes: v })} />
-          <CaptureChip label="Docs"   icon={Upload}    color="amber"  enabled={docEvt}   onChange={v => patch({ capture_doc_events: v })} />
+        <div className="hidden md:flex items-center">
+          <LevelSelect value={level} onChange={v => patch({ audit_level: v })} />
         </div>
       ) : (
         <span className="hidden md:block text-xs text-slate-400 italic">Not tracking</span>
@@ -253,7 +275,8 @@ function LogEntry({ log, forms }) {
 export default function AuditTrailAdmin() {
   const qc = useQueryClient()
   const [search, setSearch] = useState('')
-  const [logFilter, setLogFilter] = useState({ table_code: '', action: '' })
+  const [configModule, setConfigModule] = useState('')
+  const [logFilter, setLogFilter] = useState({ module_code: '', table_code: '', action: '', date_from: '', date_to: '' })
 
   const { data: stats } = useQuery({ queryKey: ['audit-stats'], queryFn: api.stats, refetchInterval: 30000 })
   const { data: tables = [] } = useQuery({ queryKey: ['admin-tables'], queryFn: api.tables })
@@ -279,12 +302,26 @@ export default function AuditTrailAdmin() {
     return m
   }, [configs])
 
+  // Modules derived from the forms themselves (kept aligned to Form Designer)
+  const modules = useMemo(() =>
+    [...new Set(tables.map(t => t.module_code).filter(Boolean))].sort(),
+  [tables])
+  const moduleOptions = useMemo(() =>
+    [{ value: '', label: 'All modules' }, ...modules.map(m => ({ value: m, label: m }))],
+  [modules])
+
   const filteredForms = useMemo(() => {
     const q = search.toLowerCase()
     return tables.filter(t =>
-      !q || t.table_name?.toLowerCase().includes(q) || t.table_code?.toLowerCase().includes(q)
+      (!configModule || t.module_code === configModule) &&
+      (!q || t.table_name?.toLowerCase().includes(q) || t.table_code?.toLowerCase().includes(q))
     )
-  }, [tables, search])
+  }, [tables, search, configModule])
+
+  // Forms available in the activity filter — narrowed to the chosen module
+  const activityForms = useMemo(() =>
+    logFilter.module_code ? tables.filter(t => t.module_code === logFilter.module_code) : tables,
+  [tables, logFilter.module_code])
 
   const enabledCount = configs.filter(c => c.is_enabled).length
 
@@ -332,6 +369,15 @@ export default function AuditTrailAdmin() {
               <p className="text-xs text-slate-400 mt-0.5">Toggle audit tracking and configure capture options per form</p>
             </div>
             <div className="flex items-center gap-2">
+              <div className="w-44">
+                <SearchableSelect
+                  value={configModule}
+                  onChange={setConfigModule}
+                  options={moduleOptions}
+                  placeholder="All modules"
+                  className="text-sm border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white"
+                />
+              </div>
               <div className="relative">
                 <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
                 <input
@@ -348,7 +394,7 @@ export default function AuditTrailAdmin() {
           <div className="hidden md:flex items-center gap-4 px-5 mb-1.5 text-xs font-semibold text-slate-400 uppercase tracking-wide">
             <div className="w-10 flex-shrink-0" />
             <div className="flex-1">Form</div>
-            <div className="flex items-center gap-2 w-[220px]">Capture</div>
+            <div className="flex items-center gap-2 w-[220px]">Audit Level</div>
             <div className="w-[100px]">Retention</div>
             <div className="w-[52px] text-right">Enabled</div>
           </div>
@@ -379,16 +425,27 @@ export default function AuditTrailAdmin() {
               </h2>
               <p className="text-xs text-slate-400 mt-0.5">Last 50 audit events across all forms</p>
             </div>
-            <div className="flex items-center gap-2">
-              {/* Form filter */}
-              <select
-                value={logFilter.table_code}
-                onChange={e => setLogFilter(f => ({ ...f, table_code: e.target.value }))}
-                className="text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-white text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-300"
-              >
-                <option value="">All forms</option>
-                {tables.map(t => <option key={t.table_code} value={t.table_code}>{t.table_name}</option>)}
-              </select>
+            <div className="flex items-center gap-2 flex-wrap justify-end">
+              {/* Module filter (searchable) — cascades to the form list */}
+              <div className="w-40">
+                <SearchableSelect
+                  value={logFilter.module_code}
+                  onChange={v => setLogFilter(f => ({ ...f, module_code: v, table_code: '' }))}
+                  options={moduleOptions}
+                  placeholder="All modules"
+                  className="text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-white"
+                />
+              </div>
+              {/* Form filter — narrowed to the chosen module */}
+              <div className="w-44">
+                <SearchableSelect
+                  value={logFilter.table_code}
+                  onChange={v => setLogFilter(f => ({ ...f, table_code: v }))}
+                  options={[{ value: '', label: 'All forms' }, ...activityForms.map(t => ({ value: t.table_code, label: t.table_name }))]}
+                  placeholder="All forms"
+                  className="text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-white"
+                />
+              </div>
               {/* Action filter */}
               <select
                 value={logFilter.action}
@@ -400,6 +457,24 @@ export default function AuditTrailAdmin() {
                   <option key={k} value={k}>{v.label}</option>
                 ))}
               </select>
+              {/* Date range */}
+              <div className="flex items-center gap-1 text-xs text-slate-500">
+                <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                <input type="date" value={logFilter.date_from}
+                  onChange={e => setLogFilter(f => ({ ...f, date_from: e.target.value }))}
+                  className="text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-white text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-300" />
+                <span className="text-slate-300">→</span>
+                <input type="date" value={logFilter.date_to}
+                  onChange={e => setLogFilter(f => ({ ...f, date_to: e.target.value }))}
+                  className="text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-white text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-300" />
+              </div>
+              {(logFilter.module_code || logFilter.table_code || logFilter.action || logFilter.date_from || logFilter.date_to) && (
+                <button
+                  onClick={() => setLogFilter({ module_code: '', table_code: '', action: '', date_from: '', date_to: '' })}
+                  className="flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-red-600 px-2 py-1.5 border border-slate-200 rounded-lg hover:border-red-200 hover:bg-red-50 transition-all">
+                  <XCircle className="h-3.5 w-3.5" /> Clear
+                </button>
+              )}
               <button
                 onClick={() => refetchLogs()}
                 className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"

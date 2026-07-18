@@ -48,6 +48,7 @@ class DashboardCreate(BaseModel):
     description: Optional[str] = None
     is_default: bool = True
     is_active: bool = True
+    role_codes: Optional[List[str]] = None   # roles that see this dashboard; empty/None = global
 
 
 class DashboardUpdate(BaseModel):
@@ -55,6 +56,7 @@ class DashboardUpdate(BaseModel):
     description: Optional[str] = None
     is_default: Optional[bool] = None
     is_active: Optional[bool] = None
+    role_codes: Optional[List[str]] = None   # when provided, replaces the role assignment
 
 
 class WidgetIn(BaseModel):
@@ -120,6 +122,55 @@ def _widget_dict(w: CfgDashboardWidget) -> dict:
     }
 
 
+# ─── Role helpers ─────────────────────────────────────────────────────────────
+
+async def _roles_for(db: AsyncSession, dashboard_id: int) -> list[str]:
+    rows = await db.execute(
+        text("SELECT role_code FROM cfg_dashboard_roles WHERE dashboard_id = :d ORDER BY role_code"),
+        {"d": dashboard_id},
+    )
+    return [r[0] for r in rows.all()]
+
+
+async def _roles_map(db: AsyncSession, dashboard_ids: list[int]) -> dict[int, list[str]]:
+    if not dashboard_ids:
+        return {}
+    rows = await db.execute(
+        text("SELECT dashboard_id, role_code FROM cfg_dashboard_roles ORDER BY role_code")
+    )
+    out: dict[int, list[str]] = {}
+    for did, code in rows.all():
+        out.setdefault(did, []).append(code)
+    return out
+
+
+async def _set_roles(db: AsyncSession, dashboard_id: int, role_codes: list[str]) -> None:
+    """Replace the dashboard's role assignment with the given list (deduped)."""
+    await db.execute(
+        text("DELETE FROM cfg_dashboard_roles WHERE dashboard_id = :d"), {"d": dashboard_id}
+    )
+    for code in dict.fromkeys(c.strip() for c in role_codes if c and c.strip()):
+        await db.execute(
+            text("INSERT INTO cfg_dashboard_roles (dashboard_id, role_code) VALUES (:d, :c)"),
+            {"d": dashboard_id, "c": code},
+        )
+
+
+# ─── Assignable roles (for the role picker) ───────────────────────────────────
+
+@router.get("/roles")
+async def list_assignable_roles(
+    db: AsyncSession = Depends(get_db),
+    user = Depends(get_current_user),
+):
+    if not user.is_superuser:
+        raise HTTPException(403)
+    rows = await db.execute(text(
+        "SELECT role_code, role_name FROM roles ORDER BY COALESCE(role_category,''), role_code"
+    ))
+    return [{"role_code": r[0], "role_name": r[1]} for r in rows.all()]
+
+
 # ─── SQL Preview  (MUST be defined before /{dashboard_id} routes) ─────────────
 
 @router.post("/widget-preview")
@@ -152,7 +203,9 @@ async def list_dashboards(
     if not user.is_superuser:
         raise HTTPException(403)
     result = await db.execute(select(CfgDashboard).order_by(CfgDashboard.id))
-    return [_dash_dict(d) for d in result.scalars().all()]
+    dashboards = result.scalars().all()
+    rmap = await _roles_map(db, [d.id for d in dashboards])
+    return [{**_dash_dict(d), "role_codes": rmap.get(d.id, [])} for d in dashboards]
 
 
 @router.post("", status_code=201)
@@ -163,11 +216,16 @@ async def create_dashboard(
 ):
     if not user.is_superuser:
         raise HTTPException(403)
-    d = CfgDashboard(**body.model_dump(), created_by=user.id)
+    payload = body.model_dump()
+    role_codes = payload.pop("role_codes", None)
+    d = CfgDashboard(**payload, created_by=user.id)
     db.add(d)
+    await db.flush()
+    if role_codes is not None:
+        await _set_roles(db, d.id, role_codes)
     await db.commit()
     await db.refresh(d)
-    return _dash_dict(d)
+    return {**_dash_dict(d), "role_codes": await _roles_for(db, d.id)}
 
 
 @router.get("/{dashboard_id}")
@@ -186,7 +244,11 @@ async def get_dashboard(
         .where(CfgDashboardWidget.dashboard_id == dashboard_id)
         .order_by(CfgDashboardWidget.sort_order, CfgDashboardWidget.id)
     )
-    return {**_dash_dict(d), "widgets": [_widget_dict(w) for w in ws.scalars().all()]}
+    return {
+        **_dash_dict(d),
+        "role_codes": await _roles_for(db, dashboard_id),
+        "widgets": [_widget_dict(w) for w in ws.scalars().all()],
+    }
 
 
 @router.put("/{dashboard_id}")
@@ -201,11 +263,15 @@ async def update_dashboard(
     d = await db.get(CfgDashboard, dashboard_id)
     if not d:
         raise HTTPException(404)
-    for k, v in body.model_dump(exclude_none=True).items():
+    data = body.model_dump(exclude_none=True)
+    role_codes = data.pop("role_codes", None)
+    for k, v in data.items():
         setattr(d, k, v)
+    if role_codes is not None:
+        await _set_roles(db, dashboard_id, role_codes)
     await db.commit()
     await db.refresh(d)
-    return _dash_dict(d)
+    return {**_dash_dict(d), "role_codes": await _roles_for(db, dashboard_id)}
 
 
 @router.delete("/{dashboard_id}", status_code=204)

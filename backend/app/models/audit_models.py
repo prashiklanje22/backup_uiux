@@ -31,6 +31,8 @@ class CfgAuditConfig(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     table_code: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
     is_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    # LOW = lifecycle only | MID = + field diffs | FORENSIC = + docs, IP, full snapshot
+    audit_level: Mapped[str] = mapped_column(String(20), default='MID', server_default='MID')
     capture_field_changes: Mapped[bool] = mapped_column(Boolean, default=True)
     capture_stage_changes: Mapped[bool] = mapped_column(Boolean, default=True)
     capture_doc_events: Mapped[bool] = mapped_column(Boolean, default=True)

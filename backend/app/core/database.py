@@ -72,6 +72,8 @@ async def run_migrations():
             created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
             updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
         )""",
+        # Audit level tier: LOW | MID | FORENSIC
+        "ALTER TABLE cfg_audit_config ADD COLUMN IF NOT EXISTS audit_level VARCHAR(20) DEFAULT 'MID'",
         """CREATE TABLE IF NOT EXISTS audit_log (
             id BIGSERIAL PRIMARY KEY,
             table_code VARCHAR(100) NOT NULL,

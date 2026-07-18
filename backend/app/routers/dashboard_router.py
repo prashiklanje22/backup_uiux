@@ -186,15 +186,55 @@ async def get_configured_dashboard(
     db: AsyncSession = Depends(get_db),
     user = Depends(get_current_user),
 ):
-    """Return the first active default dashboard definition (no data — widgets listed with SQL)."""
-    result = await db.execute(
-        select(CfgDashboard)
-        .where(CfgDashboard.is_active == True, CfgDashboard.is_default == True)  # noqa: E712
-        .order_by(CfgDashboard.id)
-        .limit(1)
-    )
-    dashboard = result.scalar_one_or_none()
-    if not dashboard:
+    """Return the dashboard for this user, chosen by role.
+
+    Precedence:
+      1. A dashboard assigned to one of the user's roles (role-specific).
+      2. A dashboard with no role assignment (global — everyone).
+      3. Any active dashboard (last resort).
+    Within each tier, is_default wins, then lowest id.
+    """
+    # user's role codes
+    role_rows = await db.execute(text(
+        "SELECT r.role_code FROM user_roles ur "
+        "JOIN roles r ON ur.role_id = r.id WHERE ur.user_id = :uid"
+    ), {"uid": user.id})
+    role_codes = [r[0] for r in role_rows.all()]
+
+    dashboard = None
+    # 1) role-specific
+    if role_codes:
+        row = await db.execute(text("""
+            SELECT d.id, d.name, d.description
+            FROM   cfg_dashboards d
+            JOIN   cfg_dashboard_roles dr ON dr.dashboard_id = d.id
+            WHERE  d.is_active = true AND dr.role_code = ANY(:codes)
+            ORDER  BY d.is_default DESC, d.id
+            LIMIT  1
+        """), {"codes": role_codes})
+        dashboard = row.first()
+    # 2) global (no role assignment)
+    if dashboard is None:
+        row = await db.execute(text("""
+            SELECT d.id, d.name, d.description
+            FROM   cfg_dashboards d
+            WHERE  d.is_active = true
+              AND  NOT EXISTS (SELECT 1 FROM cfg_dashboard_roles dr WHERE dr.dashboard_id = d.id)
+            ORDER  BY d.is_default DESC, d.id
+            LIMIT  1
+        """))
+        dashboard = row.first()
+    # 3) last resort — any active dashboard
+    if dashboard is None:
+        row = await db.execute(text("""
+            SELECT d.id, d.name, d.description
+            FROM   cfg_dashboards d
+            WHERE  d.is_active = true
+            ORDER  BY d.is_default DESC, d.id
+            LIMIT  1
+        """))
+        dashboard = row.first()
+    if dashboard is None:
         return None
 
     ws = await db.execute(

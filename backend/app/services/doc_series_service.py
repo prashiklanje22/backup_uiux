@@ -194,8 +194,13 @@ async def _get_or_create_sequence(db: AsyncSession, series_id: int, period_key: 
             _seq_name_cache[cache_key] = counter.seq_name
         return counter.seq_name
 
-    # Create PG sequence + counter row — CACHE 50 reduces contention dramatically
+    # Create PG sequence + counter row. Postgres identifiers are capped at 63
+    # chars, so hash the bucket portion when the name would be too long
+    # (per-value buckets append the resolved custom value to period_key).
     seq_name = f"dseries_{series_id}_{period_key}"
+    if len(seq_name) > 63:
+        import hashlib
+        seq_name = f"dseries_{series_id}_{hashlib.md5(period_key.encode()).hexdigest()[:20]}"
     await db.execute(text(f'CREATE SEQUENCE IF NOT EXISTS "{seq_name}" START {start_from} CACHE 1'))
     db.add(DocSeriesCounter(series_id=series_id, period_key=period_key, seq_name=seq_name))
     await db.commit()
@@ -285,6 +290,65 @@ async def preview_next_number(
 # Column the number falls back to when the admin didn't pick a target column
 DEFAULT_TARGET_COLUMN = "record_number"
 
+# ─── Custom-field value resolution (FK → code, else raw) ────────────────────────
+import re as _re
+_ref_target_cache: dict[tuple, "str | None"] = {}
+
+
+def _safe_ident(name) -> bool:
+    """Only allow plain SQL identifiers (guards the dynamic ref lookup)."""
+    return bool(name) and _re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", str(name)) is not None
+
+
+def _sanitize_bucket(val) -> str:
+    """Turn an arbitrary custom value into a safe, short sequence-bucket token."""
+    s = _re.sub(r"[^A-Za-z0-9]+", "_", str(val)).strip("_").upper()
+    return s[:30] or "NA"
+
+
+async def _ref_target_for(db: AsyncSession, form_code: str, column_code: str):
+    """Referenced table for a form column (from its field config), cached."""
+    key = (form_code, column_code)
+    if key in _ref_target_cache:
+        return _ref_target_cache[key]
+    tgt = None
+    try:
+        tgt = (await db.execute(
+            text("SELECT ref_target FROM cfg_gen_columns WHERE table_code=:t AND column_code=:c"),
+            {"t": form_code, "c": column_code},
+        )).scalar()
+    except Exception:
+        tgt = None
+    _ref_target_cache[key] = tgt
+    return tgt
+
+
+async def _resolve_custom_value(db: AsyncSession, series, record, form_code: str):
+    """Resolve the series' custom field to a string value.
+    Reference column + custom_field_ref_column → look up the referenced table's
+    column (e.g. office_id → office_code) via one indexed PK lookup. Otherwise
+    use the record's raw column value. Returns None when nothing is configured."""
+    cfc = getattr(series, "custom_field_code", None)
+    if not cfc:
+        return None
+    raw = getattr(record, cfc, None)
+    if raw in (None, ""):
+        return None
+    ref_col = getattr(series, "custom_field_ref_column", None)
+    if ref_col and _safe_ident(ref_col):
+        ref_target = await _ref_target_for(db, form_code, cfc)
+        if _safe_ident(ref_target):
+            try:
+                v = (await db.execute(
+                    text(f'SELECT "{ref_col}" FROM "{ref_target}" WHERE id = :id'),
+                    {"id": raw},
+                )).scalar()
+                if v not in (None, ""):
+                    return str(v)
+            except Exception:
+                pass
+    return str(raw)
+
 
 async def apply_record_number(db: AsyncSession, record, form_code: str, user) -> bool:
     """
@@ -329,18 +393,19 @@ async def apply_record_number(db: AsyncSession, record, form_code: str, user) ->
         return False
 
     today      = _date.today()
+    # Resolve the custom-field value FIRST (FK → code, or raw). It drives BOTH
+    # the per-value counter bucket and the embedded number segment, so each
+    # distinct value (e.g. each office) gets its own running number from 1.
+    custom_val = await _resolve_custom_value(db, series, record, form_code)
+
     period_key = _compute_period_key(series.reset_period, series.fy_start_month, today, getattr(series, "reset_day", 1))
+    if custom_val:
+        period_key = f"{period_key}__{_sanitize_bucket(custom_val)}"[:80]
     seq_name   = await _get_or_create_sequence(db, series.id, period_key, series.start_from)
 
     result   = await db.execute(text(f'SELECT NEXTVAL(\'"{seq_name}"\')'))
     next_val: int = result.scalar()
     padded   = str(next_val).zfill(series.zero_padding)
-
-    # Pull the custom-field value from the record payload, if configured
-    custom_val = None
-    cfc = getattr(series, "custom_field_code", None)
-    if cfc:
-        custom_val = getattr(record, cfc, None)
 
     number = _compose_number(series, padded, today, custom_val)
 

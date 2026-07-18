@@ -185,6 +185,7 @@ class DocSeries(Base):
     period_format:        Mapped[str]             = mapped_column(String(20),  nullable=False, default='YYYY-MM')
     custom_field_code:    Mapped[Optional[str]]   = mapped_column(String(50),  nullable=True)   # payload field whose value is embedded in the number
     custom_field_position:Mapped[Optional[str]]   = mapped_column(String(20),  nullable=True)   # AFTER_PREFIX | AFTER_PERIOD
+    custom_field_ref_column: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)   # for a reference custom field: which column of the referenced table to use (e.g. office_code)
     scope_level:          Mapped[str]             = mapped_column(String(20),  nullable=False, default='TENANT')
     scope_entity_id:      Mapped[Optional[int]]   = mapped_column(BigInteger,  nullable=True)
     scope_branch_id:      Mapped[Optional[int]]   = mapped_column(BigInteger,  nullable=True)
@@ -201,7 +202,7 @@ class DocSeriesCounter(Base):
 
     id:           Mapped[int]          = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     series_id:    Mapped[int]          = mapped_column(BigInteger, ForeignKey("doc_series.id", ondelete="CASCADE"), nullable=False)
-    period_key:   Mapped[str]          = mapped_column(String(20), nullable=False)   # "2025-06" / "2025-26" / "ALL"
+    period_key:   Mapped[str]          = mapped_column(String(80), nullable=False)   # "2025-06" / "2025-26" / "ALL" / "2025_06__MUM" (per-value bucket)
     seq_name:     Mapped[str]          = mapped_column(String(100), nullable=False)  # PG sequence name
     reset_at:     Mapped[Optional[DateTime]] = mapped_column(DateTime(timezone=True), nullable=True)
     reset_reason: Mapped[Optional[str]]      = mapped_column(String(500), nullable=True)

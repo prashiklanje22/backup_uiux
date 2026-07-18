@@ -52,6 +52,19 @@ async def _module_name(db: AsyncSession, table_code: str) -> Optional[str]:
         return None
 
 
+async def _transaction_type(db: AsyncSession, table_code: str) -> Optional[str]:
+    """The T-Code id linked to this form in Form Designer (cfg_gen_tables.t_code_id).
+    Stored as the id so records can join back to the t_code master."""
+    try:
+        tcid = (await db.execute(
+            text("SELECT t_code_id FROM cfg_gen_tables WHERE table_code = :t"),
+            {"t": table_code},
+        )).scalar()
+        return str(tcid) if tcid is not None else None
+    except Exception:
+        return None
+
+
 async def _owner_role(db: AsyncSession, table_code: str, status: Optional[str]) -> Optional[str]:
     """Best-effort: the role that owns the record at its current status —
     the required_role of the first active transition out of that status."""
@@ -109,6 +122,12 @@ async def stamp_system_columns(
         mn = await _module_name(db, table_code)
         if mn is not None:
             data["module_name"] = mn
+
+    # Transaction type — from the T-Code linked to this form in Form Designer
+    if "transaction_type" in cols and not data.get("transaction_type"):
+        tt = await _transaction_type(db, table_code)
+        if tt is not None:
+            data["transaction_type"] = tt
 
     if "retention_category" in cols and "retention_category" not in data:
         rc = await _module_name(db, table_code)   # retention derived from module by default

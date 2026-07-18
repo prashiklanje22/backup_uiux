@@ -317,6 +317,9 @@ ON CONFLICT DO NOTHING""",
             "ALTER TABLE doc_series ADD COLUMN IF NOT EXISTS custom_field_code VARCHAR(50)",
             "ALTER TABLE doc_series ADD COLUMN IF NOT EXISTS custom_field_position VARCHAR(20)",
             "ALTER TABLE doc_series ADD COLUMN IF NOT EXISTS series_name VARCHAR(100)",
+            "ALTER TABLE doc_series ADD COLUMN IF NOT EXISTS custom_field_ref_column VARCHAR(50)",
+            # Per-value counter buckets append the resolved custom value to period_key
+            "ALTER TABLE doc_series_counter ALTER COLUMN period_key TYPE VARCHAR(80)",
             # ── Access-Control history (dedicated audit trail) ───────────────────
             """CREATE TABLE IF NOT EXISTS access_control_history (
                 id                BIGSERIAL PRIMARY KEY,

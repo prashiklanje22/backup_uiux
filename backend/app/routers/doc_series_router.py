@@ -34,6 +34,7 @@ class DocSeriesIn(BaseModel):
     period_format:        str            = "YYYY-MM"
     custom_field_code:    Optional[str]  = None
     custom_field_position:Optional[str]  = None
+    custom_field_ref_column: Optional[str] = None
     scope_level:          str            = "TENANT"
     scope_entity_id:      Optional[int]  = None
     scope_branch_id:      Optional[int]  = None
@@ -71,6 +72,7 @@ def _series_row(s: DocSeries, max_used: int | None = None) -> dict:
         "period_format":        s.period_format,
         "custom_field_code":    s.custom_field_code,
         "custom_field_position":s.custom_field_position,
+        "custom_field_ref_column": s.custom_field_ref_column,
         "scope_level":          s.scope_level,
         "scope_entity_id":      s.scope_entity_id,
         "scope_branch_id":      s.scope_branch_id,
@@ -179,8 +181,11 @@ async def update_series(
     s = await _get_or_404(db, series_id, _cu.tenant_id)
 
     if s.is_locked:
-        # Locked series: only allow toggling is_active
-        s.is_active = body.is_active
+        # Locked series (numbers already issued): only cosmetic fields may change —
+        # Series Name and the Active toggle. Numbering fields stay frozen so
+        # already-generated numbers remain consistent.
+        s.series_name = body.series_name
+        s.is_active   = body.is_active
     else:
         for k, v in body.model_dump().items():
             setattr(s, k, v)
@@ -354,11 +359,13 @@ async def list_form_columns(
 
     # 2) ALL configured columns (source of truth — works even before generation)
     cfg_rows = (await db.execute(
-        select(CfgGenColumn.column_code, CfgGenColumn.column_label, CfgGenColumn.data_type)
+        select(CfgGenColumn.column_code, CfgGenColumn.column_label, CfgGenColumn.data_type,
+               CfgGenColumn.ref_type, CfgGenColumn.ref_target)
         .where(CfgGenColumn.table_code == form_code)
     )).all()
     labels    = {r.column_code: r.column_label for r in cfg_rows}
     cfg_type  = {r.column_code: (r.data_type or "") for r in cfg_rows}
+    ref_meta  = {r.column_code: (r.ref_type, r.ref_target) for r in cfg_rows}
 
     def _label(col: str) -> str:
         return labels.get(col) or col.replace("_", " ").title()
@@ -369,21 +376,73 @@ async def list_form_columns(
             return pg.lower() not in _NON_TEXT_PG
         return cfg_type.get(col, "").upper() not in _NON_TEXT_CFG
 
+    def _is_ref(col: str):
+        rt, tgt = ref_meta.get(col, (None, None))
+        return bool((rt in ("MASTER", "FORM")) and tgt), tgt
+
     # Ordered union: physical columns first (table order), then config-only columns
     order: list[str] = [c for c, _ in phys_cols if c not in _HIDE]
     for r in cfg_rows:
         if r.column_code not in order and r.column_code not in _HIDE:
             order.append(r.column_code)
 
-    return [
-        {
+    out = []
+    for col in order:
+        is_ref, ref_target = _is_ref(col)
+        out.append({
             "column_code":  col,
             "column_label": _label(col),
             "data_type":    phys_type.get(col) or cfg_type.get(col) or "VARCHAR",
             "is_text":      _is_text(col),
-        }
-        for col in order
-    ]
+            "is_ref":       is_ref,
+            "ref_target":   ref_target,
+        })
+    return out
+
+
+# ─── Meta: referenced-table columns (for the custom-field ref picker) ────────────
+
+@router.get("/meta/ref-columns")
+async def list_ref_columns(
+    form_code:   str,
+    column_code: str,
+    db:  AsyncSession = Depends(get_db),
+    _cu: AuthUser     = Depends(get_current_user),
+):
+    """Columns of the table referenced by `column_code` on `form_code` — so the
+    admin can pick which one to embed (e.g. office_code)."""
+    from app.models.config_models import CfgGenColumn
+
+    row = (await db.execute(
+        select(CfgGenColumn.ref_target, CfgGenColumn.ref_type)
+        .where(CfgGenColumn.table_code == form_code, CfgGenColumn.column_code == column_code)
+    )).first()
+    if not row or not row.ref_target:
+        return {"ref_target": None, "columns": []}
+    ref_target = row.ref_target
+
+    # A FORM reference targets its physical table form_<code>; a MASTER reference
+    # targets the table name directly.
+    candidates = [ref_target, f"form_{ref_target}"]
+    cols: list[dict] = []
+    for tbl in candidates:
+        r = await db.execute(text("""
+            SELECT column_name, data_type FROM information_schema.columns
+            WHERE table_schema='public' AND table_name=:t ORDER BY ordinal_position
+        """), {"t": tbl})
+        found = r.all()
+        if found:
+            _HIDE = {"created_at", "updated_at", "created_by", "updated_by",
+                     "tenant_id", "entity_id", "branch_id"}
+            cols = [
+                {"column_code": c.column_name,
+                 "column_label": c.column_name.replace("_", " ").title(),
+                 "data_type": c.data_type}
+                for c in found if c.column_name not in _HIDE
+            ]
+            ref_target = tbl
+            break
+    return {"ref_target": ref_target, "columns": cols}
 
 
 # ─── Meta: forms ─────────────────────────────────────────────────────────────

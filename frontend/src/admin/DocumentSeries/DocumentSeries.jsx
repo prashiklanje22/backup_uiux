@@ -76,6 +76,7 @@ const EMPTY = {
   period_format: 'YYYY-MM',
   custom_field_code: '',
   custom_field_position: 'AFTER_PERIOD',
+  custom_field_ref_column: '',
   scope_level: 'TENANT',
   scope_entity_id: '',
   scope_branch_id: '',
@@ -595,6 +596,19 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
   const columnOptions     = formColumns.map(c => ({ value: c.column_code, label: c.column_label, hint: c.column_code }))
   const textColumnOptions = formColumns.filter(c => c.is_text !== false).map(c => ({ value: c.column_code, label: c.column_label, hint: c.column_code }))
 
+  // Is the chosen custom field a reference/FK column? (drives the ref-column picker)
+  const customFieldMeta = formColumns.find(c => c.column_code === form.custom_field_code)
+  const customIsRef     = !!customFieldMeta?.is_ref
+
+  // Columns of the referenced table (e.g. offices) for the ref-column picker
+  const { data: refColData } = useQuery({
+    queryKey: ['doc-series-ref-columns', form.form_code, form.custom_field_code],
+    queryFn:  () => docSeriesApi.listRefColumns(form.form_code, form.custom_field_code),
+    enabled:  !!form.form_code && !!form.custom_field_code && customIsRef,
+    staleTime: 60_000,
+  })
+  const refColumnOptions = (refColData?.columns || []).map(c => ({ value: c.column_code, label: c.column_label, hint: c.column_code }))
+
   // preview
   const preview = buildPreview(form)
 
@@ -616,6 +630,7 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
         period_format:        editing.period_format,
         custom_field_code:    editing.custom_field_code || '',
         custom_field_position: editing.custom_field_position || 'AFTER_PERIOD',
+        custom_field_ref_column: editing.custom_field_ref_column || '',
         scope_level:          editing.scope_level,
         scope_entity_id:      editing.scope_entity_id || '',
         scope_branch_id:      editing.scope_branch_id || '',
@@ -633,7 +648,8 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
   }, [editing, forms])
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
-  const disabled = (field) => isLocked && field !== 'is_active'
+  // Locked series: only cosmetic fields stay editable (Series Name + Active)
+  const disabled = (field) => isLocked && !['is_active', 'series_name'].includes(field)
 
   const saveMut = useMutation({
     mutationFn: (payload) => isEdit
@@ -661,6 +677,7 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
       target_column:         form.target_column || null,
       custom_field_code:     form.custom_field_code || null,
       custom_field_position: form.custom_field_code ? form.custom_field_position : null,
+      custom_field_ref_column: (form.custom_field_code && customIsRef) ? (form.custom_field_ref_column || null) : null,
       tenant_id:             form.tenant_id ? Number(form.tenant_id) : null,
       scope_entity_id:       form.scope_entity_id || null,
       scope_branch_id:       form.scope_branch_id || null,
@@ -725,7 +742,7 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
           {isLocked && (
             <div className="flex items-center gap-2 px-4 py-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-700">
               <Shield className="h-3.5 w-3.5 flex-shrink-0" />
-              Series is locked after first use. Only the <strong>Active</strong> toggle can be changed.
+              Series is locked after first use. Only <strong>Series Name</strong> and the <strong>Active</strong> toggle can be changed.
             </div>
           )}
 
@@ -989,13 +1006,34 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
               </label>
               <SearchableSelect
                 value={form.custom_field_code}
-                onChange={v => set('custom_field_code', v)}
+                onChange={v => { set('custom_field_code', v); set('custom_field_ref_column', '') }}
                 options={[{ value: '', label: '— None —' }, ...columnOptions]}
                 placeholder={form.form_code ? '— None —' : 'Select a form first'}
                 disabled={disabled('custom_field_code') || !form.form_code}
               />
-              <p className="text-[11px] text-slate-400 mt-1">e.g. Office Code — its value is embedded in each number</p>
+              <p className="text-[11px] text-slate-400 mt-1">
+                Its value is embedded in the number <strong>and</strong> each distinct value gets its own counter from 1 (e.g. per office).
+              </p>
             </div>
+
+            {/* Referenced Column — only when the custom field is a reference/FK */}
+            {form.custom_field_code && customIsRef && (
+              <div>
+                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                  Referenced Column <span className="text-red-400">*</span>
+                </label>
+                <SearchableSelect
+                  value={form.custom_field_ref_column}
+                  onChange={v => set('custom_field_ref_column', v)}
+                  options={[{ value: '', label: '— Use raw id —' }, ...refColumnOptions]}
+                  placeholder="Pick e.g. office_code"
+                  disabled={disabled('custom_field_ref_column')}
+                />
+                <p className="text-[11px] text-slate-400 mt-1">
+                  This field references <code className="font-mono">{customFieldMeta?.ref_target}</code> — choose which column to use (e.g. the code).
+                </p>
+              </div>
+            )}
 
             {/* Position — only when a custom field is chosen */}
             {form.custom_field_code && (

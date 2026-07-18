@@ -13,5 +13,6 @@ export const docSeriesApi = {
   preview:        (id)          => client.get(`${B}/${id}/preview`).then(r => r.data),
   listForms:      ()            => client.get(`${B}/meta/forms`).then(r => r.data),
   listColumns:    (formCode)    => client.get(`${B}/meta/columns`, { params: { form_code: formCode } }).then(r => r.data),
+  listRefColumns: (formCode, columnCode) => client.get(`${B}/meta/ref-columns`, { params: { form_code: formCode, column_code: columnCode } }).then(r => r.data),
   listTenants:    ()            => client.get(`${B}/meta/tenants`).then(r => r.data),
 }

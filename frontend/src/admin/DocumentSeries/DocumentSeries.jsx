@@ -1020,17 +1020,17 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
             {form.custom_field_code && customIsRef && (
               <div>
                 <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                  Referenced Column <span className="text-red-400">*</span>
+                  Referenced Column <span className="ml-1 text-[10px] font-normal normal-case text-slate-400">(optional)</span>
                 </label>
                 <SearchableSelect
                   value={form.custom_field_ref_column}
                   onChange={v => set('custom_field_ref_column', v)}
-                  options={[{ value: '', label: '— Use raw id —' }, ...refColumnOptions]}
-                  placeholder="Pick e.g. office_code"
+                  options={[{ value: '', label: '— Use the field value as-is —' }, ...refColumnOptions]}
+                  placeholder="— Use the field value as-is —"
                   disabled={disabled('custom_field_ref_column')}
                 />
                 <p className="text-[11px] text-slate-400 mt-1">
-                  This field references <code className="font-mono">{customFieldMeta?.ref_target}</code> — choose which column to use (e.g. the code).
+                  This field references <code className="font-mono">{customFieldMeta?.ref_target}</code>. Optionally resolve it to a column (e.g. the code) — if left blank, the field's own value is used.
                 </p>
               </div>
             )}

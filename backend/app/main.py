@@ -310,6 +310,8 @@ ON CONFLICT DO NOTHING""",
             "ALTER TABLE cfg_gen_tables  ADD COLUMN IF NOT EXISTS list_wrap BOOLEAN DEFAULT TRUE",
             "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS bool_true_label VARCHAR(50)",
             "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS bool_false_label VARCHAR(50)",
+            # ── Widen number_prefix so auto-derived LINES prefixes ({HEAD}-LN) fit ─
+            "ALTER TABLE cfg_gen_tables ALTER COLUMN number_prefix TYPE VARCHAR(50)",
             # ── Document Series: monthly reset day + custom-field token ───────────
             "ALTER TABLE doc_series ADD COLUMN IF NOT EXISTS reset_day INTEGER NOT NULL DEFAULT 1",
             "ALTER TABLE doc_series ADD COLUMN IF NOT EXISTS custom_field_code VARCHAR(50)",

@@ -429,6 +429,13 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
         "is_table_source":   is_table_source,
         "src_has_status":       primary_existing is None or 'status' in primary_existing,
         "src_has_record_number": primary_existing is None or 'record_number' in primary_existing,
+        # BATCH_GRID: head→line link columns + bulk-matrix dimensions + field split
+        "link_columns":         getattr(table, 'link_columns', None) or [],
+        "batch_matrix_dim1":    (getattr(table, 'batch_config', None) or {}).get('matrix_dim_1'),
+        "batch_matrix_dim2":    (getattr(table, 'batch_config', None) or {}).get('matrix_dim_2'),
+        "batch_head_fields":    (getattr(table, 'batch_config', None) or {}).get('head_fields') or [],
+        "batch_line_fields":    (getattr(table, 'batch_config', None) or {}).get('line_fields') or [],
+        "batch_approval_mode":  (getattr(table, 'batch_config', None) or {}).get('line_approval_mode') or 'LINE_BULK',
         "source_table_groups":  source_table_groups if is_table_source else [],
         # WIZARD/TABBED multi-table + save mode
         "step_table_map":    step_table_map,
@@ -603,7 +610,9 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
         # FILTER_GRID uses a self-contained grid (filters + table + modal CRUD)
         # in place of the standard list page.
         try:
-            list_tmpl = "form_filter_grid.jsx.j2" if form_type == 'FILTER_GRID' else "list_page_base.jsx.j2"
+            list_tmpl = ("form_filter_grid.jsx.j2" if form_type == 'FILTER_GRID'
+                         else "batch_list.jsx.j2" if form_type == 'BATCH_GRID'
+                         else "list_page_base.jsx.j2")
             content = jinja_env.get_template(list_tmpl).render(**ctx)
             path = FRONTEND_DIR / "pages" / f"{class_name}ListPageBase.jsx"
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -619,6 +628,7 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
                 'WIZARD':     "form_wizard.jsx.j2",
                 'TABBED':     "form_tabbed.jsx.j2",
                 'SHUTTLE':    "form_shuttle.jsx.j2",
+                'BATCH_GRID': "form_batch_grid.jsx.j2",
             }
             form_tmpl = _FORM_TMPL_MAP.get(form_type, "form_page_base.jsx.j2")
             content = jinja_env.get_template(form_tmpl).render(**ctx)

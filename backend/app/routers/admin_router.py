@@ -43,6 +43,7 @@ class TableCreate(BaseModel):
     form_type:         str            = 'SINGLE'   # SINGLE | HEAD_LINES | VARIANT
     lines_table_code:  Optional[str]  = None        # used when form_type=HEAD_LINES
     link_columns:      Optional[list] = None        # HEAD_LINES: head columns copied onto each line
+    batch_config:      Optional[dict] = None        # BATCH_GRID: batch+lines single-table config
     base_table_code:   Optional[str]  = None        # used when form_type=VARIANT
     fixed_filters:     Optional[dict] = None        # used when form_type=VARIANT e.g. {"transaction_type": "RECEIPT"}
     is_backend_only:   bool           = False       # table only — no form UI or router generated
@@ -361,13 +362,25 @@ async def create_table(
     await db.commit()
     await db.refresh(table)
 
+    # ── BATCH_GRID: inject the self-referencing parent_id column up front ──
+    if table.form_type == 'BATCH_GRID':
+        db.add(CfgGenColumn(
+            table_code=table.table_code, column_code='parent_id',
+            column_label='Batch Reference', data_type='INTEGER',
+            ref_type='FORM', ref_target=table.table_code,
+            is_required=False, is_nullable=True,
+            show_in_form=False, show_in_list=False, order_index=0,
+        ))
+        await db.commit()
+
     # ── Auto-add common fields from field library (HEAD fields only; skip for variants) ──────
     if table.base_table_code:
         # VARIANT form — columns come from the base table at generation time; skip auto-add
         return _table_to_dict(table)
 
-    if table.form_type == 'FILTER_GRID':
-        # Master-data / directory grid — start clean with only admin-chosen columns
+    if table.form_type in ('FILTER_GRID', 'BATCH_GRID'):
+        # Grid / batch forms start clean — admin chooses columns. BATCH_GRID is a
+        # single head+line table, so columns must stay nullable (a row is head XOR line).
         return _table_to_dict(table)
 
     # ── HEAD_LINES: auto-create the lines sub-table ───────────────────────
@@ -508,6 +521,31 @@ async def update_table(
                 ref_target=t.table_code,
                 is_required=True,
                 is_nullable=False,
+                show_in_form=False,
+                show_in_list=False,
+                order_index=0,
+            ))
+            await db.commit()
+
+    # ── BATCH_GRID: single self-referencing table — auto-inject parent_id ──
+    #    (NULL parent_id = batch/head row; set = line row of that batch)
+    if t.form_type == 'BATCH_GRID':
+        has_parent = await db.execute(
+            select(CfgGenColumn).where(
+                CfgGenColumn.table_code == t.table_code,
+                CfgGenColumn.column_code == 'parent_id',
+            )
+        )
+        if not has_parent.scalar_one_or_none():
+            db.add(CfgGenColumn(
+                table_code=t.table_code,
+                column_code='parent_id',
+                column_label='Batch Reference',
+                data_type='INTEGER',
+                ref_type='FORM',
+                ref_target=t.table_code,   # self-reference
+                is_required=False,
+                is_nullable=True,
                 show_in_form=False,
                 show_in_list=False,
                 order_index=0,
@@ -1028,6 +1066,7 @@ def _table_to_dict(t: CfgGenTable) -> dict:
         "label_position":    getattr(t, 'label_position',    'top'),
         "section_config":    getattr(t, 'section_config',    None) or {},
         "link_columns":      getattr(t, 'link_columns',      None) or [],
+        "batch_config":      getattr(t, 'batch_config',      None) or {},
         "list_row_density":  getattr(t, 'list_row_density',  'normal'),
         # Phase 3 & 4
         "list_columns_order": getattr(t, 'list_columns_order', None),

@@ -125,6 +125,7 @@ const MODAL_FORM_TYPES = [
   { val: 'TABBED',      emoji: '🗂️', label: 'Tab Form',                  desc: 'Field groups across tabs' },
   { val: 'SHUTTLE',     emoji: '↔️', label: 'Shuttle Form',              desc: 'Dual list-box transfer' },
   { val: 'FILTER_GRID', emoji: '🔍', label: 'Grid Form',                 desc: 'Tabular list / search view' },
+  { val: 'BATCH_GRID',  emoji: '🧾', label: 'Batch + Lines Grid',        desc: 'One batch (head) + many lines in a single table' },
 ]
 
 function NewFormModal({ modules, presetModule, onClose, onNext, creating = false }) {
@@ -168,7 +169,7 @@ function NewFormModal({ modules, presetModule, onClose, onNext, creating = false
   }))
 
   // Per-form-type table count limits (null = unlimited)
-  const maxTables    = { SHUTTLE: 1, FILTER_GRID: 1, HEAD_LINES: 2 }[form.form_type] ?? null
+  const maxTables    = { SHUTTLE: 1, FILTER_GRID: 1, BATCH_GRID: 1, HEAD_LINES: 2 }[form.form_type] ?? null
   const isSingleTable = maxTables === 1
 
   const getTableRole = (selectedTables, tableName, formType) => {

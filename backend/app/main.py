@@ -324,6 +324,8 @@ ON CONFLICT DO NOTHING""",
             "ALTER TABLE doc_series ADD COLUMN IF NOT EXISTS custom_field_ref_column VARCHAR(50)",
             # HEAD_LINES: head columns whose values are copied onto each line row
             "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS link_columns JSONB",
+            # BATCH_GRID: single self-referencing batch+lines form config
+            "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS batch_config JSONB",
             # Per-value counter buckets append the resolved custom value to period_key
             "ALTER TABLE doc_series_counter ALTER COLUMN period_key TYPE VARCHAR(80)",
             # ── Access-Control history (dedicated audit trail) ───────────────────

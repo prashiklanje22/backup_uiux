@@ -1195,6 +1195,7 @@ export default function TableEditor() {
               { val: 'TABBED',      emoji: '🗂️', label: 'Tab Form',             desc: 'Sections shown as horizontal tabs' },
               { val: 'SHUTTLE',     emoji: '🔀', label: 'Shuttle Form',          desc: 'Two-panel pick-list selection form' },
               { val: 'FILTER_GRID', emoji: '🔍', label: 'Filter Grid',           desc: 'Search filters + results grid, no save form' },
+              { val: 'BATCH_GRID',  emoji: '🧾', label: 'Batch + Lines Grid',    desc: 'One batch (head) + many lines in a single self-referencing table' },
             ].map(opt => {
               const active  = tableForm.form_type === opt.val
               const locked  = !isNew || !!presetData

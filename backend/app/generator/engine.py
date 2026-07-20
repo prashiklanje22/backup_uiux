@@ -435,7 +435,13 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
         "batch_matrix_dim2":    (getattr(table, 'batch_config', None) or {}).get('matrix_dim_2'),
         "batch_head_fields":    (getattr(table, 'batch_config', None) or {}).get('head_fields') or [],
         "batch_line_fields":    (getattr(table, 'batch_config', None) or {}).get('line_fields') or [],
-        "batch_approval_mode":  (getattr(table, 'batch_config', None) or {}).get('line_approval_mode') or 'LINE_BULK',
+        # Default WORKFLOW: batch forms are approved via workflow, so no line-level
+        # select/approve/delete UI unless the form explicitly opts into LINE_BULK.
+        "batch_approval_mode":  (getattr(table, 'batch_config', None) or {}).get('line_approval_mode') or 'WORKFLOW',
+        # Show a read-only summary of the saved batch header while adding a line
+        "batch_show_head_on_line": bool((getattr(table, 'batch_config', None) or {}).get('show_head_on_line', False)),
+        # Line column codes that render as filters on the lines grid
+        "batch_line_filters":   (getattr(table, 'batch_config', None) or {}).get('line_filter_fields') or [],
         "source_table_groups":  source_table_groups if is_table_source else [],
         # WIZARD/TABBED multi-table + save mode
         "step_table_map":    step_table_map,

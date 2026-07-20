@@ -24,15 +24,19 @@ function _cfg(col) {
 
 const HEAD_CFG = [
 {% for col in form_columns if col.column_code != 'parent_id' and (batch_head_fields|length == 0 or col.column_code in batch_head_fields) %}
-  { code: '{{ col.column_code }}', label: {{ col.column_label | tojson }}, dataType: '{{ col.data_type }}', refType: {{ ('\''+col.ref_type+'\'') if col.ref_type else 'null' }}, refTarget: {{ ('\''+col.ref_target+'\'') if col.ref_target else 'null' }}, refFilter: {{ ('\''+col.ref_filter+'\'') if col.ref_filter else 'null' }}, refDisplayFields: {{ ('\''+col.ref_display+'\'') if col.ref_display else 'null' }}, staticOptions: {{ col.static_options | tojson if col.static_options else 'null' }}, refConfig: {{ col.ref_config | tojson if col.ref_config else 'null' }}, required: {{ 'true' if col.is_required else 'false' }} },
+  { code: '{{ col.column_code }}', label: {{ col.column_label | tojson }}, section: {{ col.section_name | tojson if col.section_name else "'Details'" }}, dataType: '{{ col.data_type }}', refType: {{ ('\''+col.ref_type+'\'') if col.ref_type else 'null' }}, refTarget: {{ ('\''+col.ref_target+'\'') if col.ref_target else 'null' }}, refFilter: {{ ('\''+col.ref_filter+'\'') if col.ref_filter else 'null' }}, refDisplayFields: {{ ('\''+col.ref_display+'\'') if col.ref_display else 'null' }}, staticOptions: {{ col.static_options | tojson if col.static_options else 'null' }}, refConfig: {{ col.ref_config | tojson if col.ref_config else 'null' }}, required: {{ 'true' if col.is_required else 'false' }} },
 {% endfor %}
 ]
+const HEAD_SECTIONS = [...new Set(HEAD_CFG.map(c => c.section || 'Details'))]
 const LINE_CFG = [
 {% for col in form_columns if col.column_code != 'parent_id' and (batch_line_fields|length == 0 or col.column_code in batch_line_fields) %}
   { code: '{{ col.column_code }}', label: {{ col.column_label | tojson }}, dataType: '{{ col.data_type }}', refType: {{ ('\''+col.ref_type+'\'') if col.ref_type else 'null' }}, refTarget: {{ ('\''+col.ref_target+'\'') if col.ref_target else 'null' }}, refFilter: {{ ('\''+col.ref_filter+'\'') if col.ref_filter else 'null' }}, refDisplayFields: {{ ('\''+col.ref_display+'\'') if col.ref_display else 'null' }}, staticOptions: {{ col.static_options | tojson if col.static_options else 'null' }}, refConfig: {{ col.ref_config | tojson if col.ref_config else 'null' }}, required: {{ 'true' if col.is_required else 'false' }} },
 {% endfor %}
 ]
 const _CFG_BY_CODE = Object.fromEntries([...HEAD_CFG, ...LINE_CFG].map(c => [c.code, c]))
+const SHOW_HEAD_ON_LINE = {{ 'true' if batch_show_head_on_line else 'false' }}
+const LINE_FILTER_CODES = {{ batch_line_filters | tojson }}
+const LINE_FILTER_CFG = LINE_FILTER_CODES.map(code => _CFG_BY_CODE[code]).filter(Boolean)
 const STATUS_COLORS = {
   DRAFT: 'bg-slate-100 text-slate-600', SUBMITTED: 'bg-blue-100 text-blue-700', VERIFIED: 'bg-cyan-100 text-cyan-700',
   APPROVED: 'bg-emerald-100 text-emerald-700', RETURNED: 'bg-amber-100 text-amber-700', REJECTED: 'bg-red-100 text-red-700',
@@ -71,7 +75,14 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
     queryFn: () => client.get(`/forms/${_KEBAB}/records/${id}/lines`, { params: { page_size: 500, status: lineFilter.status || undefined, q: lineFilter.q || undefined } }).then(r => r.data),
     enabled: !isNew,
   })
-  const lines = linesData?.items || []
+  const allLines = linesData?.items || []
+  // Configurable per-column line filters (client-side, contains match)
+  const [colFilters, setColFilters] = useState({})
+  const lines = allLines.filter(l => LINE_FILTER_CFG.every(c => {
+    const v = colFilters[c.code]
+    if (v == null || v === '') return true
+    return String(l[c.code] ?? '').toLowerCase().includes(String(v).toLowerCase())
+  }))
   const [sel, setSel] = useState(new Set())
   const toggleSel = (lid) => setSel(s => { const n = new Set(s); n.has(lid) ? n.delete(lid) : n.add(lid); return n })
   const allSel = lines.length > 0 && lines.every(l => sel.has(l.id))
@@ -138,18 +149,22 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
       </div>
 
       <div className="p-6 max-w-[1400px] mx-auto space-y-5">
-        {/* HEAD */}
-        <div className="card p-6">
-          <h3 className="text-sm font-semibold text-slate-700 mb-4 pb-2 border-b border-slate-100">Batch Details</h3>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {HEAD_CFG.map(cfg => (
-              <FieldRenderer key={cfg.code} config={cfg}
-                value={(isNew ? headForm[cfg.code] : head?.[cfg.code]) ?? null}
-                onChange={v => setH(cfg.code, v)}
-                disabled={!isNew}
-                formValues={isNew ? headForm : (head || {})} />
-            ))}
-          </div>
+        {/* HEAD — grouped by head section */}
+        <div className="card p-6 space-y-6">
+          {HEAD_SECTIONS.map(sec => (
+            <div key={sec}>
+              <h3 className="text-sm font-semibold text-slate-700 mb-4 pb-2 border-b border-slate-100">{sec}</h3>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                {HEAD_CFG.filter(c => (c.section || 'Details') === sec).map(cfg => (
+                  <FieldRenderer key={cfg.code} config={cfg}
+                    value={(isNew ? headForm[cfg.code] : head?.[cfg.code]) ?? null}
+                    onChange={v => setH(cfg.code, v)}
+                    disabled={!isNew}
+                    formValues={isNew ? headForm : (head || {})} />
+                ))}
+              </div>
+            </div>
+          ))}
           {extraFields}
           {isNew && (
             <div className="mt-5 flex justify-end">
@@ -170,13 +185,18 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
               </div>
               <div className="flex items-center gap-2 flex-wrap">
                 <input value={lineFilter.q} onChange={e => setLineFilter(f => ({ ...f, q: e.target.value }))} placeholder="Search lines…" className="input py-1.5 text-sm w-40" />
+                {LINE_FILTER_CFG.map(c => (
+                  <input key={c.code} value={colFilters[c.code] || ''}
+                    onChange={e => setColFilters(f => ({ ...f, [c.code]: e.target.value }))}
+                    placeholder={`Filter ${c.label}…`} className="input py-1.5 text-sm w-36" />
+                ))}
                 <select value={lineFilter.status} onChange={e => setLineFilter(f => ({ ...f, status: e.target.value }))} className="input py-1.5 text-sm w-32">
                   <option value="">All status</option><option>DRAFT</option><option>APPROVED</option><option>REJECTED</option>
                 </select>
                 {_APPROVAL_MODE === 'LINE_BULK' && sel.size > 0 && (
                   <button onClick={() => bulkStatus.mutate('APPROVED')} className="flex items-center gap-1 px-3 py-1.5 text-sm font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100"><CheckCircle className="h-4 w-4" /> Approve ({sel.size})</button>
                 )}
-                {sel.size > 0 && (
+                {_APPROVAL_MODE === 'LINE_BULK' && sel.size > 0 && (
                   <button onClick={() => bulkDelete.mutate()} className="flex items-center gap-1 px-3 py-1.5 text-sm font-semibold text-red-600 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100"><Trash2 className="h-4 w-4" /> Delete ({sel.size})</button>
                 )}
                 {_DIM1 && _DIM2 && (
@@ -189,17 +209,21 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
               <table className="min-w-full text-sm">
                 <thead>
                   <tr className="border-b border-slate-200 bg-white">
-                    <th className="px-3 py-2.5 w-8"><input type="checkbox" checked={allSel} onChange={() => setSel(allSel ? new Set() : new Set(lines.map(l => l.id)))} /></th>
+                    {_APPROVAL_MODE === 'LINE_BULK' && (
+                      <th className="px-3 py-2.5 w-8"><input type="checkbox" checked={allSel} onChange={() => setSel(allSel ? new Set() : new Set(lines.map(l => l.id)))} /></th>
+                    )}
                     {tableCols.map(c => <th key={c.code} className="px-3 py-2.5 text-left text-xs font-semibold text-slate-500 whitespace-nowrap">{c.label}</th>)}
                     <th className="px-3 py-2.5 text-left text-xs font-semibold text-slate-500">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {lines.length === 0 ? (
-                    <tr><td colSpan={tableCols.length + 2} className="px-4 py-10 text-center text-slate-400 text-sm">No lines. Add lines or use Bulk Add.</td></tr>
+                    <tr><td colSpan={tableCols.length + (_APPROVAL_MODE === 'LINE_BULK' ? 2 : 1)} className="px-4 py-10 text-center text-slate-400 text-sm">No lines. Add lines or use Bulk Add.</td></tr>
                   ) : lines.map(l => (
                     <tr key={l.id} className={`hover:bg-slate-50/60 ${sel.has(l.id) ? 'bg-indigo-50/40' : ''}`}>
-                      <td className="px-3 py-2"><input type="checkbox" checked={sel.has(l.id)} onChange={() => toggleSel(l.id)} /></td>
+                      {_APPROVAL_MODE === 'LINE_BULK' && (
+                        <td className="px-3 py-2"><input type="checkbox" checked={sel.has(l.id)} onChange={() => toggleSel(l.id)} /></td>
+                      )}
                       {tableCols.map(c => (
                         <td key={c.code} className="px-3 py-2">
                           {(c.refType) ? <FieldRenderer config={c} value={l[c.code] ?? null} onChange={() => {}} disabled /> : <span className="text-slate-700">{l[c.code] ?? '—'}</span>}
@@ -220,6 +244,19 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-xl w-full max-w-2xl shadow-2xl flex flex-col max-h-[90vh]">
             <div className="px-6 py-4 border-b flex items-center justify-between"><h3 className="font-semibold text-slate-800">Add Line</h3><button onClick={() => setAddOpen(false)} className="text-slate-400 hover:text-slate-600"><X className="h-5 w-5" /></button></div>
+            {SHOW_HEAD_ON_LINE && head && (
+              <div className="px-6 py-3 bg-slate-50 border-b border-slate-100">
+                <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide mb-2">Batch</p>
+                <div className="flex flex-wrap gap-x-6 gap-y-1.5">
+                  {HEAD_CFG.map(cfg => (
+                    <div key={cfg.code} className="text-xs">
+                      <span className="text-slate-400">{cfg.label}: </span>
+                      <span className="text-slate-700 font-medium">{String(head[cfg.code] ?? '—')}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="px-6 py-4 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-4">
               {LINE_CFG.map(cfg => (
                 <FieldRenderer key={cfg.code} config={cfg} value={draft[cfg.code] ?? null} onChange={v => setDraft(d => ({ ...d, [cfg.code]: v }))} formValues={draft} />

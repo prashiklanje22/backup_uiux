@@ -131,6 +131,8 @@ const MODAL_FORM_TYPES = [
 function NewFormModal({ modules, presetModule, onClose, onNext, creating = false }) {
   const [step, setStep]       = useState(1)
   const [selCols, setSelCols] = useState({}) // { [table_name]: string[] }
+  const [batchMap, setBatchMap] = useState({}) // BATCH_GRID: { [colName]: { side:'HEAD'|'LINE', section:'', filter:bool } }
+  const [batchShowHead, setBatchShowHead] = useState(false) // BATCH_GRID: show head summary on line entry
   const [tableSearch, setTableSearch] = useState('') // Step-2 source-table filter
   const [form, setForm] = useState({
     form_type:     'SINGLE',
@@ -171,6 +173,7 @@ function NewFormModal({ modules, presetModule, onClose, onNext, creating = false
   // Per-form-type table count limits (null = unlimited)
   const maxTables    = { SHUTTLE: 1, FILTER_GRID: 1, BATCH_GRID: 1, HEAD_LINES: 2 }[form.form_type] ?? null
   const isSingleTable = maxTables === 1
+  const isBatch       = form.form_type === 'BATCH_GRID'
 
   const getTableRole = (selectedTables, tableName, formType) => {
     const idx = selectedTables.indexOf(tableName)
@@ -233,10 +236,29 @@ function NewFormModal({ modules, presetModule, onClose, onNext, creating = false
       if (!tData) return []
       return colNames.map(cn => {
         const col = tData.columns.find(c => c.column_name === cn)
-        return col ? { ...col, table_name: tableName } : null
+        return col ? { ...col, table_name: tableName, section: batchMap[cn]?.section || null } : null
       }).filter(Boolean)
     })
-    onNext({ ...form, _cols_to_import: colsToImport })
+
+    // BATCH_GRID: build head/line split + head/line sections from the column map
+    let batch_config = form.batch_config || null
+    if (isBatch) {
+      const src = (form.source_tables || [])[0]
+      const sel = selCols[src] || []
+      const head_fields = sel.filter(n => (batchMap[n]?.side || 'HEAD') === 'HEAD')
+      const line_fields = sel.filter(n => (batchMap[n]?.side) === 'LINE')
+      const secOf = (names) => [...new Set(names.map(n => (batchMap[n]?.section || '').trim()).filter(Boolean))]
+      batch_config = {
+        head_fields, line_fields,
+        head_sections: secOf(head_fields),
+        line_sections: secOf(line_fields),
+        line_filter_fields: line_fields.filter(n => batchMap[n]?.filter),
+        show_head_on_line: batchShowHead,
+        line_approval_mode: 'WORKFLOW',
+      }
+    }
+
+    onNext({ ...form, batch_config, _cols_to_import: colsToImport })
   }
 
   return (
@@ -318,7 +340,9 @@ function NewFormModal({ modules, presetModule, onClose, onNext, creating = false
                       ? 'bg-blue-50 border-blue-200 text-blue-700'
                       : 'bg-purple-50 border-purple-200 text-purple-700'
                   }`}>
-                    {isSingleTable
+                    {isBatch
+                      ? <><strong>1 table</strong> — pick columns, then set each to <strong>Head</strong> (batch record) or <strong>Line</strong> (grid row) and name its section.</>
+                      : isSingleTable
                       ? <><strong>1 table only</strong> — {form.form_type === 'SHUTTLE' ? 'Shuttle' : 'Grid'} forms use a single source table.</>
                       : form.form_type === 'HEAD_LINES'
                       ? <>Select <strong>up to 2 tables</strong> — first is the <strong>HEAD</strong> table, second is the <strong>LINES</strong> table.</>
@@ -327,6 +351,18 @@ function NewFormModal({ modules, presetModule, onClose, onNext, creating = false
                       : <>Select <strong>one table per tab</strong>, or one shared table for all tabs.</>
                     }
                   </div>
+                )}
+
+                {/* BATCH_GRID: show-head-on-line-entry option */}
+                {isBatch && (
+                  <label className="flex items-center gap-2 mb-3 px-3 py-2 rounded-lg border border-violet-200 bg-violet-50/50 cursor-pointer">
+                    <input type="checkbox" checked={batchShowHead}
+                      onChange={e => setBatchShowHead(e.target.checked)}
+                      className="h-4 w-4 accent-purple-600" />
+                    <span className="text-xs text-violet-800">
+                      Show the saved <strong>batch header</strong> summary while adding a line
+                    </span>
+                  </label>
                 )}
 
                 {/* Search source tables */}
@@ -420,34 +456,66 @@ function NewFormModal({ modules, presetModule, onClose, onNext, creating = false
                             <div className="max-h-40 overflow-y-auto divide-y divide-slate-100 bg-white">
                               {t.columns.map(col => {
                                 const isSel = tSelCols.includes(col.column_name)
+                                const bm = batchMap[col.column_name] || { side: 'HEAD', section: '' }
                                 return (
-                                  <label
-                                    key={col.column_name}
-                                    className="flex items-center gap-2.5 px-4 py-1.5 cursor-pointer hover:bg-purple-50 transition-colors"
-                                  >
-                                    <input
-                                      type="checkbox"
-                                      checked={isSel}
-                                      onChange={() => setSelCols(prev => {
-                                        const cur = prev[t.table_name] || []
-                                        return {
-                                          ...prev,
-                                          [t.table_name]: isSel
-                                            ? cur.filter(n => n !== col.column_name)
-                                            : [...cur, col.column_name],
-                                        }
-                                      })}
-                                      className="h-3 w-3 accent-purple-600 flex-shrink-0"
-                                    />
-                                    <span className="text-[11px] font-mono text-slate-700 flex-1 truncate">{col.column_name}</span>
-                                    <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded flex-shrink-0 ${
-                                      col.data_type === 'INTEGER'                            ? 'bg-blue-50 text-blue-600'   :
-                                      col.data_type === 'NUMERIC'                            ? 'bg-green-50 text-green-600' :
-                                      col.data_type === 'DATE' || col.data_type === 'TIMESTAMP' ? 'bg-orange-50 text-orange-600' :
-                                      col.data_type === 'BOOLEAN'                            ? 'bg-pink-50 text-pink-600'   :
-                                      'bg-slate-100 text-slate-500'
-                                    }`}>{col.data_type}</span>
-                                  </label>
+                                  <div key={col.column_name} className="px-4 py-1.5 hover:bg-purple-50 transition-colors">
+                                    <label className="flex items-center gap-2.5 cursor-pointer">
+                                      <input
+                                        type="checkbox"
+                                        checked={isSel}
+                                        onChange={() => setSelCols(prev => {
+                                          const cur = prev[t.table_name] || []
+                                          return {
+                                            ...prev,
+                                            [t.table_name]: isSel
+                                              ? cur.filter(n => n !== col.column_name)
+                                              : [...cur, col.column_name],
+                                          }
+                                        })}
+                                        className="h-3 w-3 accent-purple-600 flex-shrink-0"
+                                      />
+                                      <span className="text-[11px] font-mono text-slate-700 flex-1 truncate">{col.column_name}</span>
+                                      <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded flex-shrink-0 ${
+                                        col.data_type === 'INTEGER'                            ? 'bg-blue-50 text-blue-600'   :
+                                        col.data_type === 'NUMERIC'                            ? 'bg-green-50 text-green-600' :
+                                        col.data_type === 'DATE' || col.data_type === 'TIMESTAMP' ? 'bg-orange-50 text-orange-600' :
+                                        col.data_type === 'BOOLEAN'                            ? 'bg-pink-50 text-pink-600'   :
+                                        'bg-slate-100 text-slate-500'
+                                      }`}>{col.data_type}</span>
+                                    </label>
+
+                                    {/* BATCH_GRID: assign this column to Head or Line + its section (+ Line filter) */}
+                                    {isBatch && isSel && (
+                                      <div className="flex items-center gap-2 mt-1.5 ml-6 flex-wrap">
+                                        <div className="inline-flex rounded-md border border-slate-200 overflow-hidden">
+                                          {['HEAD', 'LINE'].map(sd => (
+                                            <button key={sd} type="button"
+                                              onClick={() => setBatchMap(m => ({ ...m, [col.column_name]: { ...(m[col.column_name] || { section: '', filter: false }), side: sd } }))}
+                                              className="px-2 py-0.5 text-[10px] font-bold transition-colors"
+                                              style={bm.side === sd
+                                                ? { background: sd === 'HEAD' ? '#2563eb' : '#7c3aed', color: '#fff' }
+                                                : { color: '#64748b', background: '#fff' }}>
+                                              {sd}
+                                            </button>
+                                          ))}
+                                        </div>
+                                        <input
+                                          value={bm.section}
+                                          onChange={e => setBatchMap(m => ({ ...m, [col.column_name]: { ...(m[col.column_name] || { side: 'HEAD', filter: false }), section: e.target.value } }))}
+                                          placeholder={bm.side === 'HEAD' ? 'Head section' : 'Line section'}
+                                          className="text-[11px] px-2 py-0.5 border border-slate-200 rounded w-40 focus:outline-none focus:border-purple-400"
+                                        />
+                                        {bm.side === 'LINE' && (
+                                          <label className="flex items-center gap-1 text-[10px] font-semibold text-slate-500 cursor-pointer">
+                                            <input type="checkbox" checked={!!bm.filter}
+                                              onChange={e => setBatchMap(m => ({ ...m, [col.column_name]: { ...(m[col.column_name] || { side: 'LINE', section: '' }), filter: e.target.checked } }))}
+                                              className="h-3 w-3 accent-purple-600" />
+                                            Filter
+                                          </label>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
                                 )
                               })}
                             </div>
@@ -915,6 +983,7 @@ export default function TableList() {
             column_label: col.column_name.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' '),
             data_type:    col.data_type,
             source_table: col.table_name,
+            section_name: col.section || undefined,
             is_required:  col.is_nullable === false,
           })
         } catch { /* skip duplicates silently */ }

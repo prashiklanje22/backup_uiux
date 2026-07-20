@@ -48,12 +48,12 @@ async def get_schema(
     Returns all queryable tables with their columns.
     Used by the visual query builder to populate table/column pickers.
     """
-    # Generated form tables (form_*)
+    # Generated form tables (form_*) + DB Designer tables (tb_*) + core masters
     tables_result = await db.execute(text("""
         SELECT table_name
         FROM   information_schema.tables
         WHERE  table_schema = 'public'
-          AND  (table_name LIKE 'form_%' OR table_name IN (
+          AND  (table_name LIKE 'form_%' OR table_name LIKE 'tb_%' OR table_name IN (
                  'financial_years','departments','offices',
                  'budget_heads','app_users','roles'
                ))
@@ -87,7 +87,11 @@ async def get_schema(
             {"name": r[0], "type": r[1].upper(), "nullable": r[2] == "YES"}
             for r in cols_result.all()
         ]
-        display = gen_map.get(tname) or MASTER_DISPLAY.get(tname) or tname
+        display = gen_map.get(tname) or MASTER_DISPLAY.get(tname)
+        if not display:
+            # tb_* / form_* tables without a cfg display → prettify the table name
+            base = tname[3:] if tname.startswith("tb_") else (tname[5:] if tname.startswith("form_") else tname)
+            display = base.replace("_", " ").title()
         schema[tname] = {"display": display, "columns": cols}
 
     # ── Views (vw_*) ──────────────────────────────────────────────────────────
@@ -311,7 +315,7 @@ async def ask_sql_bot(
         SELECT table_name
         FROM   information_schema.tables
         WHERE  table_schema = 'public'
-          AND  (table_name LIKE 'form_%' OR table_name IN (
+          AND  (table_name LIKE 'form_%' OR table_name LIKE 'tb_%' OR table_name IN (
                  'financial_years','departments','offices',
                  'budget_heads','app_users','roles'
                ))

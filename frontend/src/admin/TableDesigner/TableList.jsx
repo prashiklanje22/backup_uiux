@@ -3,12 +3,14 @@ import { toast } from 'sonner'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { adminApi } from '../../core/api/adminApi'
+import { workflowAdminApi } from '../../core/api/workflowAdminApi'
 import client from '../../core/api/client'
+import SearchableSelect from '../../components/SearchableSelect'
 import TourButton from '../TourButton'
 import {
   Plus, Edit2, Zap, Trash2, CheckCircle, Clock, Eye,
   Layout, ChevronDown, ChevronRight, Layers, Copy, EyeOff,
-  ListOrdered, AlignStartVertical, PanelTopOpen, LayoutGrid, Check, X, Search, Loader2,
+  ListOrdered, AlignStartVertical, PanelTopOpen, LayoutGrid, Check, X, Search, Loader2, GitBranch,
 } from 'lucide-react'
 
 // ─── Module colour palette ─────────────────────────────────────────────────────
@@ -137,10 +139,33 @@ function NewFormModal({ modules, presetModule, onClose, onNext, creating = false
     display_name:  '',
     table_name:    '',
     module_code:   presetModule || '',
+    workflow_code: '',
+    active_stages: [],
   })
   const [errors, setErrors] = useState({})
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
+
+  // ── Workflow step data ──────────────────────────────────────────────────────
+  const { data: workflows = [] } = useQuery({
+    queryKey: ['wf-list'],
+    queryFn:  workflowAdminApi.listWorkflows,
+    enabled:  step === 3,
+    staleTime: 60_000,
+  })
+  const { data: wfStages = [] } = useQuery({
+    queryKey: ['wf-stages', form.workflow_code],
+    queryFn:  () => workflowAdminApi.getStages(form.workflow_code),
+    enabled:  step === 3 && !!form.workflow_code,
+    staleTime: 60_000,
+  })
+  const activeWfStages = useMemo(() => wfStages.filter(s => s.in_workflow), [wfStages])
+  const toggleStage = (code) => setForm(f => ({
+    ...f,
+    active_stages: f.active_stages.includes(code)
+      ? f.active_stages.filter(c => c !== code)
+      : [...f.active_stages, code],
+  }))
 
   // Per-form-type table count limits (null = unlimited)
   const maxTables    = { SHUTTLE: 1, FILTER_GRID: 1, HEAD_LINES: 2 }[form.form_type] ?? null
@@ -197,8 +222,11 @@ function NewFormModal({ modules, presetModule, onClose, onNext, creating = false
   const handleNext = () => {
     if (step === 1) {
       if (!validate()) return
-      if (form.source_type === 'TABLE') { setStep(2); return }
+      setStep(form.source_type === 'TABLE' ? 2 : 3)
+      return
     }
+    if (step === 2) { setStep(3); return }   // → Workflow step
+    // step === 3 → create
     const colsToImport = Object.entries(selCols).flatMap(([tableName, colNames]) => {
       const tData = moduleFilteredTables.find(t => t.table_name === tableName)
       if (!tData) return []
@@ -219,11 +247,13 @@ function NewFormModal({ modules, presetModule, onClose, onNext, creating = false
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-lg font-bold text-slate-900">
-                {step === 2 ? 'Select Source Tables' : 'New Form Setup'}
+                {step === 2 ? 'Select Source Tables' : step === 3 ? 'Workflow Setup' : 'New Form Setup'}
               </h2>
               <p className="text-sm text-slate-400 mt-0.5">
                 {step === 2
                   ? `Tables for "${form.table_code}" — you can add more later in Form Definition`
+                  : step === 3
+                  ? 'Attach a workflow and pick the stages this form appears at (optional)'
                   : 'Form Type and Form Code cannot be changed after creation'}
               </p>
             </div>
@@ -231,28 +261,34 @@ function NewFormModal({ modules, presetModule, onClose, onNext, creating = false
               <X className="h-5 w-5" />
             </button>
           </div>
-          {/* Step indicator — only shown for TABLE source mode */}
-          {form.source_type === 'TABLE' && (
-            <div className="flex items-center gap-2 mt-4">
-              {['Form Setup', 'Source Tables'].map((label, i) => (
-                <React.Fragment key={i}>
-                  <div className={`flex items-center gap-1.5 text-[11px] font-semibold ${
-                    step === i + 1 ? 'text-purple-700' : step > i + 1 ? 'text-green-600' : 'text-slate-400'
-                  }`}>
-                    <div className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${
-                      step === i + 1 ? 'bg-purple-600 text-white'
-                      : step > i + 1 ? 'bg-green-500 text-white'
-                      : 'bg-slate-200 text-slate-500'
+          {/* Step indicator */}
+          {(() => {
+            const steps = form.source_type === 'TABLE'
+              ? ['Form Setup', 'Source Tables', 'Workflow']
+              : ['Form Setup', 'Workflow']
+            const cur = form.source_type === 'TABLE' ? step - 1 : (step === 1 ? 0 : 1)
+            return (
+              <div className="flex items-center gap-2 mt-4">
+                {steps.map((label, i) => (
+                  <React.Fragment key={i}>
+                    <div className={`flex items-center gap-1.5 text-[11px] font-semibold ${
+                      cur === i ? 'text-purple-700' : cur > i ? 'text-green-600' : 'text-slate-400'
                     }`}>
-                      {step > i + 1 ? '✓' : i + 1}
+                      <div className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${
+                        cur === i ? 'bg-purple-600 text-white'
+                        : cur > i ? 'bg-green-500 text-white'
+                        : 'bg-slate-200 text-slate-500'
+                      }`}>
+                        {cur > i ? '✓' : i + 1}
+                      </div>
+                      {label}
                     </div>
-                    {label}
-                  </div>
-                  {i < 1 && <div className="flex-1 h-px bg-slate-200" />}
-                </React.Fragment>
-              ))}
-            </div>
-          )}
+                    {i < steps.length - 1 && <div className="flex-1 h-px bg-slate-200" />}
+                  </React.Fragment>
+                ))}
+              </div>
+            )
+          })()}
         </div>
 
         {/* Body */}
@@ -431,6 +467,62 @@ function NewFormModal({ modules, presetModule, onClose, onNext, creating = false
               )}
             </div>
 
+          ) : step === 3 ? (
+
+            /* ── Step 3: Workflow setup ──────────────────────────── */
+            <div className="space-y-5">
+              <div className="px-3 py-2 rounded-lg text-xs border bg-indigo-50 border-indigo-200 text-indigo-700">
+                Optionally attach this form to a <strong>workflow</strong> and choose the stages where it appears.
+                Workflows are defined in Workflow Designer — you can change this later from the form header.
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Workflow</label>
+                <SearchableSelect
+                  value={form.workflow_code}
+                  onChange={v => setForm(f => ({ ...f, workflow_code: v, active_stages: [] }))}
+                  placeholder="— No workflow (save-only) —"
+                  options={[
+                    { value: '', label: '— No workflow (save-only) —' },
+                    ...workflows.map(w => ({ value: w.workflow_code, label: (w.name || w.workflow_code), hint: w.workflow_code })),
+                  ]}
+                />
+              </div>
+
+              {form.workflow_code && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">
+                    Stages this form appears at
+                  </label>
+                  {activeWfStages.length === 0 ? (
+                    <p className="text-xs text-slate-400 italic">
+                      This workflow has no active stages yet — configure them in Workflow Designer.
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      {activeWfStages.map(s => {
+                        const on = form.active_stages.includes(s.stage_code)
+                        const clr = s.stage_color || '#6366f1'
+                        return (
+                          <button key={s.stage_code} type="button" onClick={() => toggleStage(s.stage_code)}
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all"
+                            style={on
+                              ? { background: clr + '18', color: clr, borderColor: clr + '55' }
+                              : { background: '#f8fafc', color: '#64748b', borderColor: '#e2e8f0' }}>
+                            {on ? <Check className="h-3 w-3" /> : <GitBranch className="h-3 w-3" />}
+                            {s.stage_name || s.stage_code}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                  <p className="text-[11px] text-slate-400 mt-2">
+                    Leave all unchecked to include the form at every stage of the workflow.
+                  </p>
+                </div>
+              )}
+            </div>
+
           ) : (
 
             /* ── Step 1: Form setup ─────────────────────────────── */
@@ -547,11 +639,15 @@ function NewFormModal({ modules, presetModule, onClose, onNext, creating = false
         <div className="flex items-center justify-between px-6 py-4 border-t border-slate-100 flex-shrink-0">
           <button
             type="button"
-            onClick={step === 2 ? () => setStep(1) : onClose}
+            onClick={
+              step === 3 ? () => setStep(form.source_type === 'TABLE' ? 2 : 1)
+              : step === 2 ? () => setStep(1)
+              : onClose
+            }
             disabled={creating}
             className="px-4 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
-            {step === 2 ? '← Back' : 'Cancel'}
+            {step === 1 ? 'Cancel' : '← Back'}
           </button>
           <button
             type="button"
@@ -560,11 +656,13 @@ function NewFormModal({ modules, presetModule, onClose, onNext, creating = false
             className="px-5 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg flex items-center gap-1.5 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {creating && <Loader2 className="h-4 w-4 animate-spin" />}
-            {step === 2
+            {step === 3
               ? creating ? 'Creating…' : 'Create Form →'
+              : step === 2
+              ? 'Next → Workflow'
               : form.source_type === 'TABLE'
               ? 'Next → Select Tables'
-              : 'Next → Configure Columns'}
+              : 'Next → Workflow'}
           </button>
         </div>
 
@@ -787,11 +885,17 @@ export default function TableList() {
   const [creating, setCreating]           = useState(false)
 
   const handleCreateForm = useCallback(async (data) => {
-    const { _cols_to_import = [], ...formData } = data
+    const { _cols_to_import = [], workflow_code, active_stages = [], ...formData } = data
     setCreating(true)
     try {
       const saved = await adminApi.createTable(formData)
       qc.invalidateQueries(['admin-tables'])
+
+      // Attach workflow + stages if chosen in the Workflow step
+      if (workflow_code) {
+        try { await adminApi.setFormWorkflow(saved.table_code, { workflow_code, active_stages }) }
+        catch { /* non-fatal — can be set later from the form header */ }
+      }
 
       // For HEAD_LINES: columns from the first source table go to HEAD,
       // columns from any other source table go to the LINES sub-table.

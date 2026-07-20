@@ -3,11 +3,12 @@ import { toast } from 'sonner'
 import { useNavigate, useParams, useLocation } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { adminApi } from '../../core/api/adminApi'
+import { workflowAdminApi } from '../../core/api/workflowAdminApi'
 import client from '../../core/api/client'
 import ColumnEditor from './ColumnEditor'
 import SearchableSelect from '../../components/SearchableSelect'
 import {
-  ArrowLeft, Plus, Edit2, Trash2, ArrowUp, ArrowDown,
+  ArrowLeft, Plus, Edit2, Trash2, ArrowUp, ArrowDown, GitBranch,
   Zap, Eye, Loader2, CheckCircle, Layout, BookOpen, Check, X, Layers, Search,
   ListOrdered, AlignStartVertical, PanelTopOpen, ChevronDown, ChevronRight, LayoutGrid, SlidersHorizontal,
 } from 'lucide-react'
@@ -32,6 +33,53 @@ const EMPTY_TABLE = {
   display_sql: null,
   // WIZARD / TABBED save mode
   step_save_mode: 'FINAL',
+}
+
+// ─── Stage → Role editor (global cfg_stage_role, shared with the Stage Roles menu) ──
+
+function StageRoleEditor({ stageCode, stageName, stageColor, allRoles }) {
+  const qc = useQueryClient()
+  const { data: cur = [] } = useQuery({
+    queryKey: ['stage-roles', stageCode],
+    queryFn:  () => workflowAdminApi.getStageRoles(stageCode),
+    staleTime: 30_000,
+  })
+  const selected = useMemo(() => new Set(cur.map(r => r.role_code)), [cur])
+  const mut = useMutation({
+    mutationFn: (codes) => workflowAdminApi.setStageRoles(stageCode, codes),
+    onSuccess:  () => qc.invalidateQueries({ queryKey: ['stage-roles', stageCode] }),
+    onError:    (e) => toast.error(e?.response?.data?.detail || 'Failed to save stage roles'),
+  })
+  const toggle = (rc) => {
+    const next = new Set(selected)
+    next.has(rc) ? next.delete(rc) : next.add(rc)
+    mut.mutate([...next])
+  }
+  const clr = stageColor || '#6366f1'
+  return (
+    <div className="rounded-lg border border-slate-200 p-2.5">
+      <div className="flex items-center gap-1.5 mb-1.5">
+        <span className="w-2 h-2 rounded-full" style={{ background: clr }} />
+        <span className="text-xs font-semibold" style={{ color: clr }}>{stageName || stageCode}</span>
+        <span className="text-[10px] text-slate-400">roles who act at this stage</span>
+      </div>
+      <div className="flex flex-wrap gap-1">
+        {allRoles.length === 0 && <span className="text-[11px] text-slate-400">No roles</span>}
+        {allRoles.map(r => {
+          const on = selected.has(r.role_code)
+          return (
+            <button key={r.role_code} type="button" onClick={() => toggle(r.role_code)}
+              className="text-[10px] font-semibold px-2 py-0.5 rounded-full border transition-all"
+              style={on
+                ? { background: '#eef2ff', color: '#4338ca', borderColor: '#c7d2fe' }
+                : { background: '#f8fafc', color: '#64748b', borderColor: '#e2e8f0' }}>
+              {on ? '✓ ' : ''}{r.role_name || r.role_code}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
 }
 
 // ─── Steps / Tabs Manager (kept for reference; rendering moved to FormBuilder) ──
@@ -705,6 +753,55 @@ export default function TableEditor() {
     enabled: !isNew,
   })
 
+  // ── Workflow setup (header control) ─────────────────────────────────────────
+  const [showWfModal, setShowWfModal] = useState(false)
+  const [wfCode, setWfCode]           = useState('')
+  const [wfSel, setWfSel]             = useState([])   // selected stage codes
+  const [wfSaving, setWfSaving]       = useState(false)
+
+  const { data: wfList = [] } = useQuery({
+    queryKey: ['wf-list'],
+    queryFn:  workflowAdminApi.listWorkflows,
+    enabled:  showWfModal,
+    staleTime: 60_000,
+  })
+  const { data: wfStagesAll = [] } = useQuery({
+    queryKey: ['wf-stages', wfCode],
+    queryFn:  () => workflowAdminApi.getStages(wfCode),
+    enabled:  showWfModal && !!wfCode,
+    staleTime: 60_000,
+  })
+  const wfActiveStages = useMemo(() => wfStagesAll.filter(s => s.in_workflow), [wfStagesAll])
+  const { data: wfAllRoles = [] } = useQuery({
+    queryKey: ['wf-all-roles'],
+    queryFn:  workflowAdminApi.listAllRoles,
+    enabled:  showWfModal,
+    staleTime: 120_000,
+  })
+
+  const openWfModal = () => {
+    setWfCode(existingTable?.workflow_code || '')
+    setWfSel((existingTable?.active_stages || '').split(',').map(s => s.trim()).filter(Boolean))
+    setShowWfModal(true)
+  }
+  const toggleWfStage = (code) =>
+    setWfSel(prev => prev.includes(code) ? prev.filter(c => c !== code) : [...prev, code])
+
+  const saveWorkflow = async () => {
+    setWfSaving(true)
+    try {
+      await adminApi.setFormWorkflow(tableCode, { workflow_code: wfCode || null, active_stages: wfSel })
+      qc.invalidateQueries({ queryKey: ['admin-table', tableCode] })
+      qc.invalidateQueries({ queryKey: ['admin-tables'] })
+      toast.success(wfCode ? 'Workflow assigned' : 'Workflow cleared')
+      setShowWfModal(false)
+    } catch (e) {
+      toast.error(e?.response?.data?.detail || 'Failed to save workflow')
+    } finally {
+      setWfSaving(false)
+    }
+  }
+
   useEffect(() => {
     if (existingTable) {
       setTableForm({
@@ -982,6 +1079,20 @@ export default function TableEditor() {
           <button onClick={handlePreviewSql} className="btn-secondary flex items-center gap-1.5">
             <Eye className="h-4 w-4" /> Preview SQL
           </button>
+          {!isNew && (
+            <button
+              onClick={openWfModal}
+              className="bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 px-3 py-2 rounded-lg text-sm font-medium flex items-center gap-1.5 transition-colors"
+              title="Assign workflow & stages"
+            >
+              <GitBranch className="h-4 w-4" /> Workflow
+              {existingTable?.workflow_code && (
+                <span className="text-[10px] font-mono bg-purple-100 text-purple-700 px-1.5 py-0.5 rounded-full">
+                  {existingTable.workflow_code}
+                </span>
+              )}
+            </button>
+          )}
           {!isNew && tableSaved && (
             <button
               onClick={() => navigate(`/admin/table-designer/${tableCode}/builder`)}
@@ -2067,6 +2178,101 @@ export default function TableEditor() {
             </pre>
             <div className="px-5 py-4 border-t flex justify-end">
               <button onClick={() => setShowSqlPreview(false)} className="btn-secondary">Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Workflow Setup Modal */}
+      {showWfModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg flex flex-col max-h-[90vh]">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl flex items-center justify-center bg-purple-100 text-purple-600">
+                  <GitBranch className="h-4 w-4" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-slate-800 text-sm">Workflow Setup</h3>
+                  <p className="text-xs text-slate-400">{tableForm.display_name || tableCode}</p>
+                </div>
+              </div>
+              <button onClick={() => setShowWfModal(false)} className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-5 overflow-y-auto">
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Workflow</label>
+                <SearchableSelect
+                  value={wfCode}
+                  onChange={v => { setWfCode(v); setWfSel([]) }}
+                  placeholder="— No workflow (save-only) —"
+                  options={[
+                    { value: '', label: '— No workflow (save-only) —' },
+                    ...wfList.map(w => ({ value: w.workflow_code, label: (w.name || w.workflow_code), hint: w.workflow_code })),
+                  ]}
+                />
+              </div>
+
+              {wfCode && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">
+                    Stages this form appears at
+                  </label>
+                  {wfActiveStages.length === 0 ? (
+                    <p className="text-xs text-slate-400 italic">This workflow has no active stages yet — configure them in Workflow Designer.</p>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      {wfActiveStages.map(s => {
+                        const on = wfSel.includes(s.stage_code)
+                        const clr = s.stage_color || '#6366f1'
+                        return (
+                          <button key={s.stage_code} type="button" onClick={() => toggleWfStage(s.stage_code)}
+                            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all"
+                            style={on
+                              ? { background: clr + '18', color: clr, borderColor: clr + '55' }
+                              : { background: '#f8fafc', color: '#64748b', borderColor: '#e2e8f0' }}>
+                            {on ? <Check className="h-3 w-3" /> : <GitBranch className="h-3 w-3" />}
+                            {s.stage_name || s.stage_code}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                  <p className="text-[11px] text-slate-400 mt-2">Leave all unchecked to include the form at every stage of the workflow.</p>
+                </div>
+              )}
+
+              {wfCode && wfActiveStages.length > 0 && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Stage Roles</label>
+                  <div className="space-y-2">
+                    {(wfSel.length ? wfActiveStages.filter(s => wfSel.includes(s.stage_code)) : wfActiveStages).map(s => (
+                      <StageRoleEditor
+                        key={s.stage_code}
+                        stageCode={s.stage_code}
+                        stageName={s.stage_name}
+                        stageColor={s.stage_color}
+                        allRoles={wfAllRoles}
+                      />
+                    ))}
+                  </div>
+                  <p className="text-[11px] text-slate-400 mt-1.5">
+                    Roles are shared across all forms using these stages (same <code>cfg_stage_role</code> as the Stage Roles menu) — saved instantly.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="px-6 py-4 border-t border-slate-100 flex justify-end gap-2">
+              <button onClick={() => setShowWfModal(false)} className="btn-secondary">Cancel</button>
+              <button onClick={saveWorkflow} disabled={wfSaving}
+                className="px-5 py-2 text-sm font-semibold text-white bg-purple-600 hover:bg-purple-700 rounded-lg flex items-center gap-1.5 disabled:opacity-60">
+                {wfSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+                Save Workflow
+              </button>
             </div>
           </div>
         </div>

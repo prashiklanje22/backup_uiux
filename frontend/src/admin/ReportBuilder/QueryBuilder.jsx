@@ -15,6 +15,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react'
 import { Plus, X, Play, Loader2, ArrowRight, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import InteractiveTable from './InteractiveTable'
 import { reportApi } from '../../core/api/reportApi'
+import SearchableSelect from '../../components/SearchableSelect'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const JOIN_TYPES  = ['LEFT JOIN', 'INNER JOIN', 'RIGHT JOIN', 'FULL OUTER JOIN']
@@ -578,11 +579,11 @@ function AddJoinForm({ schema, existingTables, tablesInQuery, onAdd, onCancel })
         {/* Table */}
         <div>
           <label className="text-[10px] font-semibold text-amber-700 uppercase block mb-1">Table</label>
-          <select value={table} onChange={e => handleTablePick(e.target.value)}
-            className="text-xs border border-amber-300 rounded-lg px-2.5 py-1.5 bg-white focus:outline-none min-w-[180px]">
-            <option value="">— select table —</option>
-            {available.map(t => <option key={t}>{t}</option>)}
-          </select>
+          <div className="min-w-[180px]">
+            <SearchableSelect value={table} onChange={v => handleTablePick(v)} placeholder="— select table —"
+              className="text-xs border border-amber-300 rounded-lg px-2.5 py-1.5 bg-white"
+              options={[{ value: '', label: '— select table —' }, ...available.map(t => ({ value: t, label: t }))]} />
+          </div>
         </div>
 
         {/* Alias */}
@@ -596,23 +597,22 @@ function AddJoinForm({ schema, existingTables, tablesInQuery, onAdd, onCancel })
         <div className="flex items-center gap-1.5">
           <div>
             <label className="text-[10px] font-semibold text-amber-700 uppercase block mb-1">Left column</label>
-            <select value={onLeft} onChange={e => setOnLeft(e.target.value)}
-              className="text-xs border border-amber-300 rounded-lg px-2.5 py-1.5 bg-white font-mono focus:outline-none min-w-[160px]">
-              <option value="">← select column</option>
-              {leftOpts.map(o => <option key={o.val} value={o.val}>{o.label}</option>)}
-            </select>
+            <div className="min-w-[160px]">
+              <SearchableSelect value={onLeft} onChange={v => setOnLeft(v)} placeholder="← select column"
+                className="text-xs border border-amber-300 rounded-lg px-2.5 py-1.5 bg-white font-mono"
+                options={[{ value: '', label: '← select column' }, ...leftOpts.map(o => ({ value: o.val, label: o.label }))]} />
+            </div>
           </div>
 
           <span className="text-sm font-bold text-amber-600 mt-4">=</span>
 
           <div>
             <label className="text-[10px] font-semibold text-amber-700 uppercase block mb-1">Right column ({effAlias || '…'})</label>
-            <select value={onRight} onChange={e => setOnRight(e.target.value)}
-              disabled={!table}
-              className="text-xs border border-amber-300 rounded-lg px-2.5 py-1.5 bg-white font-mono focus:outline-none min-w-[160px] disabled:opacity-40">
-              <option value="">→ select column</option>
-              {rightCols.map(c => <option key={c.name} value={`${effAlias}.${c.name}`}>{effAlias}.{c.name}</option>)}
-            </select>
+            <div className="min-w-[160px]">
+              <SearchableSelect value={onRight} onChange={v => setOnRight(v)} disabled={!table} placeholder="→ select column"
+                className="text-xs border border-amber-300 rounded-lg px-2.5 py-1.5 bg-white font-mono"
+                options={[{ value: '', label: '→ select column' }, ...rightCols.map(c => ({ value: `${effAlias}.${c.name}`, label: `${effAlias}.${c.name}` }))]} />
+            </div>
           </div>
         </div>
 
@@ -650,11 +650,11 @@ function ConditionRow({ cond, allCols, isFirst, onChange, onRemove }) {
         }
       </div>
 
-      <select value={cond.col} onChange={e => onChange('col', e.target.value)}
-        className="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white font-mono flex-1 min-w-[140px] focus:outline-none focus:border-indigo-300">
-        <option value="">— column —</option>
-        {allCols.map(c => <option key={c} value={c}>{c}</option>)}
-      </select>
+      <div className="flex-1 min-w-[140px]">
+        <SearchableSelect value={cond.col} onChange={v => onChange('col', v)} placeholder="— column —"
+          className="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white font-mono w-full"
+          options={[{ value: '', label: '— column —' }, ...allCols.map(c => ({ value: c, label: c }))]} />
+      </div>
 
       <select value={cond.op} onChange={e => onChange('op', e.target.value)}
         className="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white w-28 focus:outline-none focus:border-indigo-300">
@@ -681,11 +681,11 @@ function ConditionRow({ cond, allCols, isFirst, onChange, onRemove }) {
 function OrderByRow({ item, allCols, onChange, onRemove }) {
   return (
     <div className="flex items-center gap-2">
-      <select value={item.col} onChange={e => onChange('col', e.target.value)}
-        className="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white font-mono flex-1 min-w-[140px] focus:outline-none focus:border-indigo-300">
-        <option value="">— column —</option>
-        {allCols.map(c => <option key={c} value={c}>{c}</option>)}
-      </select>
+      <div className="flex-1 min-w-[140px]">
+        <SearchableSelect value={item.col} onChange={v => onChange('col', v)} placeholder="— column —"
+          className="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white font-mono w-full"
+          options={[{ value: '', label: '— column —' }, ...allCols.map(c => ({ value: c, label: c }))]} />
+      </div>
       <select value={item.dir} onChange={e => onChange('dir', e.target.value)}
         className="text-xs border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white w-24 focus:outline-none focus:border-indigo-300">
         <option value="ASC">ASC ↑</option>
@@ -901,16 +901,18 @@ export default function QueryBuilder({ schema, onSqlChange, colConfig, onColConf
         {/* FROM selector */}
         <div className="flex items-center gap-2">
           <span className="text-xs font-bold text-slate-500 uppercase tracking-wide">FROM</span>
-          <select
-            value={from}
-            onChange={e => handleFromChange(e.target.value)}
-            className="text-sm border border-slate-300 rounded-lg px-3 py-1.5 bg-white focus:outline-none focus:border-indigo-400 min-w-[200px]"
-          >
-            <option value="">— Select a table —</option>
-            {Object.entries(schema || {}).map(([t, info]) => (
-              <option key={t} value={t}>{info.display || t}</option>
-            ))}
-          </select>
+          <div className="min-w-[220px]">
+            <SearchableSelect
+              value={from}
+              onChange={v => handleFromChange(v)}
+              placeholder="— Select a table —"
+              className="text-sm border border-slate-300 rounded-lg px-3 py-1.5 bg-white"
+              options={[
+                { value: '', label: '— Select a table —' },
+                ...Object.entries(schema || {}).map(([t, info]) => ({ value: t, label: info.display || t, hint: t })),
+              ]}
+            />
+          </div>
         </div>
 
         {/* Alias input */}
@@ -1194,11 +1196,11 @@ export default function QueryBuilder({ schema, onSqlChange, colConfig, onColConf
                         <option>AND</option><option>OR</option>
                       </select>
                     )}
-                    <select value={cond.col} onChange={e => updateCondition(cond.id, 'col', e.target.value)}
-                      className="text-xs border border-slate-200 rounded px-1.5 py-0.5 bg-white font-mono max-w-[130px]">
-                      <option value="">— col —</option>
-                      {allColExprs.map(c => <option key={c} value={c}>{c}</option>)}
-                    </select>
+                    <div className="w-[130px]">
+                      <SearchableSelect value={cond.col} onChange={v => updateCondition(cond.id, 'col', v)} placeholder="— col —"
+                        className="text-xs border border-slate-200 rounded px-1.5 py-0.5 bg-white font-mono w-full"
+                        options={[{ value: '', label: '— col —' }, ...allColExprs.map(c => ({ value: c, label: c }))]} />
+                    </div>
                     <select value={cond.op} onChange={e => updateCondition(cond.id, 'op', e.target.value)}
                       className="text-xs border border-slate-200 rounded px-1 py-0.5 bg-white w-16">
                       {OPERATORS.map(o => <option key={o}>{o}</option>)}

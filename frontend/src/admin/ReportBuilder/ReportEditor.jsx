@@ -25,6 +25,8 @@ import InteractiveTable, { FORMAT_OPTIONS } from './InteractiveTable'
 import QueryBuilder from './QueryBuilder'
 import AiSqlPanel from './AiSqlPanel'
 import { adminApi } from '../../core/api/adminApi'
+import client from '../../core/api/client'
+import SearchableSelect from '../../components/SearchableSelect'
 import TourButton from '../TourButton'
 
 // ─── Defaults ─────────────────────────────────────────────────────────────────
@@ -582,6 +584,12 @@ export default function ReportEditor() {
     staleTime: 60_000,
   })
 
+  const { data: allRoles = [] } = useQuery({
+    queryKey: ['roles-all'],
+    queryFn:  () => client.get('/roles').then(r => r.data),
+    staleTime: 60_000,
+  })
+
   const { data: existing } = useQuery({
     queryKey: ['report', reportId],
     queryFn:  () => reportApi.get(reportId),
@@ -898,9 +906,11 @@ export default function ReportEditor() {
                 </div>
                 <div>
                   <label className="label">Chart Type</label>
-                  <select className="input" value={form.chart_type} onChange={e => set('chart_type', e.target.value)}>
-                    {['TABLE', 'BAR', 'LINE', 'PIE', 'CARD'].map(t => <option key={t}>{t}</option>)}
-                  </select>
+                  <SearchableSelect
+                    value={form.chart_type}
+                    onChange={v => set('chart_type', v)}
+                    options={['TABLE', 'BAR', 'LINE', 'PIE', 'CARD'].map(t => ({ value: t, label: t }))}
+                  />
                 </div>
               </div>
 
@@ -911,21 +921,45 @@ export default function ReportEditor() {
 
               <div>
                 <label className="label">Module</label>
-                <select className="input" value={form.module_code || ''} onChange={e => set('module_code', e.target.value || null)}>
-                  <option value="">— No module (General) —</option>
-                  {allModules.map(m => (
-                    <option key={m.module_code} value={m.module_code}>
-                      {m.icon ? `${m.icon} ` : ''}{m.module_name}
-                    </option>
-                  ))}
-                </select>
+                <SearchableSelect
+                  value={form.module_code || ''}
+                  onChange={v => set('module_code', v || null)}
+                  placeholder="— No module (General) —"
+                  options={[
+                    { value: '', label: '— No module (General) —' },
+                    ...allModules.map(m => ({ value: m.module_code, label: `${m.icon ? m.icon + ' ' : ''}${m.module_name}`, hint: m.module_code })),
+                  ]}
+                />
                 <p className="text-xs text-slate-400 mt-0.5">Assigns this report under a module in the user sidebar.</p>
               </div>
 
               <div>
                 <label className="label">Allowed Roles</label>
-                <input className="input" value={form.allowed_roles || ''} onChange={e => set('allowed_roles', e.target.value)} placeholder="role_ADMIN,role_APPROVER" />
-                <p className="text-xs text-slate-400 mt-0.5">Comma-separated role codes. Leave blank = all roles can view.</p>
+                {(() => {
+                  const selected = (form.allowed_roles || '').split(',').map(s => s.trim()).filter(Boolean)
+                  const toggle = (rc) => {
+                    const next = selected.includes(rc) ? selected.filter(c => c !== rc) : [...selected, rc]
+                    set('allowed_roles', next.join(','))
+                  }
+                  return (
+                    <div className="flex flex-wrap gap-1.5">
+                      {allRoles.length === 0 && <span className="text-xs text-slate-400">No roles found</span>}
+                      {allRoles.map(r => {
+                        const on = selected.includes(r.role_code)
+                        return (
+                          <button key={r.role_code} type="button" onClick={() => toggle(r.role_code)}
+                            className="flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full border transition-all"
+                            style={on
+                              ? { background: '#eef2ff', color: '#4338ca', borderColor: '#c7d2fe' }
+                              : { background: '#f8fafc', color: '#64748b', borderColor: '#e2e8f0' }}>
+                            {on ? '✓ ' : ''}{r.role_name || r.role_code}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )
+                })()}
+                <p className="text-xs text-slate-400 mt-1">Select roles that can view this report. None selected = all roles can view.</p>
               </div>
 
               <div className="pt-4" style={{ borderTop: '1px solid #f1f5f9' }}>

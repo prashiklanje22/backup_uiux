@@ -521,6 +521,57 @@ async def update_table(
     return _table_to_dict(t)
 
 
+class FormWorkflowIn(BaseModel):
+    workflow_code: Optional[str] = None
+    active_stages: List[str] = []
+
+
+@router.put("/tables/{table_code}/workflow")
+async def set_form_workflow(
+    table_code: str,
+    payload: FormWorkflowIn,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """Assign a workflow (and the stages the form appears at) to a single form.
+    Mirrors the WorkflowDesigner form-assignment matrix but scoped to one form,
+    so it can be set from New Form Setup and the form header."""
+    if not user.is_superuser:
+        raise HTTPException(403, "Admin only")
+    from app.models.config_models import CfgWorkflowForms, CfgWorkflowStage
+    t = await _get_table_or_404(table_code, db)
+    t.workflow_code = (payload.workflow_code or "").strip() or None
+    stages = list(dict.fromkeys(s.strip().upper() for s in (payload.active_stages or []) if s and s.strip()))
+    t.active_stages = ",".join(stages) or None
+
+    # Keep cfg_workflow_forms in sync — the SAME per-stage table the Workflow
+    # Designer's form-assignment matrix maintains (used by the inbox engine).
+    await db.execute(delete(CfgWorkflowForms).where(CfgWorkflowForms.form_code == table_code))
+    if t.workflow_code:
+        stage_codes = stages
+        if not stage_codes:
+            # No explicit stages chosen → apply to all active stages of the workflow
+            ws_r = await db.execute(
+                select(CfgWorkflowStage.stage_code).where(
+                    CfgWorkflowStage.workflow_code == t.workflow_code,
+                    CfgWorkflowStage.is_active == True,  # noqa: E712
+                )
+            )
+            stage_codes = [r[0] for r in ws_r.all()]
+        for i, sc in enumerate(dict.fromkeys(stage_codes)):
+            db.add(CfgWorkflowForms(
+                workflow_code=t.workflow_code, form_code=table_code,
+                stage_code=sc, order_index=(i + 1) * 10, is_required=True,
+            ))
+
+    await db.commit()
+    await db.refresh(t)
+    if t.is_generated:
+        from app.generator.engine import regenerate_routes_only
+        await regenerate_routes_only(db)
+    return _table_to_dict(t)
+
+
 @router.patch("/tables/{table_code}/backend-only")
 async def set_backend_only(
     table_code: str,
@@ -952,6 +1003,7 @@ def _table_to_dict(t: CfgGenTable) -> dict:
         "module_code":      t.module_code,
         "icon":             t.icon,
         "workflow_code":    t.workflow_code,
+        "active_stages":    getattr(t, 'active_stages', None),
         "number_prefix":    t.number_prefix,
         "is_generated":     t.is_generated,
         "is_active":        t.is_active,

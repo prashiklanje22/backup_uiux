@@ -106,7 +106,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
   // ── Head workflow actions ──
   const { data: actions = [] } = useQuery({
     queryKey: ['{{ table.table_code }}-actions', id, head?.status],
-    queryFn: () => client.get(`/forms/${_KEBAB}/records/${id}/available-actions`).then(r => r.data).catch(() => []),
+    queryFn: () => client.get(`/forms/${_KEBAB}/records/${id}/available-actions`).then(r => r.data?.actions || []).catch(() => []),
     enabled: !isNew && !!head,
   })
   const doAction = useMutation({

@@ -24,7 +24,7 @@ function _cfg(col) {
 
 const HEAD_CFG = [
 {% for col in form_columns if col.column_code != 'parent_id' and (batch_head_fields|length == 0 or col.column_code in batch_head_fields) %}
-  { code: '{{ col.column_code }}', label: {{ col.column_label | tojson }}, section: {{ col.section_name | tojson if col.section_name else "'Details'" }}, dataType: '{{ col.data_type }}', refType: {{ ('\''+col.ref_type+'\'') if col.ref_type else 'null' }}, refTarget: {{ ('\''+col.ref_target+'\'') if col.ref_target else 'null' }}, refFilter: {{ ('\''+col.ref_filter+'\'') if col.ref_filter else 'null' }}, refDisplayFields: {{ ('\''+col.ref_display+'\'') if col.ref_display else 'null' }}, staticOptions: {{ col.static_options | tojson if col.static_options else 'null' }}, refConfig: {{ col.ref_config | tojson if col.ref_config else 'null' }}, required: {{ 'true' if col.is_required else 'false' }} },
+  { code: '{{ col.column_code }}', label: {{ col.column_label | tojson }}, section: {{ (batch_head_sections.get(col.column_code) or col.section_name or 'Details') | tojson }}, dataType: '{{ col.data_type }}', refType: {{ ('\''+col.ref_type+'\'') if col.ref_type else 'null' }}, refTarget: {{ ('\''+col.ref_target+'\'') if col.ref_target else 'null' }}, refFilter: {{ ('\''+col.ref_filter+'\'') if col.ref_filter else 'null' }}, refDisplayFields: {{ ('\''+col.ref_display+'\'') if col.ref_display else 'null' }}, staticOptions: {{ col.static_options | tojson if col.static_options else 'null' }}, refConfig: {{ col.ref_config | tojson if col.ref_config else 'null' }}, required: {{ 'true' if col.is_required else 'false' }} },
 {% endfor %}
 ]
 const HEAD_SECTIONS = [...new Set(HEAD_CFG.map(c => c.section || 'Details'))]

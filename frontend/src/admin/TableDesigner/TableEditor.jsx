@@ -16,7 +16,7 @@ import {
 const EMPTY_TABLE = {
   table_code: '', table_name: '', display_name: '',
   module_code: '', icon: '', workflow_code: '', number_prefix: '', order_index: 0,
-  form_type: 'SINGLE', lines_table_code: '', link_columns: [],
+  form_type: 'SINGLE', lines_table_code: '', link_columns: [], batch_config: {},
   base_table_code: '', fixed_filters: {},
   is_transaction: false, t_code_id: '', doc_series_id: '',
   // FILTER_GRID config
@@ -819,6 +819,7 @@ export default function TableEditor() {
         form_type:        existingTable.form_type || 'SINGLE',
         lines_table_code: existingTable.lines_table_code || '',
         link_columns:     existingTable.link_columns || [],
+        batch_config:     existingTable.batch_config || {},
         base_table_code:  existingTable.base_table_code  || '',
         fixed_filters:    existingTable.fixed_filters    || {},
         is_transaction:   existingTable.is_transaction   || false,
@@ -852,6 +853,30 @@ export default function TableEditor() {
   }, [existingTable])
 
   const setT = (k, v) => setTableForm(f => ({ ...f, [k]: v }))
+
+  // ── BATCH_GRID config helpers (edit head/line/section/filter after creation) ──
+  const [bgOpen, setBgOpen] = useState(false)
+  const _bc = tableForm.batch_config || {}
+  const _bgCols = (columns || []).filter(c => c.column_code !== 'parent_id')
+  const bgIsHead   = (code) => (_bc.head_fields || []).includes(code)
+  const bgIsFilter = (code) => (_bc.line_filter_fields || []).includes(code)
+  const bgSection  = (code) => (_bc.head_sections || {})[code] || 'Details'
+  const setBC = (patch) => setTableForm(f => ({ ...f, batch_config: { ...(f.batch_config || {}), ...patch } }))
+  const bgSetRole = (code, toHead) => {
+    const heads = _bgCols.filter(c => (c.column_code === code ? toHead : bgIsHead(c.column_code))).map(c => c.column_code)
+    const linesx = _bgCols.filter(c => !heads.includes(c.column_code)).map(c => c.column_code)
+    setBC({ head_fields: heads, line_fields: linesx })
+  }
+  const bgToggleFilter = (code) => {
+    const s = new Set(_bc.line_filter_fields || [])
+    const nowOn = !s.has(code)
+    nowOn ? s.add(code) : s.delete(code)
+    // A HEAD column used as a line filter must also be link-copied onto lines
+    let link = new Set(tableForm.link_columns || [])
+    if (nowOn && bgIsHead(code)) link.add(code)
+    setTableForm(f => ({ ...f, batch_config: { ...(f.batch_config || {}), line_filter_fields: [...s] }, link_columns: [...link] }))
+  }
+  const bgSetSection = (code, val) => setBC({ head_sections: { ...(_bc.head_sections || {}), [code]: val } })
 
   // Save/create table
   const tableMutation = useMutation({
@@ -1965,6 +1990,91 @@ export default function TableEditor() {
             {(tableForm.link_columns || []).length > 0 && (
               <p className="text-[11px] text-teal-600 mt-2">{tableForm.link_columns.length} column(s) linked — save the form to apply.</p>
             )}
+          </div>
+        )}
+
+        {/* ── Batch Grid Setup — editable after creation (head/line, section, filter, matrix) ── */}
+        {tableForm.form_type === 'BATCH_GRID' && (
+          <div className="mt-4 p-4 bg-amber-50 border border-amber-200 rounded-lg space-y-4">
+            <button type="button" onClick={() => setBgOpen(o => !o)} className="w-full flex items-start justify-between gap-3 text-left">
+              <div>
+                <span className="label mb-0 text-amber-800">Batch Grid Setup</span>
+                <p className="text-xs text-slate-500 mt-1">Assign each column to the <strong>batch head</strong> or the <strong>lines</strong>, name head sections, and pick which columns filter the lines grid. Change any time — <strong>save &amp; regenerate</strong> to apply.</p>
+              </div>
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-amber-700 flex-shrink-0 mt-0.5">
+                {bgOpen ? 'Hide' : 'Configure'}
+                {bgOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+              </span>
+            </button>
+
+            {bgOpen && (<>
+            {_bgCols.length === 0 ? (
+              <p className="text-xs text-slate-400 italic">Add columns first, then map them here.</p>
+            ) : (
+              <div className="rounded-lg border border-amber-200 overflow-hidden bg-white">
+                <div className="grid grid-cols-[1fr_150px_1fr_70px] gap-2 px-3 py-1.5 bg-amber-100/60 text-[10px] font-bold text-amber-800 uppercase tracking-wide">
+                  <span>Column</span><span>Placement</span><span>Head Section</span><span className="text-center">Filter</span>
+                </div>
+                <div className="max-h-64 overflow-y-auto divide-y divide-slate-100">
+                  {_bgCols.map(c => {
+                    const head = bgIsHead(c.column_code)
+                    return (
+                      <div key={c.column_code} className="grid grid-cols-[1fr_150px_1fr_70px] gap-2 px-3 py-2 items-center">
+                        <span className="text-xs font-mono text-slate-700 truncate" title={c.column_code}>{c.column_label || c.column_code}</span>
+                        <div className="flex rounded-lg overflow-hidden border border-slate-200 text-[11px] w-fit">
+                          <button type="button" onClick={() => bgSetRole(c.column_code, true)}  className={`px-2 py-0.5 font-semibold ${head ? 'bg-indigo-600 text-white' : 'bg-white text-slate-500'}`}>HEAD</button>
+                          <button type="button" onClick={() => bgSetRole(c.column_code, false)} className={`px-2 py-0.5 font-semibold ${!head ? 'bg-teal-600 text-white' : 'bg-white text-slate-500'}`}>LINE</button>
+                        </div>
+                        {head
+                          ? <input value={bgSection(c.column_code)} onChange={e => bgSetSection(c.column_code, e.target.value)} placeholder="Details" className="text-xs border border-slate-200 rounded px-2 py-1" />
+                          : <span className="text-[10px] text-slate-300">—</span>}
+                        <div className="text-center">
+                          <input type="checkbox" checked={bgIsFilter(c.column_code)} onChange={() => bgToggleFilter(c.column_code)} className="h-3.5 w-3.5 accent-amber-600" title="Show as a filter on the lines grid" />
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="label">Approval Mode</label>
+                <SearchableSelect
+                  value={_bc.line_approval_mode || 'WORKFLOW'}
+                  onChange={v => setBC({ line_approval_mode: v })}
+                  options={[{ value: 'WORKFLOW', label: 'Workflow (batch-level)' }, { value: 'LINE_BULK', label: 'Line bulk approve/delete' }]}
+                  searchable={false}
+                />
+              </div>
+              <div className="flex items-end pb-1">
+                <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                  <input type="checkbox" checked={!!_bc.show_head_on_line} onChange={e => setBC({ show_head_on_line: e.target.checked })} className="h-4 w-4 accent-amber-600" />
+                  Show batch header while adding a line
+                </label>
+              </div>
+              <div>
+                <label className="label">Bulk-Add Matrix — Dimension 1</label>
+                <SearchableSelect
+                  value={_bc.matrix_dim_1 || ''}
+                  onChange={v => setBC({ matrix_dim_1: v || null })}
+                  options={[{ value: '', label: '— None —' }, ..._bgCols.filter(c => !bgIsHead(c.column_code)).map(c => ({ value: c.column_code, label: c.column_label || c.column_code, hint: c.column_code }))]}
+                  placeholder="— None —"
+                />
+              </div>
+              <div>
+                <label className="label">Bulk-Add Matrix — Dimension 2</label>
+                <SearchableSelect
+                  value={_bc.matrix_dim_2 || ''}
+                  onChange={v => setBC({ matrix_dim_2: v || null })}
+                  options={[{ value: '', label: '— None —' }, ..._bgCols.filter(c => !bgIsHead(c.column_code)).map(c => ({ value: c.column_code, label: c.column_label || c.column_code, hint: c.column_code }))]}
+                  placeholder="— None —"
+                />
+              </div>
+            </div>
+            <p className="text-[11px] text-amber-700">Head columns marked as a filter are auto-added to link columns so their value reaches the line rows.</p>
+            </>)}
           </div>
         )}
 

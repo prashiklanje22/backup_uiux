@@ -440,8 +440,10 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
         "batch_approval_mode":  (getattr(table, 'batch_config', None) or {}).get('line_approval_mode') or 'WORKFLOW',
         # Show a read-only summary of the saved batch header while adding a line
         "batch_show_head_on_line": bool((getattr(table, 'batch_config', None) or {}).get('show_head_on_line', False)),
-        # Line column codes that render as filters on the lines grid
+        # Line column codes that render as filters on the lines grid (head or line cols)
         "batch_line_filters":   (getattr(table, 'batch_config', None) or {}).get('line_filter_fields') or [],
+        # Per-head-column section override (editable post-creation without touching columns)
+        "batch_head_sections":  (getattr(table, 'batch_config', None) or {}).get('head_sections') or {},
         "source_table_groups":  source_table_groups if is_table_source else [],
         # WIZARD/TABBED multi-table + save mode
         "step_table_map":    step_table_map,

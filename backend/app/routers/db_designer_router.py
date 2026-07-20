@@ -28,7 +28,7 @@ DATA_TYPE_SQL: dict[str, str] = {
     "ENCRYPTED": "TEXT",
 }
 
-COMMON_COL_NAMES = {"id", "tenant_id", "entity_id", "branch_id", "is_active",
+COMMON_COL_NAMES = {"id", "row_id", "tenant_id", "entity_id", "branch_id", "is_active",
                     "created_at", "updated_at", "created_by", "updated_by"} | OPTIONAL_SYSTEM_COLUMN_NAMES
 
 
@@ -131,6 +131,8 @@ async def create_table(
 
     col_defs = [
         "id BIGSERIAL PRIMARY KEY",
+        # Immutable per-row UUID — identity only, not referenced elsewhere
+        "row_id UUID NOT NULL DEFAULT gen_random_uuid()",
         "tenant_id INTEGER",
         "entity_id INTEGER",
         "branch_id INTEGER",
@@ -478,6 +480,27 @@ async def add_system_columns(
         except Exception:
             await db.rollback()
     return {"added": added}
+
+
+@router.post("/tables/{table_name}/add-row-id")
+async def add_row_id(
+    table_name: str,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """Add the immutable row_id UUID column to an existing table (idempotent).
+    Existing rows are backfilled with distinct UUIDs by the volatile default."""
+    try:
+        await db.execute(text("CREATE EXTENSION IF NOT EXISTS pgcrypto"))
+        await db.execute(text(
+            f'ALTER TABLE "{table_name}" '
+            f'ADD COLUMN IF NOT EXISTS row_id UUID NOT NULL DEFAULT gen_random_uuid()'
+        ))
+        await db.commit()
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(400, f"Failed to add row_id: {str(e)[:300]}")
+    return {"ok": True, "table_name": table_name, "column": "row_id"}
 
 
 @router.post("/tables/{table_name}/indexes", status_code=201)

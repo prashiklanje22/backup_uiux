@@ -42,6 +42,7 @@ class TableCreate(BaseModel):
     order_index:       int            = 0
     form_type:         str            = 'SINGLE'   # SINGLE | HEAD_LINES | VARIANT
     lines_table_code:  Optional[str]  = None        # used when form_type=HEAD_LINES
+    link_columns:      Optional[list] = None        # HEAD_LINES: head columns copied onto each line
     base_table_code:   Optional[str]  = None        # used when form_type=VARIANT
     fixed_filters:     Optional[dict] = None        # used when form_type=VARIANT e.g. {"transaction_type": "RECEIPT"}
     is_backend_only:   bool           = False       # table only — no form UI or router generated
@@ -680,6 +681,9 @@ async def update_table_theme(
     if "list_wrap"          in payload: t.list_wrap          = bool(payload["list_wrap"])
     if "list_page_size"     in payload: t.list_page_size     = int(payload["list_page_size"]) if payload["list_page_size"] else None
     if "list_show_sr_no"    in payload: t.list_show_sr_no    = bool(payload["list_show_sr_no"])
+    if "link_columns"       in payload:
+        lc = payload["link_columns"] or []
+        t.link_columns = [c for c in lc if c] if isinstance(lc, list) else None
     await db.commit()
     await db.refresh(t)
     return _table_to_dict(t)
@@ -1023,6 +1027,7 @@ def _table_to_dict(t: CfgGenTable) -> dict:
         "input_style":       getattr(t, 'input_style',       'outlined'),
         "label_position":    getattr(t, 'label_position',    'top'),
         "section_config":    getattr(t, 'section_config',    None) or {},
+        "link_columns":      getattr(t, 'link_columns',      None) or [],
         "list_row_density":  getattr(t, 'list_row_density',  'normal'),
         # Phase 3 & 4
         "list_columns_order": getattr(t, 'list_columns_order', None),

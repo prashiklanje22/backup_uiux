@@ -313,9 +313,15 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
       }
 
       // 3. Save lines (create new, update existing)
+      // Link columns: copy the configured head field values onto every line row.
+      const LINK_COLUMNS = {{ link_columns | tojson }}
+      const linkVals = {}
+      LINK_COLUMNS.forEach(c => {
+        if (formData[c] !== undefined && formData[c] !== null && formData[c] !== '') linkVals[c] = formData[c]
+      })
       for (const line of linesData) {
         const { _key, _id, ...lineFields } = line
-        const payload = { ...lineFields, head_id: headId }
+        const payload = { ...lineFields, ...linkVals, head_id: headId }
         if (_id) {
           await {{ camel_name }}Api.updateLine(_id, payload)
         } else {

@@ -16,7 +16,7 @@ import {
 const EMPTY_TABLE = {
   table_code: '', table_name: '', display_name: '',
   module_code: '', icon: '', workflow_code: '', number_prefix: '', order_index: 0,
-  form_type: 'SINGLE', lines_table_code: '',
+  form_type: 'SINGLE', lines_table_code: '', link_columns: [],
   base_table_code: '', fixed_filters: {},
   is_transaction: false, t_code_id: '', doc_series_id: '',
   // FILTER_GRID config
@@ -61,7 +61,8 @@ function StageRoleEditor({ stageCode, stageName, stageColor, allRoles }) {
       <div className="flex items-center gap-1.5 mb-1.5">
         <span className="w-2 h-2 rounded-full" style={{ background: clr }} />
         <span className="text-xs font-semibold" style={{ color: clr }}>{stageName || stageCode}</span>
-        <span className="text-[10px] text-slate-400">roles who act at this stage</span>
+        <span className="text-[10px] text-slate-400">— click a role to assign / remove ({selected.size} assigned)</span>
+        {mut.isPending && <Loader2 className="h-3 w-3 animate-spin text-slate-400" />}
       </div>
       <div className="flex flex-wrap gap-1">
         {allRoles.length === 0 && <span className="text-[11px] text-slate-400">No roles</span>}
@@ -69,11 +70,13 @@ function StageRoleEditor({ stageCode, stageName, stageColor, allRoles }) {
           const on = selected.has(r.role_code)
           return (
             <button key={r.role_code} type="button" onClick={() => toggle(r.role_code)}
-              className="text-[10px] font-semibold px-2 py-0.5 rounded-full border transition-all"
+              title={on ? 'Click to remove from this stage' : 'Click to assign to this stage'}
+              className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border transition-all cursor-pointer hover:shadow-sm"
               style={on
-                ? { background: '#eef2ff', color: '#4338ca', borderColor: '#c7d2fe' }
+                ? { background: '#eef2ff', color: '#4338ca', borderColor: '#a5b4fc' }
                 : { background: '#f8fafc', color: '#64748b', borderColor: '#e2e8f0' }}>
-              {on ? '✓ ' : ''}{r.role_name || r.role_code}
+              {on ? <Check className="h-2.5 w-2.5" /> : <Plus className="h-2.5 w-2.5 opacity-60" />}
+              {r.role_name || r.role_code}
             </button>
           )
         })}
@@ -815,6 +818,7 @@ export default function TableEditor() {
         order_index:      existingTable.order_index || 0,
         form_type:        existingTable.form_type || 'SINGLE',
         lines_table_code: existingTable.lines_table_code || '',
+        link_columns:     existingTable.link_columns || [],
         base_table_code:  existingTable.base_table_code  || '',
         fixed_filters:    existingTable.fixed_filters    || {},
         is_transaction:   existingTable.is_transaction   || false,
@@ -1921,6 +1925,44 @@ export default function TableEditor() {
                   )
                 })}
               </div>
+            )}
+          </div>
+        )}
+
+        {/* Link Columns → Lines — only for HEAD_LINES; uses the lines table already
+            chosen in Source Tables. Copies the picked head field values onto every line. */}
+        {tableForm.form_type === 'HEAD_LINES' && (
+          <div className="mt-4 p-4 bg-teal-50 border border-teal-200 rounded-lg">
+            <label className="label mb-0 text-teal-800">Link Columns → Lines</label>
+            <p className="text-xs text-slate-500 mt-1 mb-2.5">
+              Pick head fields whose value is copied onto <strong>every line row</strong> of the selected lines table
+              (e.g. Financial Year, Office). The lines table needs a column of the same name to receive it.
+            </p>
+            {columns.length === 0 ? (
+              <p className="text-xs text-slate-400 italic">Add head columns first, then choose which link to the lines.</p>
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {columns.map(c => {
+                  const on = (tableForm.link_columns || []).includes(c.column_code)
+                  return (
+                    <button key={c.column_code} type="button"
+                      onClick={() => setT('link_columns',
+                        on ? (tableForm.link_columns || []).filter(x => x !== c.column_code)
+                           : [...(tableForm.link_columns || []), c.column_code])}
+                      title={on ? 'Click to unlink' : 'Click to link to lines'}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full border transition-all cursor-pointer hover:shadow-sm"
+                      style={on
+                        ? { background: '#ccfbf1', color: '#0f766e', borderColor: '#5eead4' }
+                        : { background: '#f8fafc', color: '#64748b', borderColor: '#e2e8f0' }}>
+                      {on ? <Check className="h-3 w-3" /> : <Plus className="h-3 w-3 opacity-60" />}
+                      {c.column_label || c.column_code}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+            {(tableForm.link_columns || []).length > 0 && (
+              <p className="text-[11px] text-teal-600 mt-2">{tableForm.link_columns.length} column(s) linked — save the form to apply.</p>
             )}
           </div>
         )}

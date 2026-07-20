@@ -10,6 +10,7 @@ export const dbDesignerApi = {
   addColumns:       (name, payload) => client.patch(`${base}/tables/${name}`, payload).then(r => r.data),
   listSystemColumns: ()             => client.get(`${base}/system-columns`).then(r => r.data),
   addSystemColumns: (name, cols)    => client.post(`${base}/tables/${name}/system-columns`, { system_columns: cols }).then(r => r.data),
+  addRowId:         (name)          => client.post(`${base}/tables/${name}/add-row-id`).then(r => r.data),
   dropTable:        (name)          => client.delete(`${base}/tables/${name}`).then(r => r.data),
 
   // Table meta (FK + indexes)

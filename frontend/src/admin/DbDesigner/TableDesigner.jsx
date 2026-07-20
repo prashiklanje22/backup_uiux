@@ -14,6 +14,7 @@ import { toast } from 'sonner'
 
 const COMMON_COLS_HEAD = [
   { column_name: 'id',        data_type: 'bigint',  info: 'Auto PK'   },
+  { column_name: 'row_id',    data_type: 'uuid DEFAULT gen_random_uuid()', info: 'Row UUID' },
   { column_name: 'tenant_id', data_type: 'integer', info: 'Tenant FK' },
   { column_name: 'entity_id', data_type: 'integer', info: 'Entity FK' },
   { column_name: 'branch_id', data_type: 'integer', info: 'Branch FK' },
@@ -56,6 +57,7 @@ function sqlTypeBadge(sqlType) {
 // Colour-coded tag for system-column roles (PK / FK / timestamp / user ref)
 const SYS_INFO_COLOR = {
   'Auto PK':        { bg: '#eef2ff', color: '#4f46e5' },  // indigo
+  'Row UUID':       { bg: '#f0fdfa', color: '#0d9488' },  // teal
   'Tenant FK':      { bg: '#eff6ff', color: '#2563eb' },  // blue
   'Entity FK':      { bg: '#eff6ff', color: '#2563eb' },
   'Branch FK':      { bg: '#eff6ff', color: '#2563eb' },
@@ -75,6 +77,7 @@ function generateDdl(tableName, columns, includeIsActive = true, computedCols = 
   const tname = tableName ? (tableName.startsWith('tb_') ? tableName : `tb_${tableName.toLowerCase().replace(/\s+/g, '_')}`) : 'tb_your_table'
   const head = [
     '  id BIGSERIAL PRIMARY KEY',
+    '  row_id UUID NOT NULL DEFAULT gen_random_uuid()',
     '  tenant_id INTEGER',
     '  entity_id INTEGER',
     '  branch_id INTEGER',
@@ -1118,7 +1121,7 @@ function IndexManager({ tableName, existingCols }) {
 
 // ─── Editable Column List (existing columns in edit mode) ────────────────────
 
-const COMMON_COL_SET = new Set(['id','tenant_id','entity_id','branch_id','is_active','created_at','updated_at','created_by','updated_by'])
+const COMMON_COL_SET = new Set(['id','row_id','tenant_id','entity_id','branch_id','is_active','created_at','updated_at','created_by','updated_by'])
 
 // Physical datatypes editable in DB Designer (ENCRYPTED is a form-field concept, not a physical type)
 const EDIT_DATA_TYPES = ['VARCHAR','TEXT','INTEGER','NUMERIC','BOOLEAN','DATE','TIMESTAMP']
@@ -1299,6 +1302,15 @@ function TableEditor({ tableName: editTableName, existingCols, rowCount = 0, fie
   })
 
   const existingCodeSet = useMemo(() => new Set((existingCols || []).map(c => c.column_name)), [existingCols])
+  const hasRowId = existingCodeSet.has('row_id')
+  const addRowIdMut = useMutation({
+    mutationFn: () => dbDesignerApi.addRowId(editTableName),
+    onSuccess: () => {
+      toast.success('row_id column added')
+      _teQc.invalidateQueries({ queryKey: ['db-designer-cols', editTableName] })
+    },
+    onError: (e) => toast.error(e.response?.data?.detail || 'Failed to add row_id'),
+  })
   const selectedCodes = useMemo(() => new Set(columns.map(c => c.field_code)), [columns])
 
   const addField = (f) => {
@@ -1548,14 +1560,26 @@ function TableEditor({ tableName: editTableName, existingCols, rowCount = 0, fie
                   <div className="px-4 py-1.5 bg-slate-100 border-b border-slate-200 text-[9px] font-bold text-slate-500 uppercase tracking-widest">
                     Managed automatically
                   </div>
-                  {COMMON_COLS_HEAD.map(col => (
-                    <div key={col.column_name}
-                      className="flex items-center px-4 py-2 border-b border-slate-100 last:border-0 bg-slate-50">
-                      <span className="text-[11px] font-mono font-semibold text-slate-600 w-32 flex-shrink-0">{col.column_name}</span>
-                      <span className="text-[10px] text-slate-400 flex-1">{col.data_type}</span>
-                      {sysInfoBadge(col.info)}
-                    </div>
-                  ))}
+                  {COMMON_COLS_HEAD.map(col => {
+                    const rowIdMissing = col.column_name === 'row_id' && isEdit && !hasRowId
+                    return (
+                      <div key={col.column_name}
+                        className="flex items-center px-4 py-2 border-b border-slate-100 last:border-0"
+                        style={{ background: rowIdMissing ? '#fffbeb' : '#f8fafc' }}>
+                        <span className="text-[11px] font-mono font-semibold text-slate-600 w-32 flex-shrink-0">{col.column_name}</span>
+                        <span className="text-[10px] text-slate-400 flex-1">{col.data_type}</span>
+                        {rowIdMissing ? (
+                          <button type="button"
+                            onClick={() => addRowIdMut.mutate()}
+                            disabled={addRowIdMut.isPending}
+                            className="text-[10px] font-semibold px-2 py-0.5 rounded-full border border-amber-300 bg-amber-100 text-amber-700 hover:bg-amber-200 transition-colors disabled:opacity-50 inline-flex items-center gap-1">
+                            {addRowIdMut.isPending ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : <Plus className="h-2.5 w-2.5" />}
+                            Add to this table
+                          </button>
+                        ) : sysInfoBadge(col.info)}
+                      </div>
+                    )
+                  })}
                   {/* is_active — optional toggle, sits before created_at */}
                   <div className="flex items-center px-4 py-2 border-b border-slate-100"
                     style={{ background: includeIsActive ? '#ecfdf5' : '#f8fafc' }}>

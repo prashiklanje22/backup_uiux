@@ -480,6 +480,8 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
         ctx["lines_kebab_name"]   = to_kebab_case(lines_table_code)
         ctx["lines_display_name"] = lines_table.display_name if lines_table else lines_table_code
         ctx["lines_form_columns"] = lines_form_cols
+        # Head columns whose values are copied onto each line row at save
+        ctx["link_columns"]       = getattr(table, 'link_columns', None) or []
 
     # ── FILTER_GRID: Add-modal insert-table context (SELF or a separate TARGET) ──
     if form_type == 'FILTER_GRID':
@@ -973,6 +975,7 @@ async def _generate_sql_statements(
         # Single CREATE TABLE statement
         col_defs = []
         col_defs.append("    id SERIAL PRIMARY KEY")
+        col_defs.append("    row_id UUID NOT NULL DEFAULT gen_random_uuid()")
         col_defs.append("    record_number VARCHAR(50) UNIQUE")
         for col in col_contexts:
             parts = [f"    {col['column_code']} {col['sql_type']}"]

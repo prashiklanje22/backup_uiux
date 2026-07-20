@@ -47,6 +47,8 @@ async def seed_initial_data():
 
         # ── 0. Schema migrations — add new columns to existing tables ─────
         migrations = [
+            # pgcrypto → gen_random_uuid() for the row_id UUID default on generated tables
+            "CREATE EXTENSION IF NOT EXISTS pgcrypto",
             # col_span migration was a one-time run — lines removed to prevent resetting user-set widths on restart
             # role_code prefix migration: add 'role_' prefix to all role codes
             "UPDATE roles SET role_code = 'role_' || role_code WHERE role_code NOT LIKE 'role_%'",
@@ -320,6 +322,8 @@ ON CONFLICT DO NOTHING""",
             "ALTER TABLE doc_series ADD COLUMN IF NOT EXISTS custom_field_position VARCHAR(20)",
             "ALTER TABLE doc_series ADD COLUMN IF NOT EXISTS series_name VARCHAR(100)",
             "ALTER TABLE doc_series ADD COLUMN IF NOT EXISTS custom_field_ref_column VARCHAR(50)",
+            # HEAD_LINES: head columns whose values are copied onto each line row
+            "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS link_columns JSONB",
             # Per-value counter buckets append the resolved custom value to period_key
             "ALTER TABLE doc_series_counter ALTER COLUMN period_key TYPE VARCHAR(80)",
             # ── Access-Control history (dedicated audit trail) ───────────────────

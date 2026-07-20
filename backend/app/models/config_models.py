@@ -24,6 +24,7 @@ class CfgGenTable(Base):
     active_stages: Mapped[Optional[str]] = mapped_column(String(150), nullable=True, default='MAKER,APPROVER')
     form_type: Mapped[str] = mapped_column(String(20), default='SINGLE')             # SINGLE | HEAD_LINES | WIZARD | TABBED | SHUTTLE | VARIANT | FILTER_GRID
     lines_table_code: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)  # for HEAD_LINES
+    link_columns: Mapped[Optional[list]] = mapped_column(JSONB, nullable=True)           # for HEAD_LINES — head column codes copied onto each line row
     base_table_code: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)   # for VARIANT — shares this table's DB schema
     fixed_filters: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)          # for VARIANT — e.g. {"transaction_type": "RECEIPT"}
     is_generated: Mapped[bool] = mapped_column(Boolean, default=False)

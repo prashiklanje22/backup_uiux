@@ -771,7 +771,7 @@ async def lookup_records(
 
 {% if table.form_type == 'BATCH_GRID' %}
 # ═══ BATCH_GRID: line (child) endpoints ══════════════════════════════════════
-_BG_LINK_COLS = [{% for c in link_columns %}"{{ c }}", {% endfor %}]
+_BG_LINK_COLS = [{% for c in (link_columns or batch_head_fields) %}"{{ c }}", {% endfor %}]
 _BG_DIM1 = {{ (batch_matrix_dim1 or '') | tojson }}
 _BG_DIM2 = {{ (batch_matrix_dim2 or '') | tojson }}
 

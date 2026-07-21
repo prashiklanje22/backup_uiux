@@ -255,7 +255,8 @@ async def get_source_tables(
           AND c.table_name LIKE 'tb\\_%%'
           AND c.column_name NOT IN (
               'id','tenant_id','entity_id','branch_id',
-              'is_active','created_at','updated_at','created_by','updated_by'
+              'is_active','created_at','updated_at','created_by','updated_by',
+              'parent_id','status','record_number'
           )
         ORDER BY c.table_name, c.ordinal_position
     """))

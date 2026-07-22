@@ -672,6 +672,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
                       value={lineModal.draft[cfg.code] ?? null}
                       onChange={v => setDraft(cfg.code, v)}
                       error={lineModal.errors?.[cfg.code]}
+                      formValues={lineModal.draft}
                       disabled={false}
                     />
                   </div>

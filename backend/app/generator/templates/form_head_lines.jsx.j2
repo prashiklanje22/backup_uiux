@@ -27,6 +27,7 @@ const FIELD_CONFIG = {
     refDisplayFields: {{ ('\''+col.ref_display+'\'') if col.ref_display else 'null' }},
     staticOptions:    {{ col.static_options | tojson if col.static_options else 'null' }},
     refConfig:        {{ col.ref_config | tojson if col.ref_config else 'null' }},
+    lovMapping:       {{ col.lov_mapping | tojson if col.lov_mapping else '{}' }},
     required:         {{ 'true' if col.is_required else 'false' }},
     readonly:         {{ 'true' if col.is_readonly else 'false' }},
     helpText:         {{ ('\''+col.help_text+'\'') if col.help_text and col.help_text != 'None' else 'null' }},
@@ -50,6 +51,7 @@ const LINES_CONFIG = [
     refDisplayFields: {{ ('\''+col.ref_display+'\'') if col.ref_display else 'null' }},
     staticOptions:    {{ col.static_options | tojson if col.static_options else 'null' }},
     refConfig:        {{ col.ref_config | tojson if col.ref_config else 'null' }},
+    lovMapping:       {{ col.lov_mapping | tojson if col.lov_mapping else '{}' }},
     required:         {{ 'true' if col.is_required else 'false' }},
     readonly:         {{ 'true' if col.is_readonly else 'false' }},
     placeholder:      {{ ('\''+col.placeholder+'\'') if col.placeholder and col.placeholder != 'None' else 'null' }},
@@ -57,6 +59,7 @@ const LINES_CONFIG = [
   },
 {% endfor %}
 ]
+const _LINE_CFG_MAP = Object.fromEntries(LINES_CONFIG.map(c => [c.code, c]))
 
 // Columns visible in the line table (admin-configured via show_in_list on each line column)
 // Falls back to first 4 columns when none are marked visible
@@ -221,6 +224,33 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
     }
   }
 
+  // ── LOV auto-fill: copy mapped lookup columns into sibling fields on select ──
+  const handleLovSelect = (fieldCode, item) => {
+    const mapping = FIELD_CONFIG[fieldCode]?.lovMapping || {}
+    const updates = {}
+    Object.entries(mapping).forEach(([srcCol, tgtField]) => {
+      if (item[srcCol] !== undefined && FIELD_CONFIG[tgtField]) updates[tgtField] = item[srcCol]
+    })
+    if (Object.keys(updates).length > 0) setForm(f => ({ ...f, ...updates }))
+  }
+  const handleLineLovSelect = (fieldCode, item) => {
+    const mapping = (LINES_CONFIG.find(c => c.code === fieldCode) || {}).lovMapping || {}
+    const updates = {}
+    Object.entries(mapping).forEach(([srcCol, tgtField]) => {
+      if (item[srcCol] !== undefined && LINES_CONFIG.some(c => c.code === tgtField)) updates[tgtField] = item[srcCol]
+    })
+    if (Object.keys(updates).length > 0) setLineModal(m => ({ ...m, draft: { ...m.draft, ...updates } }))
+  }
+  // Auto-fill line fields when a FORM-reference line field is selected (copy matching columns)
+  const handleLineFormRefSelected = (sourceField, parentRecord) => {
+    const updates = {}
+    LINES_CONFIG.forEach(c => {
+      if (c.code !== sourceField && parentRecord[c.code] !== undefined && parentRecord[c.code] !== null && parentRecord[c.code] !== '')
+        updates[c.code] = parentRecord[c.code]
+    })
+    if (Object.keys(updates).length > 0) setLineModal(m => ({ ...m, draft: { ...m.draft, ...updates } }))
+  }
+
   // ── Lines management ──────────────────────────────────────────────────
   const openAddModal  = () => setLineModal({ mode: 'add',  lineKey: null,     draft: {}, errors: {} })
   const openEditModal = (line) => setLineModal({ mode: 'edit', lineKey: line._key, draft: { ...line }, errors: {} })
@@ -265,6 +295,8 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
 
   // ── Validation ────────────────────────────────────────────────────────
   const { validateAll, getDateConstraints, getDateDefault, rules } = useFormValidation('{{ table.table_code }}', FIELD_CONFIG)
+  // Line-scoped validation (date min/max) for the lines table
+  const { getDateConstraints: getLineDateConstraints } = useFormValidation('{{ lines_table_code }}', _LINE_CFG_MAP)
 
   // Apply DEFAULT_DATE values when creating a new record (runs once when rules load)
   useEffect(() => {
@@ -474,6 +506,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
                       error={errors[cfg.code]}
                       disabled={isReadonly || lockedFields.has(cfg.code) || cfg.readonly}
                       onFormRefSelected={handleFormRefSelected}
+                      onLovSelect={handleLovSelect}
                       formValues={form}
                       {...(cfg.dataType === 'DATE' ? getDateConstraints(cfg.code) : {})}
                     />
@@ -673,7 +706,11 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
                       onChange={v => setDraft(cfg.code, v)}
                       error={lineModal.errors?.[cfg.code]}
                       formValues={lineModal.draft}
+                      fieldConfigs={_LINE_CFG_MAP}
+                      onLovSelect={handleLineLovSelect}
+                      onFormRefSelected={handleLineFormRefSelected}
                       disabled={false}
+                      {...(cfg.dataType === 'DATE' ? getLineDateConstraints(cfg.code) : {})}
                     />
                   </div>
                 ))}

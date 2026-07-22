@@ -2283,6 +2283,137 @@ async def seed_budget_masters(
     }
 
 
+# ── Item Master (custom-master norm) — item_category, uom, item_master ────────
+# Maps the requested item_master DDL onto the platform's custom-master convention:
+#   item_id → id, item_code → code, item_name → name, item_description → description,
+#   is_active → is_active (all built into every custom master); the rest become extra columns.
+_ITEM_CUSTOM_MASTERS = [
+    {"master_code": "item_category", "master_name": "Item Category", "table_name": "master_item_category",
+     "description": "Procurement / inventory item categories.", "module_code": "PROCUREMENT", "columns": []},
+    {"master_code": "uom", "master_name": "Unit of Measure", "table_name": "master_uom",
+     "description": "Units of measure (Nos, Kg, Litre, Metre…).", "module_code": "PROCUREMENT", "columns": []},
+    {"master_code": "item_master", "master_name": "Item Master", "table_name": "master_item_master",
+     "description": "Master list of goods/services with category, UoM, HSN/SAC and specifications.",
+     "module_code": "PROCUREMENT",
+     "columns": [
+         # (column_code, label, type, is_required, default_value, fk_ref_table)
+         ("category_id",             "Category",                "INTEGER", False, None,   "master_item_category"),
+         ("uom_id",                  "Unit of Measure",         "INTEGER", False, None,   "master_uom"),
+         ("item_type",               "Item Type",               "TEXT",    True,  "ITEM", None),
+         ("hsn_sac_code",            "HSN / SAC Code",          "TEXT",    False, None,   None),
+         ("technical_specification", "Technical Specification",  "TEXT",    False, None,   None),
+         ("brand_name",              "Brand Name",              "TEXT",    False, None,   None),
+         ("model_no",                "Model No",                "TEXT",    False, None,   None),
+         ("inspection_required",     "Inspection Required",     "BOOLEAN", False, "true", None),
+         ("is_inventory_item",       "Inventory Item",          "BOOLEAN", False, "true", None),
+     ]},
+]
+
+_ITEM_DDL_TYPE = {"TEXT": "TEXT", "VARCHAR": "VARCHAR(200)", "INTEGER": "INTEGER",
+                  "DECIMAL": "NUMERIC(18,2)", "DATE": "DATE", "BOOLEAN": "BOOLEAN",
+                  "CODE_MASTER": "VARCHAR(100)", "SELECT": "VARCHAR(100)"}
+
+
+def _item_default_sql(ctype: str, default) -> str:
+    if default is None:
+        return ""
+    if ctype == "BOOLEAN":
+        return " DEFAULT " + ("TRUE" if str(default).lower() in ("true", "1", "t", "yes") else "FALSE")
+    return " DEFAULT '" + str(default).replace("'", "''") + "'"
+
+
+async def _ensure_item_master_custom_masters(db: AsyncSession) -> list[str]:
+    """Idempotently create item_category, uom, and item_master custom masters
+    (cfg_custom_masters + cfg_custom_master_columns + master_<code> table), with
+    cross-master FK columns (category_id → master_item_category, uom_id → master_uom).
+    Returns the master_codes newly created. item_category/uom are created first so
+    item_master's FK targets exist."""
+    created: list[str] = []
+    for spec in _ITEM_CUSTOM_MASTERS:
+        code       = spec["master_code"]
+        table_name = spec["table_name"]
+
+        already = (await db.execute(text(
+            "SELECT 1 FROM cfg_custom_masters WHERE master_code = :c"
+        ), {"c": code})).scalar()
+        if already:
+            continue
+
+        # 1. Physical table — standard custom-master shape (id/code/name/description/is_active + sys cols)
+        await db.execute(text(f"""
+            CREATE TABLE IF NOT EXISTS {table_name} (
+                id          SERIAL PRIMARY KEY,
+                code        VARCHAR(50)  UNIQUE NOT NULL,
+                name        VARCHAR(200) NOT NULL,
+                description TEXT,
+                is_active   BOOLEAN DEFAULT TRUE,
+                created_at  TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+                tenant_id   INTEGER,
+                entity_id   INTEGER,
+                branch_id   INTEGER,
+                created_by  INTEGER,
+                updated_by  INTEGER,
+                updated_at  TIMESTAMP WITH TIME ZONE
+            )
+        """))
+
+        # 2. Registry row
+        await db.execute(text("""
+            INSERT INTO cfg_custom_masters (master_code, master_name, table_name, description, module_code, is_active)
+            VALUES (:code, :name, :table, :desc, :mod, TRUE)
+        """), {"code": code, "name": spec["master_name"], "table": table_name,
+               "desc": spec["description"], "mod": spec["module_code"]})
+
+        # 3. Extra columns
+        for idx, (col_code, label, ctype, req, default, fk_ref_table) in enumerate(spec["columns"]):
+            ddl = _ITEM_DDL_TYPE[ctype]
+            await db.execute(text(
+                f"ALTER TABLE {table_name} ADD COLUMN IF NOT EXISTS {col_code} {ddl}{_item_default_sql(ctype, default)}"
+            ))
+            if fk_ref_table:
+                fk_name = f"fk_{table_name}_{col_code}"
+                try:
+                    await db.execute(text(
+                        f"ALTER TABLE {table_name} ADD CONSTRAINT {fk_name} "
+                        f"FOREIGN KEY ({col_code}) REFERENCES {fk_ref_table}(id) ON DELETE SET NULL"
+                    ))
+                except Exception:
+                    pass  # constraint may already exist
+            await db.execute(text("""
+                INSERT INTO cfg_custom_master_columns
+                    (master_code, column_code, column_label, column_type, is_required,
+                     default_value, select_options, order_index, is_foreign_key, fk_ref_table, fk_ref_column)
+                VALUES (:mc, :cc, :cl, :ct, :req, :dv, :opts, :idx, :fk, :fkt, :fkc)
+            """), {"mc": code, "cc": col_code, "cl": label, "ct": ctype, "req": req,
+                   "dv": (str(default) if default is not None else None), "opts": None, "idx": idx,
+                   "fk": bool(fk_ref_table), "fkt": fk_ref_table, "fkc": "id" if fk_ref_table else None})
+
+        created.append(code)
+
+    await db.commit()
+    return created
+
+
+@router.post("/item-master")
+async def seed_item_master(
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """Create the Item Master (+ Item Category, UoM) custom masters, following the
+    custom-master norm. Idempotent — safe to re-run."""
+    if not user.is_superuser:
+        raise HTTPException(403, "Admin only")
+    created = await _ensure_item_master_custom_masters(db)
+    return {
+        "ok": True,
+        "created": created,
+        "message": (
+            f"{len(created)} master(s) created: {', '.join(created)}"
+            if created else "Item Master (and Item Category / UoM) already exist — nothing to do."
+        ),
+    }
+
+
 @router.post("/budget-db-tables")
 async def seed_budget_db_tables(
     db: AsyncSession = Depends(get_db),

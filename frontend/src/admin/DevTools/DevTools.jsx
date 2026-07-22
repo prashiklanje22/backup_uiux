@@ -479,6 +479,30 @@ export default function DevTools() {
             return r.data
           }}
         />
+
+        <ActionCard
+          icon={Database}
+          iconBg="bg-purple-500"
+          title="Seed Item Master"
+          description={
+            <>
+              Creates <strong>Item Master</strong> (plus <strong>Item Category</strong> and <strong>Unit of Measure</strong>)
+              as <strong>custom masters</strong> under Master Data — following the custom-master norm
+              (<code className="bg-slate-100 px-1 rounded text-[11px]">code</code> / <code className="bg-slate-100 px-1 rounded text-[11px]">name</code> / <code className="bg-slate-100 px-1 rounded text-[11px]">description</code> / <code className="bg-slate-100 px-1 rounded text-[11px]">is_active</code>).
+              <br /><br />
+              <strong>Extra fields:</strong> Category (→ Item Category), Unit of Measure (→ UoM),
+              Item Type, HSN/SAC Code, Technical Specification, Brand, Model No, Inspection Required, Inventory Item.
+              <br />
+              Category / UoM are created first so the FK links resolve. Safe to re-run — existing masters are skipped.
+            </>
+          }
+          buttonLabel="Seed Item Master"
+          buttonColor="bg-purple-600 hover:bg-purple-700 text-white"
+          onRun={async () => {
+            const r = await client.post('/admin/seed/item-master')
+            return r.data
+          }}
+        />
       </div>
 
       {/* ── Step 3: Sample Records + Reports ────────────────────────────── */}

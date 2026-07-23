@@ -33,6 +33,7 @@ const FIELD_CONFIG = {
     helpText:         {{ ('\''+col.help_text+'\'') if col.help_text and col.help_text != 'None' else 'null' }},
     section:          '{{ col.section_name or "Details" }}',
     colSpan:          {{ col.col_span or 1 }},
+    codeSnippet:      {{ col.code_snippet | tojson if col.code_snippet else 'null' }},
     placeholder:      {{ ('\''+col.placeholder+'\'') if col.placeholder and col.placeholder != 'None' else 'null' }},
   },
 {% endfor %}
@@ -54,6 +55,8 @@ const LINES_CONFIG = [
     lovMapping:       {{ col.lov_mapping | tojson if col.lov_mapping else '{}' }},
     required:         {{ 'true' if col.is_required else 'false' }},
     readonly:         {{ 'true' if col.is_readonly else 'false' }},
+    colSpan:          {{ col.col_span or 1 }},
+    codeSnippet:      {{ col.code_snippet | tojson if col.code_snippet else 'null' }},
     placeholder:      {{ ('\''+col.placeholder+'\'') if col.placeholder and col.placeholder != 'None' else 'null' }},
     showInTable:      {{ 'true' if col.show_in_list else 'false' }},
   },
@@ -201,6 +204,33 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
   }, [linesData])
 
   const isReadonly = _isReadonly || (!isNew && READONLY_STATUSES.includes(record?.status))
+
+  // ── Run code snippets (computed HEAD fields) on every form change ─────────
+  useEffect(() => {
+    const updates = {}
+    Object.values(FIELD_CONFIG).forEach(cfg => {
+      if (!cfg.codeSnippet) return
+      try {
+        const result = new Function('row', cfg.codeSnippet)(form)
+        if (result !== undefined && result !== form[cfg.code]) { updates[cfg.code] = result ?? null }
+      } catch { /* ignore snippet errors */ }
+    })
+    if (Object.keys(updates).length) setForm(f => ({ ...f, ...updates }))
+  }, [form]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── Run code snippets (computed LINE fields) on the open line draft ───────
+  useEffect(() => {
+    if (!lineModal?.draft) return
+    const updates = {}
+    LINES_CONFIG.forEach(cfg => {
+      if (!cfg.codeSnippet) return
+      try {
+        const result = new Function('row', cfg.codeSnippet)(lineModal.draft)
+        if (result !== undefined && result !== lineModal.draft[cfg.code]) { updates[cfg.code] = result ?? null }
+      } catch { /* ignore snippet errors */ }
+    })
+    if (Object.keys(updates).length) setLineModal(m => ({ ...m, draft: { ...m.draft, ...updates } }))
+  }, [lineModal?.draft]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = (field, value) => {
     setForm(f => ({ ...f, [field]: value }))
@@ -699,7 +729,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
             <div className="px-6 py-4 overflow-y-auto flex-1">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 {LINES_CONFIG.map(cfg => (
-                  <div key={cfg.code}>
+                  <div key={cfg.code} className={cfg.colSpan >= 2 ? 'sm:col-span-2' : ''}>
                     <FieldRenderer
                       config={cfg}
                       value={lineModal.draft[cfg.code] ?? null}
@@ -709,7 +739,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
                       fieldConfigs={_LINE_CFG_MAP}
                       onLovSelect={handleLineLovSelect}
                       onFormRefSelected={handleLineFormRefSelected}
-                      disabled={false}
+                      disabled={isReadonly || cfg.readonly}
                       {...(cfg.dataType === 'DATE' ? getLineDateConstraints(cfg.code) : {})}
                     />
                   </div>

@@ -57,6 +57,7 @@ const LINES_CONFIG = [
     readonly:         {{ 'true' if col.is_readonly else 'false' }},
     colSpan:          {{ col.col_span or 1 }},
     codeSnippet:      {{ col.code_snippet | tojson if col.code_snippet else 'null' }},
+    defaultValue:     {{ col.default_value | tojson if col.default_value else 'null' }},
     placeholder:      {{ ('\''+col.placeholder+'\'') if col.placeholder and col.placeholder != 'None' else 'null' }},
     showInTable:      {{ 'true' if col.show_in_list else 'false' }},
   },
@@ -282,7 +283,12 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
   }
 
   // ── Lines management ──────────────────────────────────────────────────
-  const openAddModal  = () => setLineModal({ mode: 'add',  lineKey: null,     draft: {}, errors: {} })
+  const _lineDefaults = () => {
+    const d = {}
+    LINES_CONFIG.forEach(cfg => { if (cfg.defaultValue != null) d[cfg.code] = cfg.defaultValue })
+    return d
+  }
+  const openAddModal  = () => setLineModal({ mode: 'add',  lineKey: null,     draft: _lineDefaults(), errors: {} })
   const openEditModal = (line) => setLineModal({ mode: 'edit', lineKey: line._key, draft: { ...line }, errors: {} })
   const setDraft      = (field, value) => setLineModal(m => ({ ...m, draft: { ...m.draft, [field]: value }, errors: { ...m.errors, [field]: null } }))
   const saveModalLine = () => {
@@ -727,9 +733,9 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
               >✕</button>
             </div>
             <div className="px-6 py-4 overflow-y-auto flex-1">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div style={% raw %}{{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '1rem' }}{% endraw %}>
                 {LINES_CONFIG.map(cfg => (
-                  <div key={cfg.code} className={cfg.colSpan >= 2 ? 'sm:col-span-2' : ''}>
+                  <div key={cfg.code} style={% raw %}{{ gridColumn: `span ${Math.min(cfg.colSpan || 1, 4)} / span ${Math.min(cfg.colSpan || 1, 4)}` }}{% endraw %}>
                     <FieldRenderer
                       config={cfg}
                       value={lineModal.draft[cfg.code] ?? null}

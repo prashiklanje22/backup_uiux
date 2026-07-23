@@ -27,17 +27,17 @@ function _cfg(col) {
 
 const HEAD_CFG = [
 {% for col in form_columns if col.column_code != 'parent_id' and (batch_head_fields|length == 0 or col.column_code in batch_head_fields) %}
-  { code: '{{ col.column_code }}', label: {{ col.column_label | tojson }}, section: {{ (batch_head_sections.get(col.column_code) or col.section_name or 'Details') | tojson }}, dataType: '{{ col.data_type }}', refType: {{ col.ref_type | tojson if col.ref_type else 'null' }}, refTarget: {{ col.ref_target | tojson if col.ref_target else 'null' }}, refFilter: {{ col.ref_filter | tojson if col.ref_filter else 'null' }}, refDisplayFields: {{ col.ref_display | tojson if col.ref_display else 'null' }}, staticOptions: {{ col.static_options | tojson if col.static_options else 'null' }}, refConfig: {{ col.ref_config | tojson if col.ref_config else 'null' }}, required: {{ 'true' if col.is_required else 'false' }}, readonly: {{ 'true' if col.is_readonly else 'false' }}, colSpan: {{ col.col_span or 1 }}, codeSnippet: {{ col.code_snippet | tojson if col.code_snippet else 'null' }} },
+  { code: '{{ col.column_code }}', label: {{ col.column_label | tojson }}, section: {{ (batch_head_sections.get(col.column_code) or col.section_name or 'Details') | tojson }}, dataType: '{{ col.data_type }}', refType: {{ col.ref_type | tojson if col.ref_type else 'null' }}, refTarget: {{ col.ref_target | tojson if col.ref_target else 'null' }}, refFilter: {{ col.ref_filter | tojson if col.ref_filter else 'null' }}, refDisplayFields: {{ col.ref_display | tojson if col.ref_display else 'null' }}, staticOptions: {{ col.static_options | tojson if col.static_options else 'null' }}, refConfig: {{ col.ref_config | tojson if col.ref_config else 'null' }}, required: {{ 'true' if col.is_required else 'false' }}, readonly: {{ 'true' if col.is_readonly else 'false' }}, colSpan: {{ col.col_span or 1 }}, codeSnippet: {{ col.code_snippet | tojson if col.code_snippet else 'null' }}, defaultValue: {{ col.default_value | tojson if col.default_value else 'null' }} },
 {% endfor %}
 ]
 const HEAD_SECTIONS = [...new Set(HEAD_CFG.map(c => c.section || 'Details'))]
 const LINE_CFG = [
 {% for col in form_columns if col.column_code != 'parent_id' and (batch_line_fields|length == 0 or col.column_code in batch_line_fields) %}
-  { code: '{{ col.column_code }}', label: {{ col.column_label | tojson }}, dataType: '{{ col.data_type }}', refType: {{ col.ref_type | tojson if col.ref_type else 'null' }}, refTarget: {{ col.ref_target | tojson if col.ref_target else 'null' }}, refFilter: {{ col.ref_filter | tojson if col.ref_filter else 'null' }}, refDisplayFields: {{ col.ref_display | tojson if col.ref_display else 'null' }}, staticOptions: {{ col.static_options | tojson if col.static_options else 'null' }}, refConfig: {{ col.ref_config | tojson if col.ref_config else 'null' }}, required: {{ 'true' if col.is_required else 'false' }}, readonly: {{ 'true' if col.is_readonly else 'false' }}, colSpan: {{ col.col_span or 1 }}, codeSnippet: {{ col.code_snippet | tojson if col.code_snippet else 'null' }} },
+  { code: '{{ col.column_code }}', label: {{ col.column_label | tojson }}, dataType: '{{ col.data_type }}', refType: {{ col.ref_type | tojson if col.ref_type else 'null' }}, refTarget: {{ col.ref_target | tojson if col.ref_target else 'null' }}, refFilter: {{ col.ref_filter | tojson if col.ref_filter else 'null' }}, refDisplayFields: {{ col.ref_display | tojson if col.ref_display else 'null' }}, staticOptions: {{ col.static_options | tojson if col.static_options else 'null' }}, refConfig: {{ col.ref_config | tojson if col.ref_config else 'null' }}, required: {{ 'true' if col.is_required else 'false' }}, readonly: {{ 'true' if col.is_readonly else 'false' }}, colSpan: {{ col.col_span or 1 }}, codeSnippet: {{ col.code_snippet | tojson if col.code_snippet else 'null' }}, defaultValue: {{ col.default_value | tojson if col.default_value else 'null' }} },
 {% endfor %}
 ]
 const _CFG_BY_CODE = Object.fromEntries([...HEAD_CFG, ...LINE_CFG].map(c => [c.code, c]))
-const _spanCls = (n) => n >= 3 ? 'md:col-span-3' : n === 2 ? 'md:col-span-2' : 'md:col-span-1'
+const _spanStyle = (n) => ({ gridColumn: `span ${Math.min(n || 1, 4)} / span ${Math.min(n || 1, 4)}` })
 const SHOW_HEAD_ON_LINE = {{ 'true' if batch_show_head_on_line else 'false' }}
 const SHOW_BULK_ADD = {{ 'true' if batch_show_bulk_add else 'false' }}
 const SHOW_STATUS_FILTER = {{ 'true' if batch_show_status_filter else 'false' }}
@@ -90,6 +90,13 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
   useEffect(() => {
     if (!isNew && head && !_seeded.current) { setHeadForm({ ...head }); _seeded.current = true }
   }, [head, isNew])
+  // Apply configured default values on a brand-new batch head
+  useEffect(() => {
+    if (!isNew) return
+    const defaults = {}
+    HEAD_CFG.forEach(cfg => { if (cfg.defaultValue != null && headForm[cfg.code] == null) defaults[cfg.code] = cfg.defaultValue })
+    if (Object.keys(defaults).length) setHeadForm(f => ({ ...f, ...defaults }))
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const HEAD_EDITABLE = isNew || _EDITABLE_STATUS.includes(head?.status || '')
 
   const saveHead = useMutation({
@@ -127,7 +134,12 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
   // Add / edit a single line — one modal, two modes
   const [lineModal, setLineModal] = useState(null) // null | { mode: 'add' | 'edit', line }
   const [lineDraft, setLineDraft] = useState({})
-  const openAddLine = () => { setLineDraft({}); setLineModal({ mode: 'add' }) }
+  const _lineDefaults = () => {
+    const d = {}
+    LINE_CFG.forEach(cfg => { if (cfg.defaultValue != null) d[cfg.code] = cfg.defaultValue })
+    return d
+  }
+  const openAddLine = () => { setLineDraft(_lineDefaults()); setLineModal({ mode: 'add' }) }
   const openEditLine = (l) => { setLineDraft({ ...l }); setLineModal({ mode: 'edit', line: l }) }
 
   // ── Run code snippets (computed LINE fields) on the open line draft ───────
@@ -241,9 +253,9 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
           {HEAD_SECTIONS.map(sec => (
             <div key={sec}>
               <h3 className="text-sm font-semibold text-slate-700 mb-4 pb-2 border-b border-slate-100">{sec}</h3>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              <div style={% raw %}{{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '1.25rem' }}{% endraw %}>
                 {HEAD_CFG.filter(c => (c.section || 'Details') === sec).map(cfg => (
-                  <div key={cfg.code} className={_spanCls(cfg.colSpan)}>
+                  <div key={cfg.code} style={_spanStyle(cfg.colSpan)}>
                     <FieldRenderer config={cfg}
                       value={headForm[cfg.code] ?? null}
                       onChange={v => setH(cfg.code, v)}
@@ -380,11 +392,11 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
                 </div>
               </div>
             )}
-            <div className="px-6 py-4 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="px-6 py-4 overflow-y-auto" style={% raw %}{{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '1rem' }}{% endraw %}>
               {LINE_CFG.map(cfg => {
                 const _ro = _SEED_TARGET_COLS.includes(cfg.code) || !!cfg.readonly
                 return (
-                  <div key={cfg.code} className={cfg.colSpan >= 2 ? 'sm:col-span-2' : ''}>
+                  <div key={cfg.code} style={_spanStyle(cfg.colSpan)}>
                     <FieldRenderer config={_ro ? { ...cfg, readonly: true } : cfg} value={lineDraft[cfg.code] ?? null} onChange={v => setLineDraft(d => ({ ...d, [cfg.code]: v }))} formValues={lineDraft} disabled={_ro} />
                   </div>
                 )

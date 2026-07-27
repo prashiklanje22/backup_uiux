@@ -44,6 +44,7 @@ class TableCreate(BaseModel):
     lines_table_code:  Optional[str]  = None        # used when form_type=HEAD_LINES
     link_columns:      Optional[list] = None        # HEAD_LINES: head columns copied onto each line
     batch_config:      Optional[dict] = None        # BATCH_GRID: batch+lines single-table config
+    child_collections: Optional[list] = None        # HEAD_LINES: N child collections + nested sub-tables
     base_table_code:   Optional[str]  = None        # used when form_type=VARIANT
     fixed_filters:     Optional[dict] = None        # used when form_type=VARIANT e.g. {"transaction_type": "RECEIPT"}
     is_backend_only:   bool           = False       # table only — no form UI or router generated
@@ -296,15 +297,17 @@ async def get_source_tables(
 
 @router.get("/tables")
 async def list_tables(
+    include_lines: bool = False,
     db: AsyncSession = Depends(get_db),
     user=Depends(get_current_user),
 ):
-    # Exclude LINES sub-tables — they are managed through the parent HEAD form
-    result = await db.execute(
-        select(CfgGenTable)
-        .where(or_(CfgGenTable.form_type.is_(None), CfgGenTable.form_type != 'LINES'))
-        .order_by(CfgGenTable.module_code, CfgGenTable.order_index)
-    )
+    # Exclude LINES sub-tables — they are managed through the parent HEAD form.
+    # include_lines=true keeps them (used by the Child Collections picker, which
+    # selects LINES/backend-only tables as children).
+    q = select(CfgGenTable).order_by(CfgGenTable.module_code, CfgGenTable.order_index)
+    if not include_lines:
+        q = q.where(or_(CfgGenTable.form_type.is_(None), CfgGenTable.form_type != 'LINES'))
+    result = await db.execute(q)
     tables = result.scalars().all()
     out = []
     for t in tables:
@@ -1068,6 +1071,7 @@ def _table_to_dict(t: CfgGenTable) -> dict:
         "section_config":    getattr(t, 'section_config',    None) or {},
         "link_columns":      getattr(t, 'link_columns',      None) or [],
         "batch_config":      getattr(t, 'batch_config',      None) or {},
+        "child_collections": getattr(t, 'child_collections', None) or [],
         "list_row_density":  getattr(t, 'list_row_density',  'normal'),
         # Phase 3 & 4
         "list_columns_order": getattr(t, 'list_columns_order', None),

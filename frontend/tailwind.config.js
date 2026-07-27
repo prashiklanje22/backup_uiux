@@ -1,6 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: ['./index.html', './src/**/*.{js,jsx}'],
+  content: ['./index.html', './src/**/*.{js,jsx,ts,tsx}'],
   safelist: [
     // col-span values used dynamically in Form Builder canvas & preview
     'col-span-1', 'col-span-2', 'col-span-3', 'col-span-4',

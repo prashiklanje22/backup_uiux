@@ -10,3 +10,4 @@ and register handlers at module import time.
 # Import hook modules here so they self-register on startup.
 # Example:
 # from app.hooks import stock_hooks  # noqa: F401
+from app.hooks import budget_ledger_hook  # noqa: F401 — budget approve → lock + ledger

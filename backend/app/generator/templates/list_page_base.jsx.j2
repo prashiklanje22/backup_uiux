@@ -30,9 +30,9 @@ const STATUS_DOT = {
 }
 
 // ─── List theme — baked in at generation time ─────────────────────────────────
-const _LIST_PRIMARY   = '{{ table.primary_color }}'
-const _LIST_HS        = '{{ table.header_style }}'
-const _LIST_GRAD_FROM = '{{ table.header_color_2 or "" }}' || '#1e2044'
+const _LIST_PRIMARY: string   = '{{ table.primary_color }}'
+const _LIST_HS: string        = '{{ table.header_style }}'
+const _LIST_GRAD_FROM: string = '{{ table.header_color_2 or "#1e2044" }}'
 const _LIST_NEW_LABEL = '{{ table.new_record_label or ("New " + table.display_name) }}'
 const _LIST_ZEBRA     = {{ 'true' if table.list_zebra else 'false' }}
 const _PAGE_SIZE      = {{ table.list_page_size or 100 }}
@@ -46,7 +46,7 @@ const _LIST_HEADER_STYLE = _LIST_HS === 'solid'
   : { background: `linear-gradient(135deg, ${_LIST_GRAD_FROM} 0%, ${_LIST_PRIMARY} 100%)`, boxShadow: `0 4px 20px ${_LIST_PRIMARY}45` }
 const _LIST_HEADER_LIGHT = _LIST_HS === 'minimal' || _LIST_HS === 'none'
 
-export function {{ class_name }}ListPageBase({ extraFilters, extraActions, extraColumns }) {
+export function {{ class_name }}ListPageBase({ extraFilters, extraActions, extraColumns }: any) {
   const _ROUTE        = GENERATED_ROUTES.find(r => r.table_code === '{{ table.table_code }}')
   const _DISPLAY_NAME = _ROUTE?.display_name || '{{ table.display_name }}'
 

@@ -2184,6 +2184,73 @@ _BUDGET_CUSTOM_MASTERS = [
         "module_code": "BUDGET",
         "columns": [],
     },
+    # ── Additional budget custom masters (plan §0 / §0.2) ──────────────────────
+    {
+        "master_code": "object_heads",
+        "master_name": "Object Heads",
+        "table_name":  "master_object_heads",
+        "description": "Object of expenditure / economic classification (Salaries, Wages, Travel, Grants…).",
+        "module_code": "BUDGET",
+        "columns": [("object_class", "Object Class (REVENUE/CAPITAL)", "TEXT", False, None, False)],
+    },
+    {
+        "master_code": "fund_sources",
+        "master_name": "Fund Sources",
+        "table_name":  "master_fund_sources",
+        "description": "Source authority / funding source for allocations (State Fund, Central Share…).",
+        "module_code": "BUDGET",
+        "columns": [],
+    },
+    {
+        "master_code": "authority_levels",
+        "master_name": "Authority Levels",
+        "table_name":  "master_authority_levels",
+        "description": "Financial delegation amount slabs → drives approval matrix routing.",
+        "module_code": "BUDGET",
+        "columns": [
+            ("min_amount",    "Min Amount",    "DECIMAL", False, None, False),
+            ("max_amount",    "Max Amount",    "DECIMAL", False, None, False),
+            ("approver_role", "Approver Role", "TEXT",    False, None, False),
+            ("rank",          "Rank",          "INTEGER", False, None, False),
+        ],
+    },
+    {
+        "master_code": "periods",
+        "master_name": "Periods",
+        "table_name":  "master_periods",
+        "description": "Months/quarters for freeze, period-close and phased release.",
+        "module_code": "BUDGET",
+        "columns": [
+            ("period_type",       "Period Type",   "TEXT",    False, None, False),
+            ("financial_year_id", "Financial Year","INTEGER", False, None, False),
+            ("period_start",      "Period Start",  "DATE",    False, None, False),
+            ("period_end",        "Period End",    "DATE",    False, None, False),
+        ],
+    },
+    {
+        "master_code": "release_types",
+        "master_name": "Release / Allotment Types",
+        "table_name":  "master_release_types",
+        "description": "Initial / additional / revised / withdrawal — drives allotment accounting treatment.",
+        "module_code": "BUDGET",
+        "columns": [],
+    },
+    {
+        "master_code": "reasons",
+        "master_name": "Reasons",
+        "table_name":  "master_reasons",
+        "description": "Standardized reasons for re-appropriation / surrender / override (audit).",
+        "module_code": "BUDGET",
+        "columns": [("reason_context", "Applies To", "TEXT", False, None, False)],
+    },
+    {
+        "master_code": "override_types",
+        "master_name": "Override Types",
+        "table_name":  "master_override_types",
+        "description": "Warning-override / temporary-release / emergency-route for budget control override.",
+        "module_code": "BUDGET",
+        "columns": [],
+    },
 ]
 
 
@@ -2232,7 +2299,8 @@ async def _ensure_budget_custom_masters(db: AsyncSession) -> list[str]:
         # 3. Extra columns
         for idx, (col_code, label, ctype, req, code_group_id, is_fk) in enumerate(spec["columns"]):
             base = {"SELECT": "VARCHAR(100)", "TEXT": "VARCHAR(500)",
-                    "INTEGER": "INTEGER", "CODE_MASTER": "VARCHAR(100)"}[ctype]
+                    "INTEGER": "INTEGER", "CODE_MASTER": "VARCHAR(100)",
+                    "DECIMAL": "NUMERIC(18,2)", "DATE": "DATE", "BOOLEAN": "BOOLEAN"}[ctype]
             await db.execute(text(
                 f"ALTER TABLE {table_name} ADD COLUMN IF NOT EXISTS {col_code} {base}"
             ))

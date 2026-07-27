@@ -26,6 +26,7 @@ class CfgGenTable(Base):
     lines_table_code: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)  # for HEAD_LINES
     link_columns: Mapped[Optional[list]] = mapped_column(JSONB, nullable=True)           # for HEAD_LINES — head column codes copied onto each line row
     batch_config: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)           # for BATCH_GRID — {head_fields, line_fields, matrix_dim_1, matrix_dim_2, line_approval_mode}
+    child_collections: Mapped[Optional[list]] = mapped_column(JSONB, nullable=True)      # for HEAD_LINES — N child collections [{code,table,link_column,render,label,sub_tables[],is_document_collection}]; null falls back to single lines_table_code
     base_table_code: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)   # for VARIANT — shares this table's DB schema
     fixed_filters: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)          # for VARIANT — e.g. {"transaction_type": "RECEIPT"}
     is_generated: Mapped[bool] = mapped_column(Boolean, default=False)

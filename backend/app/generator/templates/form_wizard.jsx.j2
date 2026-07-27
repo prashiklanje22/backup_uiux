@@ -52,7 +52,7 @@ const FIELD_CONFIG = {
 const STEPS = [...new Set(Object.values(FIELD_CONFIG).map(f => f.step))]
 
 // Admin-configured: 'STEP' = save on each Next click | 'FINAL' = save only on last Save button
-const SAVE_MODE = '{{ step_save_mode }}'
+const SAVE_MODE: string = '{{ step_save_mode }}'
 // Per-step → source DB table mapping (informational; actual save always uses the unified API)
 const STEP_TABLE_MAP = {{ step_table_map | tojson }}
 
@@ -118,7 +118,7 @@ function ToastContainer({ toasts, onRemove }) {
   )
 }
 
-export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
+export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) {
   const _ROUTE        = GENERATED_ROUTES.find(r => r.table_code === '{{ table.table_code }}')
   const _DISPLAY_NAME = _ROUTE?.display_name || '{{ table.display_name }}'
   const SAVE_BTN_POS  = _ROUTE?.save_button_position ?? 'BOTTOM'
@@ -152,7 +152,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
   })
 
   useEffect(() => {
-    const updates = {}
+    const updates: any = {}
     Object.values(FIELD_CONFIG).forEach(cfg => {
       if (!cfg.codeSnippet) return
       try {
@@ -166,7 +166,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
 
   const handleFormRefSelected = (sourceField, parentRecord) => {
     const autoFillKeys = ['financial_year_id','department_id','office_id','budget_head_id']
-    const updates = {}
+    const updates: any = {}
     const newLocked = new Set(lockedFields)
     autoFillKeys.forEach(key => {
       if (parentRecord[key] !== undefined && FIELD_CONFIG[key]) {
@@ -262,7 +262,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
         const saved = _sid
           ? await {{ camel_name }}Api.update(_sid, form)
           : await {{ camel_name }}Api.create(form)
-        qc.invalidateQueries(['{{ table.table_code }}'])
+        qc.invalidateQueries({ queryKey: ['{{ table.table_code }}'] })
         if (isNew && saved?.id) navigate(`/forms/{{ kebab_name }}/${saved.id}`, { replace: true })
         toast('Step saved', 'success', 1500)
       } catch (e) {
@@ -276,11 +276,11 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
   }
 
   const saveMutation = useMutation({
-    mutationFn: (data) => isNew
+    mutationFn: (data: any) => isNew
       ? {{ camel_name }}Api.create(data)
       : {{ camel_name }}Api.update(id, data),
     onSuccess: (saved) => {
-      qc.invalidateQueries(['{{ table.table_code }}'])
+      qc.invalidateQueries({ queryKey: ['{{ table.table_code }}'] })
       if (isNew) {
         if (_appId) {
           client.post(`/applications/${_appId}/form-records`, {
@@ -305,18 +305,18 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
       if (!isNew && _appId) window.parent?.postMessage({ type: 'GFP_FORM_SAVED', appId: _appId }, '*')
       onAfterSave?.(saved)
     },
-    onError: (e) => { toast(apiErr(e), 'error') },
+    onError: (e: any) => { toast(apiErr(e), 'error') },
   })
 
   const actionMutation = useMutation({
-    mutationFn: ({ actionCode, remarks }) =>
+    mutationFn: ({ actionCode, remarks }: any) =>
       {{ camel_name }}Api.action(id, { action_code: actionCode, remarks }),
     onSuccess: () => {
       toast(`${showActionModal?.action_label || 'Action'} completed successfully`, 'success')
-      qc.invalidateQueries(['{{ table.table_code }}'])
+      qc.invalidateQueries({ queryKey: ['{{ table.table_code }}'] })
       setModal(null); setRemarks('')
     },
-    onError: (e) => { toast(apiErr(e, 'Action failed. Please try again.'), 'error') },
+    onError: (e: any) => { toast(apiErr(e, 'Action failed. Please try again.'), 'error') },
   })
 
   if (!isNew && isLoading) {

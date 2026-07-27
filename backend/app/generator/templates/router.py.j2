@@ -681,6 +681,8 @@ async def workflow_action(
     from app.services.audit_service import log_audit as _la; await _la(db, "{{ table.table_code }}", record_id, "STAGE_CHANGE", user, stage_from=from_status, stage_to=to_status, remarks=remarks)
     from app.core.rule_engine import run_form_rules as _run_rules
     await _run_rules("{{ table.table_code }}", "after_status_change", db, record, status_to=to_status)
+    from app.core.hook_registry import run_hooks as _run_hooks
+    await _run_hooks("{{ table.table_code }}", "after_status_change", db, record)
     if wf_code and transition and getattr(transition, "hook_event_code", None):
         from app.notifications.event_bus import fire_event as _fe
         _payload = {}
@@ -732,6 +734,9 @@ async def lookup_records(
     q:      Optional[str] = Query(None),
     status: Optional[str] = Query("APPROVED"),
     id:     Optional[int] = Query(None, description="Fetch single item by ID (used to resolve display label)"),
+    cascade_col: Optional[str] = Query(None, description="Filter options by this column = cascade_val (dependent dropdowns)"),
+    cascade_val: Optional[str] = Query(None),
+    cascade: Optional[str] = Query(None, description="JSON list of {col,val} for multi-dimension dependent filtering"),
     limit:  int           = Query(100, ge=1, le=500),
     db: AsyncSession = Depends(get_db),
     user=Depends(get_current_user),
@@ -746,6 +751,36 @@ async def lookup_records(
 {% else %}
         query = select(M)
 {% endif %}
+{% if table.form_type == 'BATCH_GRID' %}
+        # BATCH_GRID form: a FORM-ref picker selects the batch HEAD, never a line
+        query = query.where(M.parent_id.is_(None))
+{% endif %}
+        # Dependent-dropdown filter: only options whose <cascade_col> matches the parent field's value.
+        # cascade_val arrives as a string — coerce it to the column's Python type so an INTEGER
+        # column isn't compared against VARCHAR (Postgres has no integer = varchar operator).
+        def _apply_cascade(col_name, raw_val):
+            if col_name and raw_val not in (None, "") and hasattr(M, col_name):
+                _cc = getattr(M, col_name)
+                _cv = raw_val
+                try:
+                    _cv = _cc.type.python_type(raw_val)
+                except Exception:
+                    pass
+                return _cc == _cv
+            return None
+        _single = _apply_cascade(cascade_col, cascade_val)
+        if _single is not None:
+            query = query.where(_single)
+        # Multi-dimension cascade: [{"col": "...", "val": "..."}]
+        if cascade:
+            import json as _json
+            try:
+                for _f in _json.loads(cascade):
+                    _cond = _apply_cascade(_f.get("col"), _f.get("val"))
+                    if _cond is not None:
+                        query = query.where(_cond)
+            except Exception:
+                pass
 {% if src_has_record_number %}
         if q:
             query = query.where(M.record_number.ilike(f"%{q}%"))
@@ -774,6 +809,9 @@ async def lookup_records(
 _BG_LINK_COLS = [{% for c in (link_columns or batch_head_fields) %}"{{ c }}", {% endfor %}]
 _BG_DIM1 = {{ (batch_matrix_dim1 or '') | tojson }}
 _BG_DIM2 = {{ (batch_matrix_dim2 or '') | tojson }}
+# Config-driven line sourcing (batch_config.line_source) — load lines from a source form
+_LS = {{ batch_line_source | tojson if batch_line_source else 'None' }}
+_LS_TABLE = {{ line_source_table | tojson if line_source_table else 'None' }}
 
 
 async def _bg_copy_link(db, M, head_id, data: dict) -> dict:
@@ -895,6 +933,73 @@ async def bg_bulk_matrix(
             created += 1
     await db.commit()
     return {"created": created}
+
+
+@router.post("/records/{head_id}/lines/seed-from-source")
+async def bg_seed_from_source(
+    head_id: int,
+    refresh: bool = False,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """Config-driven: seed line rows from a source form's records, filtered by the
+    head's field values (batch_config.line_source). Seeded columns are copied; the
+    editable fields are left blank for the user to fill.
+    refresh=true → first clear the head's existing DRAFT lines (a true reload, so
+    changing a match field like department re-pulls a clean set); non-DRAFT lines kept."""
+    if not _LS or not _LS_TABLE:
+        raise HTTPException(400, "No line source configured for this form")
+    M = _model()
+    cols = M.__table__.columns.keys()
+    head = (await db.execute(_text("SELECT * FROM {{ table.db_table_name }} WHERE id=:id"), {"id": head_id})).mappings().first()
+    if not head:
+        raise HTTPException(404, "Batch header not found")
+    if refresh:
+        await db.execute(_text("DELETE FROM {{ table.db_table_name }} WHERE parent_id=:h AND (status IS NULL OR status='DRAFT')"), {"h": head_id})
+    # Build the source query from the match mapping + scope + static filter
+    conds, params = [], {}
+    for i, m in enumerate(_LS.get("match", [])):
+        hv = head.get(m.get("head_field"))
+        if hv is None:
+            raise HTTPException(400, f"Head field '{m.get('head_field')}' is empty — fill it before loading lines")
+        conds.append(f'"{m["source_col"]}" = :p{i}')
+        params[f"p{i}"] = hv
+    scope = (_LS.get("source_scope") or "LINES").upper()
+    if scope == "LINES":
+        conds.append("parent_id IS NOT NULL")
+    elif scope == "HEADS":
+        conds.append("parent_id IS NULL")
+    if _LS.get("source_filter"):
+        conds.append("(" + _LS["source_filter"] + ")")
+    where = " AND ".join(conds) if conds else "TRUE"
+    src_rows = (await db.execute(_text(f"SELECT * FROM {_LS_TABLE} WHERE {where}"), params)).mappings().all()
+
+    seed_map = _LS.get("seed_columns", {})              # {source_col: target_col}
+    dedup = [t for t in seed_map.values() if t in cols]
+    existing = set()
+    if dedup:
+        for r in (await db.execute(select(*[getattr(M, c) for c in dedup]).where(M.parent_id == head_id))).all():
+            existing.add(tuple(r))
+    base = await _bg_copy_link(db, M, head_id, {})
+    created = 0
+    for sr in src_rows:
+        data = dict(base)
+        for scol, tcol in seed_map.items():
+            if tcol in cols:
+                data[tcol] = sr.get(scol)
+        key = tuple(data.get(c) for c in dedup) if dedup else None
+        if key is not None and key in existing:
+            continue
+        data["parent_id"] = head_id
+        data.setdefault("status", "DRAFT")
+        _bg_stamp_scope(data, user)
+        data = {k: v for k, v in data.items() if k in cols}
+        db.add(M(**data))
+        if key is not None:
+            existing.add(key)
+        created += 1
+    await db.commit()
+    return {"created": created, "source_found": len(src_rows)}
 
 
 class _BgBulkStatusIn(BaseModel):

@@ -10,7 +10,7 @@ import { GENERATED_ROUTES } from '../routes'
 const _KEBAB = '{{ kebab_name }}'
 const _DIM1 = {{ (batch_matrix_dim1 or '') | tojson }}
 const _DIM2 = {{ (batch_matrix_dim2 or '') | tojson }}
-const _APPROVAL_MODE = '{{ batch_approval_mode }}'
+const _APPROVAL_MODE: string = '{{ batch_approval_mode }}'
 // Statuses in which the head + its lines may still be edited
 const _EDITABLE_STATUS = ['', 'DRAFT', 'RETURNED']
 const _isChoice = (c) => !!(c && (c.refType || c.staticOptions))
@@ -53,7 +53,7 @@ const STATUS_COLORS = {
   APPROVED: 'bg-emerald-100 text-emerald-700', RETURNED: 'bg-amber-100 text-amber-700', REJECTED: 'bg-red-100 text-red-700',
 }
 
-export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
+export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) {
   const nav = useNavigate()
   const { id } = useParams()
   const qc = useQueryClient()
@@ -66,7 +66,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
 
   // ── Run code snippets (computed HEAD fields) on every head-form change ────
   useEffect(() => {
-    const updates = {}
+    const updates: any = {}
     HEAD_CFG.forEach(cfg => {
       if (!cfg.codeSnippet) return
       try {
@@ -102,12 +102,12 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
   const saveHead = useMutation({
     mutationFn: () => client.post(`/forms/${_KEBAB}/records`, headForm).then(r => r.data),
     onSuccess: (rec) => { notify('Batch created'); onAfterSave?.(rec); nav(`/forms/${_KEBAB}/${rec.id}`, { replace: true }) },
-    onError: (e) => notify(e?.response?.data?.detail || 'Save failed', false),
+    onError: (e: any) => notify(e?.response?.data?.detail || 'Save failed', false),
   })
   const saveHeadEdit = useMutation({
     mutationFn: () => client.put(`/forms/${_KEBAB}/records/${id}`, headForm).then(r => r.data),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['{{ table.table_code }}-head', id] }); notify('Batch updated') },
-    onError: (e) => notify(e?.response?.data?.detail || 'Update failed', false),
+    onError: (e: any) => notify(e?.response?.data?.detail || 'Update failed', false),
   })
 
   // ── Lines ──
@@ -145,7 +145,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
   // ── Run code snippets (computed LINE fields) on the open line draft ───────
   useEffect(() => {
     if (!lineModal) return
-    const updates = {}
+    const updates: any = {}
     LINE_CFG.forEach(cfg => {
       if (!cfg.codeSnippet) return
       try {
@@ -158,21 +158,21 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
   const addLine = useMutation({
     mutationFn: () => client.post(`/forms/${_KEBAB}/records/${id}/lines`, lineDraft).then(r => r.data),
     onSuccess: () => { setLineModal(null); setLineDraft({}); refetchLines(); notify('Line added') },
-    onError: (e) => notify(e?.response?.data?.detail || 'Add failed', false),
+    onError: (e: any) => notify(e?.response?.data?.detail || 'Add failed', false),
   })
   const updateLine = useMutation({
     mutationFn: () => client.put(`/forms/${_KEBAB}/records/${lineModal.line.id}`, lineDraft).then(r => r.data),
     onSuccess: () => { setLineModal(null); setLineDraft({}); refetchLines(); notify('Line updated') },
-    onError: (e) => notify(e?.response?.data?.detail || 'Update failed', false),
+    onError: (e: any) => notify(e?.response?.data?.detail || 'Update failed', false),
   })
   const deleteLine = useMutation({
-    mutationFn: (lid) => client.delete(`/forms/${_KEBAB}/records/${lid}`),
+    mutationFn: (lid: any) => client.delete(`/forms/${_KEBAB}/records/${lid}`),
     onSuccess: () => { refetchLines(); notify('Line deleted') },
-    onError: (e) => notify(e?.response?.data?.detail || 'Delete failed', false),
+    onError: (e: any) => notify(e?.response?.data?.detail || 'Delete failed', false),
   })
 
   const bulkStatus = useMutation({
-    mutationFn: (st) => client.patch(`/forms/${_KEBAB}/records/${id}/lines/bulk-status`, { ids: [...sel], status: st }).then(r => r.data),
+    mutationFn: (st: any) => client.patch(`/forms/${_KEBAB}/records/${id}/lines/bulk-status`, { ids: [...sel], status: st }).then(r => r.data),
     onSuccess: () => { setSel(new Set()); refetchLines(); notify('Lines updated') },
   })
   const bulkDelete = useMutation({
@@ -187,14 +187,14 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
   const runMatrix = useMutation({
     mutationFn: () => client.post(`/forms/${_KEBAB}/records/${id}/lines/bulk-matrix`, { dim1_ids: d1sel, dim2_ids: d2sel }).then(r => r.data),
     onSuccess: (r) => { setMxOpen(false); setD1sel([]); setD2sel([]); refetchLines(); notify(`${r.created} line(s) created`) },
-    onError: (e) => notify(e?.response?.data?.detail || 'Matrix add failed', false),
+    onError: (e: any) => notify(e?.response?.data?.detail || 'Matrix add failed', false),
   })
 
   // ── Config-driven line sourcing (load lines from a source form) ──
   const seedFromSource = useMutation({
-    mutationFn: () => client.post(`/forms/${_KEBAB}/records/${id}/lines/seed-from-source`, {}).then(r => r.data),
+    mutationFn: (refresh: any = false) => client.post(`/forms/${_KEBAB}/records/${id}/lines/seed-from-source${refresh ? '?refresh=true' : ''}`, {}).then(r => r.data),
     onSuccess: (r) => { refetchLines(); notify(`${r.created} line(s) loaded from source`) },
-    onError: (e) => notify(e?.response?.data?.detail || 'Load from source failed', false),
+    onError: (e: any) => notify(e?.response?.data?.detail || 'Load from source failed', false),
   })
   const _seededRef = useRef(false)
   useEffect(() => {
@@ -202,7 +202,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
         && allLines.length === 0 && !_seededRef.current
         && LINE_SOURCE.trigger_field && head[LINE_SOURCE.trigger_field]) {
       _seededRef.current = true
-      seedFromSource.mutate()
+      seedFromSource.mutate(false)
     }
   }, [head, allLines.length])
 
@@ -213,9 +213,9 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
     enabled: !isNew && !!head,
   })
   const doAction = useMutation({
-    mutationFn: (code) => client.post(`/forms/${_KEBAB}/records/${id}/action`, { action_code: code }).then(r => r.data),
+    mutationFn: (code: any) => client.post(`/forms/${_KEBAB}/records/${id}/action`, { action_code: code }).then(r => r.data),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['{{ table.table_code }}-head', id] }); qc.invalidateQueries({ queryKey: ['{{ table.table_code }}-actions', id] }); notify('Action completed') },
-    onError: (e) => notify(e?.response?.data?.detail || 'Action failed', false),
+    onError: (e: any) => notify(e?.response?.data?.detail || 'Action failed', false),
   })
 
   // Columns shown in the lines grid — configured order (Batch Grid Setup) or first 6 by default
@@ -322,7 +322,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }) {
                   <button onClick={() => setMxOpen(true)} className="flex items-center gap-1 px-3 py-1.5 text-sm font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100 self-end"><Grid3x3 className="h-4 w-4" /> Bulk Add</button>
                 )}
                 {LINE_SOURCE && !isNew && HEAD_EDITABLE && (
-                  <button onClick={() => seedFromSource.mutate()} disabled={seedFromSource.isPending} className="flex items-center gap-1 px-3 py-1.5 text-sm font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 self-end">{seedFromSource.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} {LINE_SOURCE.load_label || 'Load Lines'}</button>
+                  <button onClick={() => { if (allLines.length === 0 || window.confirm('Reload lines from the source for the current header? Existing draft lines will be replaced.')) seedFromSource.mutate(true) }} disabled={seedFromSource.isPending} className="flex items-center gap-1 px-3 py-1.5 text-sm font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 self-end">{seedFromSource.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} {LINE_SOURCE.load_label || 'Load Lines'}</button>
                 )}
                 <button onClick={openAddLine} className="flex items-center gap-1 px-3 py-1.5 text-sm font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 self-end"><Plus className="h-4 w-4" /> Add Line</button>
               </div>

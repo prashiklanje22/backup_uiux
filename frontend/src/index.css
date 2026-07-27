@@ -285,39 +285,43 @@
 .dropdown-wrap .dropdown-clear { color: var(--input-placeholder, #94a3b8); }
 .dropdown-wrap .dropdown-clear:hover { color: #ef4444; }
 
-.dropdown-wrap .dropdown-panel {
+/* NOTE: .dropdown-panel is rendered via createPortal to <body>, so it is NOT a
+   descendant of .dropdown-wrap. These rules must target .dropdown-panel directly
+   (not .dropdown-wrap .dropdown-panel) or the panel renders with no background. */
+.dropdown-panel {
   background: var(--card-bg, #fff);
   border: 1px solid var(--card-border, #e2e8f0);
 }
-.dropdown-wrap .dropdown-search-box {
+.dropdown-panel .dropdown-search-box {
   border-bottom-color: var(--section-divider, #f1f5f9);
 }
-.dropdown-wrap .dropdown-search {
+.dropdown-panel .dropdown-icon { color: var(--input-placeholder, #94a3b8); }
+.dropdown-panel .dropdown-search {
   background: transparent;
   color: var(--input-text, #1e293b);
 }
-.dropdown-wrap .dropdown-search::placeholder { color: var(--input-placeholder, #94a3b8); }
-.dropdown-wrap .dropdown-empty { color: var(--content-text-muted, #94a3b8); }
+.dropdown-panel .dropdown-search::placeholder { color: var(--input-placeholder, #94a3b8); }
+.dropdown-panel .dropdown-empty { color: var(--content-text-muted, #94a3b8); }
 
-.dropdown-wrap .dropdown-option { color: var(--content-text, #475569); }
-.dropdown-wrap .dropdown-option:hover {
+.dropdown-panel .dropdown-option { color: var(--content-text, #475569); }
+.dropdown-panel .dropdown-option:hover {
   background: var(--nav-bg-hover, #f8fafc);
   color: var(--nav-text-hover, #334155);
 }
-.dropdown-wrap .dropdown-option-selected {
+.dropdown-panel .dropdown-option-selected {
   background: var(--nav-active-bg, rgba(99,102,241,0.08));
   color: var(--nav-active-text, #4f46e5);
 }
-.dropdown-wrap .dropdown-option-text { color: var(--content-text, #475569); }
-.dropdown-wrap .dropdown-checkbox-empty {
+.dropdown-panel .dropdown-option-text { color: var(--content-text, #475569); }
+.dropdown-panel .dropdown-checkbox-empty {
   background: var(--input-bg, #fff);
   border-color: var(--input-border, #e2e8f0);
 }
-.dropdown-wrap .dropdown-footer {
+.dropdown-panel .dropdown-footer {
   background: var(--footer-bg, #f8fafc);
   border-top-color: var(--section-divider, #f1f5f9);
 }
-.dropdown-wrap .dropdown-footer-count { color: var(--content-text-muted, #94a3b8); }
+.dropdown-panel .dropdown-footer-count { color: var(--content-text-muted, #94a3b8); }
 
 @layer components {
   .card {

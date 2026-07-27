@@ -278,6 +278,7 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
                 'columns':           _by_tbl.get(tbl, []),
                 'column_codes':      [c['column_code'] for c in _by_tbl.get(tbl, [])],
                 'has_status':        'status' in tbl_existing,
+                'has_parent_id':     'parent_id' in tbl_existing,
                 'has_record_number': 'record_number' in tbl_existing,
                 'fk_column':         fk_col,   # None for primary; FK col name for secondaries
             })
@@ -355,8 +356,21 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
     except Exception:
         system_columns_present = []
 
+    # BATCH_GRID line-sourcing (config-driven "load lines from a source form")
+    _batch_line_source = (getattr(table, 'batch_config', None) or {}).get('line_source')
+    _line_source_table = None
+    if _batch_line_source and _batch_line_source.get('source_form'):
+        _srow = (await db.execute(
+            select(CfgGenTable).where(CfgGenTable.table_code == _batch_line_source['source_form'])
+        )).scalar_one_or_none()
+        if _srow:
+            _st = getattr(_srow, 'source_tables', None) or []
+            _line_source_table = _st[0] if _st else f"form_{_batch_line_source['source_form']}"
+
     ctx = {
         "system_columns_present": system_columns_present,
+        "batch_line_source":    _batch_line_source,
+        "line_source_table":    _line_source_table,
         "table": {
             "table_code":          table.table_code,
             "table_name":          table.table_name,
@@ -440,10 +454,15 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
         "batch_approval_mode":  (getattr(table, 'batch_config', None) or {}).get('line_approval_mode') or 'WORKFLOW',
         # Show a read-only summary of the saved batch header while adding a line
         "batch_show_head_on_line": bool((getattr(table, 'batch_config', None) or {}).get('show_head_on_line', False)),
+        # Toolbar toggles (default ON) — admin can hide the Bulk Add button / Status filter
+        "batch_show_bulk_add":     bool((getattr(table, 'batch_config', None) or {}).get('show_bulk_add', True)),
+        "batch_show_status_filter": bool((getattr(table, 'batch_config', None) or {}).get('show_status_filter', True)),
         # Line column codes that render as filters on the lines grid (head or line cols)
         "batch_line_filters":   (getattr(table, 'batch_config', None) or {}).get('line_filter_fields') or [],
         # Per-head-column section override (editable post-creation without touching columns)
         "batch_head_sections":  (getattr(table, 'batch_config', None) or {}).get('head_sections') or {},
+        # Ordered list of line column codes shown in the lines grid (empty = auto: first 6)
+        "batch_line_grid":      (getattr(table, 'batch_config', None) or {}).get('line_grid_fields') or [],
         "source_table_groups":  source_table_groups if is_table_source else [],
         # WIZARD/TABBED multi-table + save mode
         "step_table_map":    step_table_map,
@@ -497,6 +516,27 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
         ctx["lines_form_columns"] = lines_form_cols
         # Head columns whose values are copied onto each line row at save
         ctx["link_columns"]       = getattr(table, 'link_columns', None) or []
+
+    # ── HEAD_LINES: resolve N child collections (+ nested sub-tables) ─────────
+    # Backward-compat: if child_collections is unset but lines_table_code is,
+    # synthesize a single inline-grid child so legacy forms behave identically.
+    if form_type == 'HEAD_LINES':
+        raw_children = getattr(table, 'child_collections', None) or []
+        if not raw_children and lines_table_code:
+            raw_children = [{
+                "code": "lines", "table": lines_table_code, "link_column": "head_id",
+                "render": "inline_grid", "label": ctx.get("lines_display_name") or lines_table_code,
+                "add_label": "+ Add Row",
+            }]
+        resolved_children = []
+        for cc in raw_children:
+            rc = await _resolve_child_collection(cc, db)
+            if rc:
+                resolved_children.append(rc)
+        ctx["child_collections"] = resolved_children
+        if getattr(table, 'link_columns', None):
+            ctx["link_columns"] = table.link_columns
+        ctx.setdefault("link_columns", getattr(table, 'link_columns', None) or [])
 
     # ── FILTER_GRID: Add-modal insert-table context (SELF or a separate TARGET) ──
     if form_type == 'FILTER_GRID':
@@ -622,17 +662,15 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
                          else "batch_list.jsx.j2" if form_type == 'BATCH_GRID'
                          else "list_page_base.jsx.j2")
             content = jinja_env.get_template(list_tmpl).render(**ctx)
-            path = FRONTEND_DIR / "pages" / f"{class_name}ListPageBase.jsx"
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(content, encoding="utf-8")
-            generated_files.append(f"frontend/generated/pages/{class_name}ListPageBase.jsx [{list_tmpl}]")
+            _fe_write(FRONTEND_DIR / "pages" / f"{class_name}ListPageBase.tsx", content,
+                      generated_files, f"frontend/generated/pages/{class_name}ListPageBase.tsx [{list_tmpl}]")
         except Exception as e:
             errors.append(f"List page base generation failed: {e}")
 
         # ── 5. JSX Form Page Base ─────────────────────────────────────────────
         try:
             _FORM_TMPL_MAP = {
-                'HEAD_LINES': "form_head_lines.jsx.j2" if lines_table_code else "form_page_base.jsx.j2",
+                'HEAD_LINES': "form_head_lines.jsx.j2" if (lines_table_code or ctx.get("child_collections")) else "form_page_base.jsx.j2",
                 'WIZARD':     "form_wizard.jsx.j2",
                 'TABBED':     "form_tabbed.jsx.j2",
                 'SHUTTLE':    "form_shuttle.jsx.j2",
@@ -640,36 +678,32 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
             }
             form_tmpl = _FORM_TMPL_MAP.get(form_type, "form_page_base.jsx.j2")
             content = jinja_env.get_template(form_tmpl).render(**ctx)
-            path = FRONTEND_DIR / "pages" / f"{class_name}FormPageBase.jsx"
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(content, encoding="utf-8")
-            generated_files.append(f"frontend/generated/pages/{class_name}FormPageBase.jsx [{form_tmpl}]")
+            _fe_write(FRONTEND_DIR / "pages" / f"{class_name}FormPageBase.tsx", content,
+                      generated_files, f"frontend/generated/pages/{class_name}FormPageBase.tsx [{form_tmpl}]")
         except Exception as e:
             errors.append(f"Form page base generation failed: {e}")
 
         # ── 6. JS API Service ─────────────────────────────────────────────────
         try:
-            api_tmpl = "api_service_head_lines.js.j2" if (form_type == 'HEAD_LINES' and lines_table_code) else "api_service.js.j2"
+            api_tmpl = "api_service_head_lines.js.j2" if (form_type == 'HEAD_LINES' and (lines_table_code or ctx.get("child_collections"))) else "api_service.js.j2"
             content = jinja_env.get_template(api_tmpl).render(**ctx)
-            path = FRONTEND_DIR / "services" / f"{camel_name}Api.js"
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(content, encoding="utf-8")
-            generated_files.append(f"frontend/generated/services/{camel_name}Api.js [{api_tmpl}]")
+            _fe_write(FRONTEND_DIR / "services" / f"{camel_name}Api.ts", content,
+                      generated_files, f"frontend/generated/services/{camel_name}Api.ts [{api_tmpl}]")
         except Exception as e:
             errors.append(f"API service generation failed: {e}")
 
         # ── 7. Extension stubs (only if they don't exist yet) ─────────────────
-        _write_if_missing(
-            FRONTEND_DIR / "pages" / f"{class_name}ListPage.jsx",
+        _fe_write_if_missing(
+            FRONTEND_DIR / "pages" / f"{class_name}ListPage.tsx",
             jinja_env.get_template("list_page_ext.jsx.j2").render(**ctx),
             generated_files,
-            f"frontend/generated/pages/{class_name}ListPage.jsx (new)",
+            f"frontend/generated/pages/{class_name}ListPage.tsx (new)",
         )
-        _write_if_missing(
-            FRONTEND_DIR / "pages" / f"{class_name}FormPage.jsx",
+        _fe_write_if_missing(
+            FRONTEND_DIR / "pages" / f"{class_name}FormPage.tsx",
             jinja_env.get_template("form_page_ext.jsx.j2").render(**ctx),
             generated_files,
-            f"frontend/generated/pages/{class_name}FormPage.jsx (new)",
+            f"frontend/generated/pages/{class_name}FormPage.tsx (new)",
         )
 
     # ── 8. Mark as generated ──────────────────────────────────────────────────
@@ -681,12 +715,22 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
     )
     await db.commit()
 
-    # ── 8b. Generate LINES sub-table (if HEAD_LINES) ──────────────────────────
-    if form_type == 'HEAD_LINES' and lines_table_code:
-        try:
-            await _generate_subtable(lines_table_code, db, generated_files, errors)
-        except Exception as e:
-            errors.append(f"Lines sub-table generation failed: {e}")
+    # ── 8b. Generate child + nested sub-table forms (if HEAD_LINES) ───────────
+    # Each child collection and each nested sub-table is a registered form and
+    # needs its own model + router generated. Gather all table codes (deduped).
+    if form_type == 'HEAD_LINES':
+        _child_tcodes: list[str] = []
+        def _gather_child_tables(ccs):
+            for c in (ccs or []):
+                if c["table_code"] not in _child_tcodes:
+                    _child_tcodes.append(c["table_code"])
+                _gather_child_tables(c.get("sub_tables"))
+        _gather_child_tables(ctx.get("child_collections"))
+        for _tc in _child_tcodes:
+            try:
+                await _generate_subtable(_tc, db, generated_files, errors)
+            except Exception as e:
+                errors.append(f"Child sub-table '{_tc}' generation failed: {e}")
 
     # ── 9. Regenerate routes.jsx (all generated tables) ──────────────────────
     try:
@@ -757,15 +801,59 @@ async def _regenerate_routes_jsx(db: AsyncSession):
     lines.append("]")
     lines.append("")
 
-    routes_path = FRONTEND_DIR / "routes.jsx"
+    routes_path = FRONTEND_DIR / "routes.tsx"
     routes_path.parent.mkdir(parents=True, exist_ok=True)
     routes_path.write_text("\n".join(lines), encoding="utf-8")
+    # drop the pre-TS routes.jsx if present
+    old_routes = FRONTEND_DIR / "routes.jsx"
+    if old_routes.exists():
+        try:
+            old_routes.unlink()
+        except OSError:
+            pass
 
 
 async def regenerate_routes_only(db: AsyncSession):
     """Standalone function to regenerate routes.jsx — called when a form is toggled active/inactive."""
     await _regenerate_routes_jsx(db)
     return {"success": True, "message": "routes.jsx regenerated"}
+
+
+async def _resolve_child_collection(cc: dict, db: AsyncSession) -> Optional[dict]:
+    """Resolve one HEAD_LINES child-collection config entry into a template context dict
+    (recursively resolving its nested sub_tables). Each child/sub is a registered
+    cfg_gen_tables form, so its columns + own router already exist."""
+    tcode = cc.get("table")
+    if not tcode:
+        return None
+    t = (await db.execute(select(CfgGenTable).where(CfgGenTable.table_code == tcode))).scalar_one_or_none()
+    cols = (await db.execute(
+        select(CfgGenColumn).where(CfgGenColumn.table_code == tcode).order_by(CfgGenColumn.order_index)
+    )).scalars().all()
+    col_ctx = [build_column_context(c) for c in cols]
+    form_cols = [c for c in col_ctx if c["show_in_form"] and c["column_code"] != "head_id"]
+    subs = []
+    for sc in (cc.get("sub_tables") or []):
+        rs = await _resolve_child_collection(sc, db)
+        if rs:
+            subs.append(rs)
+    return {
+        "code":                   cc.get("code") or tcode,
+        "table_code":             tcode,
+        "link_column":            cc.get("link_column") or "head_id",
+        "render":                 cc.get("render") or "inline_grid",
+        "label":                  cc.get("label") or (t.display_name if t else tcode),
+        "add_label":              cc.get("add_label") or "+ Add Row",
+        "is_document_collection": bool(cc.get("is_document_collection")),
+        "modal_size":             cc.get("modal_size") or "lg",
+        "footer":                 cc.get("footer") or [],
+        "kebab_name":             to_kebab_case(tcode),
+        "camel_name":             to_camel_case(tcode),
+        "class_name":             to_pascal_case(tcode),
+        "display_name":           (t.display_name if t else tcode),
+        "columns":                form_cols,
+        "sub_tables":             subs,
+    }
 
 
 async def _generate_subtable(
@@ -842,6 +930,7 @@ async def _generate_subtable(
                 'columns':           _by_tbl.get(tbl, []),
                 'column_codes':      [c['column_code'] for c in _by_tbl.get(tbl, [])],
                 'has_status':        'status' in tbl_existing,
+                'has_parent_id':     'parent_id' in tbl_existing,
                 'has_record_number': 'record_number' in tbl_existing,
                 'fk_column':         lines_source_links.get(tbl) if i > 0 else None,
             })
@@ -969,6 +1058,45 @@ def _write_if_missing(path: Path, content: str, files: list, label: str):
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
+        files.append(label)
+
+
+def _fe_drop_stale(path: Path):
+    """Remove any stale old-extension sibling (.jsx/.js) of a generated TS(X) file."""
+    for old_ext in (".jsx", ".js"):
+        old = path.with_suffix(old_ext)
+        if old != path and old.exists():
+            try:
+                old.unlink()
+            except OSError:
+                pass
+
+
+def _fe_strip_nocheck(content: str) -> str:
+    """Drop a leading // @ts-nocheck line if a template still carries one — generated
+    frontend code is now genuinely typed and participates in the tsc gate."""
+    stripped = content.lstrip("﻿")
+    if stripped.startswith("// @ts-nocheck"):
+        nl = stripped.find("\n")
+        return stripped[nl + 1:] if nl != -1 else ""
+    return content
+
+
+def _fe_write(path: Path, content: str, files: list, label: str):
+    """Write a generated frontend file as genuinely-typed TypeScript (no @ts-nocheck),
+    and delete any stale old-extension sibling from a pre-TS generation."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(_fe_strip_nocheck(content), encoding="utf-8")
+    _fe_drop_stale(path)
+    files.append(label)
+
+
+def _fe_write_if_missing(path: Path, content: str, files: list, label: str):
+    """Extension stubs: drop stale old-extension sibling, then write only if the TS file is absent."""
+    _fe_drop_stale(path)
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(_fe_strip_nocheck(content), encoding="utf-8")
         files.append(label)
 
 

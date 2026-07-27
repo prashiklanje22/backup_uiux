@@ -646,6 +646,61 @@ async def link_form_record(
     return {"ok": True, "form_code": payload.form_code, "record_id": payload.record_id}
 
 
+# Forms that must pass a budget-availability check before they can be submitted.
+#   form_code → (table, head_col, office_col, amount_col, calling_module)
+_BUDGET_CONSUMERS = {
+    "sanction_request": ("tb_sanction_request", "account_head_id", "office_id", "proposed_amount", "SANCTION"),
+    "bill":             ("tb_bill",             "account_head_id", "office_id", "net_amount",      "BILL"),
+}
+
+async def _budget_precheck(db: AsyncSession, app):
+    """Block submit/approve when the linked record has no budget availability (HARD_STOP).
+    Spec §9.2 step 3 — Sanction validates budget availability before proceeding."""
+    fr = (await db.execute(
+        select(AppFormRecord).where(AppFormRecord.application_id == app.id)
+    )).scalars().first()
+    if not fr or fr.form_code not in _BUDGET_CONSUMERS:
+        return
+    tbl, head_c, off_c, amt_c, module = _BUDGET_CONSUMERS[fr.form_code]
+    row = (await db.execute(text(f"SELECT * FROM {tbl} WHERE id=:id"), {"id": fr.record_id})).mappings().first()
+    if not row or not row.get(head_c) or not row.get(amt_c):
+        return
+    fy = (await db.execute(text("SELECT id FROM financial_years WHERE is_current LIMIT 1"))).scalar()
+    if not fy:
+        return
+    from app.routers.budget_control_router import availability_verdict
+    v = await availability_verdict(db, fy, row[head_c], row.get(off_c), None, None, module, row[amt_c])
+    if v["verdict"] == "HARD_STOP":
+        hint = " Raise a Budget Control Override Request to proceed." if v["override_allowed"] else ""
+        raise HTTPException(400, f"Budget check failed — {v['message']}{hint}")
+
+
+_NOTIF_PREFIX = {"BUDGET_STD": "budget", "SANCTION_STD": "sanction", "BILL_STD": "bill"}
+
+async def _fire_budget_notif(db: AsyncSession, app, action_event: str):
+    """Fire a workflow notification event (best-effort) for BUDGET_STD / SANCTION_STD apps.
+    action_event is the bare action ('submitted'|'approved'|'returned'|'rejected'); the module
+    prefix is derived from the workflow so budget.* and sanction.* rules both fire."""
+    prefix = _NOTIF_PREFIX.get(getattr(app, "workflow_code", None))
+    if not prefix:
+        return
+    try:
+        from app.notifications.event_bus import fire_event
+        fr = (await db.execute(
+            select(AppFormRecord).where(AppFormRecord.application_id == app.id)
+        )).scalars().first()
+        payload = {
+            "application_number": app.application_number,
+            "created_by": app.created_by,
+            "form_code": (fr.form_code if fr else None),
+            "record_id": (fr.record_id if fr else None),
+            "status": app.status,
+        }
+        await fire_event(f"{prefix}.{action_event}", payload, db, tenant_id=None)
+    except Exception:
+        pass  # notifications are best-effort; never block the workflow
+
+
 @router.post("/{app_id}/submit")
 async def submit_to_next_stage(
     app_id: int,
@@ -667,6 +722,9 @@ async def submit_to_next_stage(
     # Allow DRAFT/RETURNED (maker submits) and SUBMITTED (intermediate stage forwarding)
     if app.status not in ("DRAFT", "RETURNED", "SUBMITTED"):
         raise HTTPException(400, f"Cannot forward from status '{app.status}'")
+
+    # Budget availability gate (e.g. Sanction Request) — blocks submit on HARD_STOP
+    await _budget_precheck(db, app)
 
     # Resolve eligible transitions with condition evaluation
     available = await _get_available_transitions(db, app, user)
@@ -725,6 +783,7 @@ async def submit_to_next_stage(
 
     await db.commit()
     await db.refresh(app)
+    await _fire_budget_notif(db, app, "submitted")
     return _app_dict(app)
 
 
@@ -766,6 +825,16 @@ async def perform_action(
     if action == "APPROVE":
         app.status = "APPROVED"
         app.current_assignee_id = None
+        # Budget Availability Control Engine — post approved budget movements to the ledger
+        try:
+            from app.services import budget_ledger
+            _fr = (await db.execute(
+                select(AppFormRecord).where(AppFormRecord.application_id == app_id)
+            )).scalars().all()
+            for _rec in _fr:
+                await budget_ledger.on_application_approved(db, _rec.form_code, _rec.record_id, user.id)
+        except Exception:
+            pass  # ledger posting is best-effort; never block the approval
 
     elif action == "REJECT":
         app.status = "REJECTED"
@@ -824,6 +893,9 @@ async def perform_action(
 
     await db.commit()
     await db.refresh(app)
+    _notif_map = {"APPROVE": "approved", "RETURN": "returned", "REJECT": "rejected"}
+    if action in _notif_map:
+        await _fire_budget_notif(db, app, _notif_map[action])
     return _app_dict(app)
 
 

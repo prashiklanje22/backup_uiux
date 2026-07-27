@@ -4,11 +4,18 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { Plus, RefreshCw, Search, ChevronRight, Loader2, FileX } from 'lucide-react'
 import client from '../../core/api/client'
+import LookupLabel from '../../engines/LookupLabel'
 import { GENERATED_ROUTES } from '../routes'
 
 const _KEBAB = '{{ kebab_name }}'
 const _HEAD_FIELDS = {{ batch_head_fields | tojson }}
 const _LABELS = { {% for col in form_columns %}'{{ col.column_code }}': {{ col.column_label | tojson }}, {% endfor %} }
+// Ref metadata so list cells show the resolved value (name/number), not the raw FK id
+const _HEAD_META = {
+{% for col in form_columns if (batch_head_fields|length == 0 or col.column_code in batch_head_fields) %}
+  '{{ col.column_code }}': { refType: {{ col.ref_type | tojson if col.ref_type else 'null' }}, refTarget: {{ col.ref_target | tojson if col.ref_target else 'null' }}, displayFields: {{ (col.ref_display or (col.ref_config or {}).get('label_key')) | tojson if (col.ref_display or (col.ref_config or {}).get('label_key')) else 'null' }} },
+{% endfor %}
+}
 const STATUS_COLORS = {
   DRAFT: 'bg-slate-100 text-slate-600 ring-slate-300', SUBMITTED: 'bg-blue-50 text-blue-700 ring-blue-200',
   VERIFIED: 'bg-cyan-50 text-cyan-700 ring-cyan-200', APPROVED: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
@@ -16,7 +23,7 @@ const STATUS_COLORS = {
   CANCELLED: 'bg-slate-100 text-slate-500 ring-slate-300',
 }
 
-export function {{ class_name }}ListPageBase({ extraActions }) {
+export function {{ class_name }}ListPageBase({ extraActions }: any) {
   const nav = useNavigate()
   const _ROUTE = GENERATED_ROUTES.find(r => r.table_code === '{{ table.table_code }}')
   const _DISPLAY = _ROUTE?.display_name || '{{ table.display_name }}'
@@ -26,7 +33,7 @@ export function {{ class_name }}ListPageBase({ extraActions }) {
   const { data, isLoading, refetch } = useQuery({
     queryKey: ['{{ table.table_code }}-batches', page, q],
     queryFn: () => client.get(`/forms/${_KEBAB}/records`, { params: { page, page_size: 25, q: q || undefined } }).then(r => r.data),
-    keepPreviousData: true,
+    placeholderData: (prev: any) => prev,
   })
   const items = data?.items || []
   const total = data?.total || 0
@@ -76,7 +83,16 @@ export function {{ class_name }}ListPageBase({ extraActions }) {
                   return (
                     <tr key={it.id} className="hover:bg-indigo-50/40 cursor-pointer transition-colors" onClick={() => nav(`/forms/${_KEBAB}/${it.id}`)}>
                       <td className="px-4 py-3 font-semibold text-indigo-600 whitespace-nowrap">{it.record_number || `#${it.id}`}</td>
-                      {cols.map(c => <td key={c} className="px-4 py-3 text-slate-600">{it[c] ?? '—'}</td>)}
+                      {cols.map(c => {
+                        const _m = _HEAD_META[c]
+                        return (
+                          <td key={c} className="px-4 py-3 text-slate-600">
+                            {_m && _m.refType && it[c] != null
+                              ? <LookupLabel refType={_m.refType} refTarget={_m.refTarget} id={it[c]} displayFields={_m.displayFields || undefined} />
+                              : (it[c] ?? '—')}
+                          </td>
+                        )
+                      })}
                       <td className="px-4 py-3"><span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ring-1 ${STATUS_COLORS[it.status] || 'bg-slate-100 text-slate-600 ring-slate-300'}`}>{it.status}</span></td>
                       <td className="px-4 py-3 text-center font-semibold text-slate-700">{lc}</td>
                       <td className="px-4 py-3">

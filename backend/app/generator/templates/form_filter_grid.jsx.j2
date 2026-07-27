@@ -92,8 +92,8 @@ const _recordApi = _INSERT_MODE === 'TARGET'
 
 // ─── Grid theme — baked in at generation time ─────────────────────────────────
 const _PRIMARY   = '{{ table.primary_color }}'
-const _HS        = '{{ table.header_style }}'
-const _GRAD_FROM = '{{ table.header_color_2 or "" }}' || '#1e2044'
+const _HS: string        = '{{ table.header_style }}'
+const _GRAD_FROM: string = '{{ table.header_color_2 or "#1e2044" }}'
 const _RADIUS    = { sharp: '0px', rounded: '0.5rem', pill: '1rem' }['{{ table.border_radius }}'] || '0.5rem'
 const _ZEBRA     = {{ 'true' if table.list_zebra else 'false' }}
 const _HEADER_STYLE = _HS === 'solid'
@@ -146,7 +146,7 @@ function ToastContainer({ toasts, onRemove }) {
   )
 }
 
-export function {{ class_name }}ListPageBase({ extraFilters, extraActions }) {
+export function {{ class_name }}ListPageBase({ extraFilters, extraActions }: any) {
   const _ROUTE        = GENERATED_ROUTES.find(r => r.table_code === '{{ table.table_code }}')
   const _DISPLAY_NAME = _ROUTE?.display_name || '{{ table.display_name }}'
 
@@ -273,7 +273,7 @@ export function {{ class_name }}ListPageBase({ extraFilters, extraActions }) {
   // Run code snippets (computed fields) on every form change
   useEffect(() => {
     if (!modalOpen) return
-    const updates = {}
+    const updates: any = {}
     Object.values(FIELD_CONFIG).forEach(cfg => {
       if (!cfg.codeSnippet) return
       try {
@@ -288,8 +288,8 @@ export function {{ class_name }}ListPageBase({ extraFilters, extraActions }) {
   // LOV auto-fill when a master dropdown is selected
   const handleLovSelect = (fieldCode, selectedItem) => {
     const mapping = FIELD_CONFIG[fieldCode]?.lovMapping || {}
-    const updates = {}
-    Object.entries(mapping).forEach(([srcCol, tgtField]) => {
+    const updates: any = {}
+    Object.entries(mapping).forEach(([srcCol, tgtField]: [string, any]) => {
       if (selectedItem[srcCol] !== undefined && FIELD_CONFIG[tgtField]) updates[tgtField] = selectedItem[srcCol]
     })
     if (Object.keys(updates).length > 0) setForm(f => ({ ...f, ...updates }))
@@ -342,16 +342,16 @@ export function {{ class_name }}ListPageBase({ extraFilters, extraActions }) {
   }
 
   const saveMutation = useMutation({
-    mutationFn: (payload) => editingId
+    mutationFn: (payload: any) => editingId
       ? _recordApi.update(editingId, payload)
       : _recordApi.create(payload),
     onSuccess: () => {
-      qc.invalidateQueries(['{{ table.table_code }}'])
+      qc.invalidateQueries({ queryKey: ['{{ table.table_code }}'] })
       refetch()
       toast(editingId ? 'Record updated successfully' : 'Record created successfully', 'success')
       closeModal()
     },
-    onError: (e) => toast(apiErr(e), 'error'),
+    onError: (e: any) => toast(apiErr(e), 'error'),
   })
 
   const handleSave = () => {
@@ -362,9 +362,9 @@ export function {{ class_name }}ListPageBase({ extraFilters, extraActions }) {
   }
 
   const deleteMutation = useMutation({
-    mutationFn: (id) => client.delete(`/forms/${_INSERT_KEBAB}/records/${id}`),
-    onSuccess: () => { qc.invalidateQueries(['{{ table.table_code }}']); refetch(); toast('Record deleted', 'success') },
-    onError: (e) => toast(apiErr(e, 'Delete failed. Only DRAFT/RETURNED records can be deleted.'), 'error'),
+    mutationFn: (id: any) => client.delete(`/forms/${_INSERT_KEBAB}/records/${id}`),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['{{ table.table_code }}'] }); refetch(); toast('Record deleted', 'success') },
+    onError: (e: any) => toast(apiErr(e, 'Delete failed. Only DRAFT/RETURNED records can be deleted.'), 'error'),
   })
 
   const saving = saveMutation.isPending

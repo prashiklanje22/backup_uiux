@@ -36,6 +36,9 @@ class Form{{ class_name }}_{{ grp.model_suffix }}(Base):
 {% if grp.has_status and 'status' not in ns.seen %}
     status: Mapped[str] = mapped_column(String(30), default="DRAFT")
 {% endif %}
+{% if grp.has_parent_id and 'parent_id' not in ns.seen %}
+    parent_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+{% endif %}
 {% if 'tenant_id' not in ns.seen %}
     tenant_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
 {% endif %}

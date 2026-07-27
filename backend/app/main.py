@@ -326,6 +326,8 @@ ON CONFLICT DO NOTHING""",
             "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS link_columns JSONB",
             # BATCH_GRID: single self-referencing batch+lines form config
             "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS batch_config JSONB",
+            # HEAD_LINES: N child collections + per-line nested sub-tables (multi-child engine)
+            "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS child_collections JSONB",
             # Per-value counter buckets append the resolved custom value to period_key
             "ALTER TABLE doc_series_counter ALTER COLUMN period_key TYPE VARCHAR(80)",
             # ── Access-Control history (dedicated audit trail) ───────────────────
@@ -368,6 +370,103 @@ ON CONFLICT DO NOTHING""",
                 office_id   INTEGER NOT NULL REFERENCES offices(id) ON DELETE CASCADE,
                 assigned_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
                 CONSTRAINT uq_user_office UNIQUE (user_id, office_id)
+            )""",
+            # ── Budget module: control-rule alignment + ledger (plan §5.1 / B1) ──
+            # 1) reserved_amount on the balance snapshot (§5.1#1) — available subtracts it
+            "ALTER TABLE tb_budget_balance_snapshots ADD COLUMN IF NOT EXISTS reserved_amount NUMERIC(18,2) DEFAULT 0",
+            # 5) atomic upsert key for the snapshot (§5.1#5) — enables ON CONFLICT / FOR UPDATE
+            "ALTER TABLE tb_budget_balance_snapshots ADD CONSTRAINT uq_snapshot_key UNIQUE (financial_year_id, account_head_id, office_id, department_id)",
+            # snapshot is a denormalized ledger key (office/dept use 0 = "all/none") — drop strict FKs
+            "ALTER TABLE tb_budget_balance_snapshots DROP CONSTRAINT IF EXISTS fk_tb_budget_balance_snapshots_office_id",
+            "ALTER TABLE tb_budget_balance_snapshots DROP CONSTRAINT IF EXISTS fk_tb_budget_balance_snapshots_department_id",
+            # available_balance is GENERATED — redefine it to include opening_provision AND reserved_amount (§5.1#1)
+            "ALTER TABLE tb_budget_balance_snapshots DROP COLUMN IF EXISTS available_balance",
+            """ALTER TABLE tb_budget_balance_snapshots ADD COLUMN available_balance NUMERIC(18,2)
+                GENERATED ALWAYS AS (opening_provision + total_allocation + supplementary_addition
+                + reappropriation_in - reappropriation_out - surrendered_amount
+                - committed_amount - expenditure_amount - reserved_amount) STORED""",
+            # append-only ledger movement log (the audit trail the snapshot lacks)
+            """CREATE TABLE IF NOT EXISTS tb_budget_ledger_entries (
+                id BIGSERIAL PRIMARY KEY, tenant_id INT, entity_id INT, branch_id INT,
+                financial_year_id INT NOT NULL, account_head_id INT NOT NULL, office_id INT, department_id INT,
+                txn_type VARCHAR(30) NOT NULL,
+                source_module VARCHAR(30), source_table VARCHAR(60), source_record_id BIGINT,
+                amount NUMERIC(18,2) NOT NULL, direction SMALLINT NOT NULL,
+                balance_after NUMERIC(18,2), remarks TEXT,
+                created_at TIMESTAMP WITH TIME ZONE DEFAULT now(), created_by INT
+            )""",
+            "CREATE INDEX IF NOT EXISTS ix_ledger_key ON tb_budget_ledger_entries(financial_year_id, account_head_id, office_id)",
+            # BATCH_GRID header/line columns on the 3 header-lines budget forms (plan B1 #6, Option A)
+            "ALTER TABLE tb_budget_estimates ADD COLUMN IF NOT EXISTS parent_id BIGINT",
+            "ALTER TABLE tb_budget_estimates ADD COLUMN IF NOT EXISTS object_head_id INTEGER",
+            "ALTER TABLE tb_budget_estimates ADD COLUMN IF NOT EXISTS line_sequence INTEGER",
+            "ALTER TABLE tb_budget_allocations ADD COLUMN IF NOT EXISTS parent_id BIGINT",
+            "ALTER TABLE tb_budget_allocations ADD COLUMN IF NOT EXISTS line_sequence INTEGER",
+            "ALTER TABLE tb_budget_distributions ADD COLUMN IF NOT EXISTS parent_id BIGINT",
+            "ALTER TABLE tb_budget_distributions ADD COLUMN IF NOT EXISTS line_sequence INTEGER",
+            # Workflow `status` column required by the generated routers/models (list stats,
+            # M.status filter, workflow transitions) — the tb_ tables ship with submission_status/
+            # approval_status, not `status`; add it (generator emits model `status` when present).
+            "ALTER TABLE tb_budget_estimates ADD COLUMN IF NOT EXISTS status VARCHAR(30) DEFAULT 'DRAFT'",
+            "ALTER TABLE tb_budget_allocations ADD COLUMN IF NOT EXISTS status VARCHAR(30) DEFAULT 'DRAFT'",
+            "ALTER TABLE tb_budget_distributions ADD COLUMN IF NOT EXISTS status VARCHAR(30) DEFAULT 'DRAFT'",
+            "ALTER TABLE tb_budget_reappropriations ADD COLUMN IF NOT EXISTS status VARCHAR(30) DEFAULT 'DRAFT'",
+            "ALTER TABLE tb_budget_surrenders ADD COLUMN IF NOT EXISTS status VARCHAR(30) DEFAULT 'DRAFT'",
+            "ALTER TABLE tb_budget_supplementary_requests ADD COLUMN IF NOT EXISTS status VARCHAR(30) DEFAULT 'DRAFT'",
+            "ALTER TABLE tb_budget_control_rules ADD COLUMN IF NOT EXISTS status VARCHAR(30) DEFAULT 'DRAFT'",
+            "ALTER TABLE tb_budget_freeze_periods ADD COLUMN IF NOT EXISTS status VARCHAR(30) DEFAULT 'DRAFT'",
+            "ALTER TABLE tb_budget_override_requests ADD COLUMN IF NOT EXISTS status VARCHAR(30) DEFAULT 'DRAFT'",
+            # Doc-series number is stamped AFTER insert (like record_number) → its target column
+            # must be nullable, else the initial insert fails the NOT NULL constraint.
+            "ALTER TABLE tb_budget_estimates ALTER COLUMN estimate_number DROP NOT NULL",
+            "ALTER TABLE tb_budget_allocations ALTER COLUMN allocation_number DROP NOT NULL",
+            "ALTER TABLE tb_budget_distributions ALTER COLUMN distribution_number DROP NOT NULL",
+            "ALTER TABLE tb_budget_reappropriations ALTER COLUMN proposal_number DROP NOT NULL",
+            "ALTER TABLE tb_budget_surrenders ALTER COLUMN surrender_number DROP NOT NULL",
+            "ALTER TABLE tb_budget_supplementary_requests ALTER COLUMN proposal_number DROP NOT NULL",
+            "ALTER TABLE tb_budget_freeze_periods ALTER COLUMN freeze_request_number DROP NOT NULL",
+            "ALTER TABLE tb_budget_override_requests ALTER COLUMN override_request_number DROP NOT NULL",
+            # BATCH_GRID estimate: line-only columns must be nullable so a batch HEAD row can exist.
+            "ALTER TABLE tb_budget_estimates ALTER COLUMN account_head_id DROP NOT NULL",
+            "ALTER TABLE tb_budget_estimates ALTER COLUMN proposed_estimate DROP NOT NULL",
+            # NOT-NULL-vs-optional sweep: columns the form marks optional (or system-populates) but
+            # the physical column was NOT NULL with no default → blocked create. Make them nullable
+            # so form ↔ column agree (available_balance is fetched from the ledger, not user-entered).
+            "ALTER TABLE tb_budget_allocations ALTER COLUMN source_authority DROP NOT NULL",
+            "ALTER TABLE tb_budget_allocations ALTER COLUMN receiving_department_id DROP NOT NULL",
+            "ALTER TABLE tb_budget_reappropriations ALTER COLUMN available_balance DROP NOT NULL",
+            "ALTER TABLE tb_budget_surrenders ALTER COLUMN available_balance DROP NOT NULL",
+            "ALTER TABLE tb_budget_freeze_periods ALTER COLUMN period_start DROP NOT NULL",
+            "ALTER TABLE tb_budget_freeze_periods ALTER COLUMN period_end DROP NOT NULL",
+            # Allocation is made against an APPROVED budget estimate (FORM ref, lookup defaults to APPROVED).
+            "ALTER TABLE tb_budget_allocations ADD COLUMN IF NOT EXISTS budget_estimate_id BIGINT",
+            # BATCH_GRID line-source: hold the estimate line data seeded onto allocation lines
+            "ALTER TABLE tb_budget_allocations ADD COLUMN IF NOT EXISTS object_head_id INTEGER",
+            "ALTER TABLE tb_budget_allocations ADD COLUMN IF NOT EXISTS proposed_estimate_ref NUMERIC(18,2)",
+            # Allocation is BATCH_GRID → head rows carry no line fields, so line cols must be nullable
+            "ALTER TABLE tb_budget_allocations ALTER COLUMN account_head_id DROP NOT NULL",
+            "ALTER TABLE tb_budget_allocations ALTER COLUMN total_allocation DROP NOT NULL",
+            # Distribution as BATCH_GRID sourced from approved allocation lines (line_source)
+            "ALTER TABLE tb_budget_distributions ADD COLUMN IF NOT EXISTS financial_year_id INTEGER",
+            "ALTER TABLE tb_budget_distributions ADD COLUMN IF NOT EXISTS department_id INTEGER",
+            "ALTER TABLE tb_budget_distributions ADD COLUMN IF NOT EXISTS account_head_id INTEGER",
+            "ALTER TABLE tb_budget_distributions ADD COLUMN IF NOT EXISTS object_head_id INTEGER",
+            "ALTER TABLE tb_budget_distributions ADD COLUMN IF NOT EXISTS allocated_amount_ref NUMERIC(18,2)",
+            "ALTER TABLE tb_budget_distributions ALTER COLUMN parent_allocation_id DROP NOT NULL",
+            "ALTER TABLE tb_budget_distributions ALTER COLUMN receiving_office_id DROP NOT NULL",
+            "ALTER TABLE tb_budget_distributions ALTER COLUMN amount_distributed DROP NOT NULL",
+            # Budget Control Override Request (9th form, plan §5.1#2) — release path for HARD_STOP
+            """CREATE TABLE IF NOT EXISTS tb_budget_override_requests (
+                id BIGSERIAL PRIMARY KEY, tenant_id INT, entity_id INT, branch_id INT, is_active BOOLEAN DEFAULT TRUE,
+                override_request_number VARCHAR(50),
+                blocked_form_code VARCHAR(60), blocked_record_id BIGINT, transaction_reference VARCHAR(100),
+                financial_year_id INT, account_head_id INT, office_id INT,
+                shortfall_amount NUMERIC(18,2), override_type_id INT, justification TEXT, expiry_date DATE,
+                submission_status VARCHAR(20) DEFAULT 'DRAFT', submitted_at TIMESTAMP WITH TIME ZONE,
+                approved_at TIMESTAMP WITH TIME ZONE, approved_by INT, workflow_remarks TEXT,
+                is_locked BOOLEAN DEFAULT FALSE, version_number INT DEFAULT 1,
+                created_at TIMESTAMP WITH TIME ZONE DEFAULT now(), updated_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+                created_by INT, updated_by INT
             )""",
         ]
         for sql in migrations:
@@ -618,7 +717,9 @@ from app.routers.doc_series_router import router as doc_series_router
 from app.routers.deploy_router import router as deploy_router
 from app.routers.code_master_router import router as code_master_router
 from app.routers.audit_admin_router import router as audit_admin_router
+from app.routers.budget_control_router import router as budget_control_router
 app.include_router(auth_router, prefix="/api")
+app.include_router(budget_control_router, prefix="/api")
 app.include_router(admin_router, prefix="/api")
 app.include_router(masters_router, prefix="/api")
 app.include_router(master_crud_router, prefix="/api")

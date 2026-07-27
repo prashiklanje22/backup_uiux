@@ -8,12 +8,28 @@ renders templates, and writes rows to notif_outbox.
 from __future__ import annotations
 import time
 import logging
+from decimal import Decimal
+from datetime import date, datetime
 from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, text
 from app.models.notification_models import CfgNotificationRule, NotifOutbox
 
 logger = logging.getLogger(__name__)
+
+
+def _json_safe(obj):
+    """Recursively convert a payload into JSON-serializable values so it can be
+    stored in the notif_outbox.metadata JSONB column (Decimals/dates → primitives)."""
+    if isinstance(obj, dict):
+        return {k: _json_safe(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_json_safe(v) for v in obj]
+    if isinstance(obj, Decimal):
+        return float(obj)
+    if isinstance(obj, (datetime, date)):
+        return obj.isoformat()
+    return obj
 
 # TTL-based in-process cache — cleared via clear_rules_cache() when admin edits rules
 _rules_cache: dict[str, tuple[list, float]] = {}
@@ -53,7 +69,7 @@ async def fire_event(
                     user_id=uid,
                     title=rendered["title"],
                     body=rendered["body"],
-                    notif_metadata=payload,
+                    notif_metadata=_json_safe(payload),
                     status="PENDING",
                     tenant_id=tenant_id,
                 ))
@@ -156,6 +172,11 @@ def _render_template(rule: CfgNotificationRule, payload: dict) -> dict:
         display = str(val) if val is not None else ""
         body    = body.replace(token, display)
         subject = subject.replace(token, display)
+
+    # Drop any tokens the payload didn't provide, so the reader never sees raw {{placeholders}}
+    import re as _re
+    body    = _re.sub(r"\{\{[^}]+\}\}", "", body).strip()
+    subject = _re.sub(r"\{\{[^}]+\}\}", "", subject).strip()
 
     return {"title": subject, "body": body}
 

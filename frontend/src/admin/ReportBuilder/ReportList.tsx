@@ -170,7 +170,7 @@ export default function ReportList() {
   const qc = useQueryClient()
   const [search,       setSearch]       = useState('')
   const [typeFilter,   setTypeFilter]   = useState('ALL')
-  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deleteTarget, setDeleteTarget] = useState<any>(null)
   const [deleting,     setDeleting]     = useState(false)
 
   const { data: reports = [], isLoading } = useQuery({
@@ -198,7 +198,7 @@ export default function ReportList() {
     }
   }
 
-  const filtered = useMemo(() => {
+  const filtered = useMemo<any>(() => {
     let list = reports
     if (search.trim()) {
       const q = search.toLowerCase()

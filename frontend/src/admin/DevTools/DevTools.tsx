@@ -60,7 +60,7 @@ function RestartCard({
   const [phase,   setPhase]   = useState('idle')   // idle | calling | waiting | online | error
   const [secs,    setSecs]    = useState(0)
   const [errMsg,  setErrMsg]  = useState('')
-  const pollRef               = useRef(null)
+  const pollRef               = useRef<any>(null)
 
   useEffect(() => () => clearTimeout(pollRef.current), [])
 
@@ -160,7 +160,7 @@ function RestartCard({
 
 function ActionCard({ icon: Icon, iconBg, title, description, buttonLabel, buttonColor, onRun, dangerous }: any) {
   const [status, setStatus]   = useState('idle')
-  const [result, setResult]   = useState(null)
+  const [result, setResult]   = useState<any>(null)
 
   async function run() {
     if (dangerous && !window.confirm(`⚠️ ${title}\n\nThis will WIPE existing data. Continue?`)) return

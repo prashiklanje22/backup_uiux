@@ -149,7 +149,7 @@ function DeleteConfirmModal({ dashboard, onClose, onConfirm, deleting }) {
 // ─── Roles Modal (assign which roles see this dashboard) ──────────────────────
 
 function RolesModal({ dashboard, roles, onClose, onSave, saving }) {
-  const [selected, setSelected] = useState(() => new Set(dashboard.role_codes || []))
+  const [selected, setSelected] = useState<any>(() => new Set(dashboard.role_codes || []))
   const toggle = (code) =>
     setSelected(prev => {
       const next = new Set(prev)
@@ -365,11 +365,11 @@ export default function DashboardList() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [showCreate, setShowCreate] = useState(false)
-  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deleteTarget, setDeleteTarget] = useState<any>(null)
   const [deleting, setDeleting] = useState(false)
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('all')
-  const [rolesTarget, setRolesTarget] = useState(null)
+  const [rolesTarget, setRolesTarget] = useState<any>(null)
   const [savingRoles, setSavingRoles] = useState(false)
 
   const { data: dashboards = [], isLoading } = useQuery({
@@ -438,7 +438,7 @@ export default function DashboardList() {
     }
   }
 
-  const filtered = useMemo(() => {
+  const filtered = useMemo<any>(() => {
     let list = dashboards
     if (search.trim()) {
       const q = search.toLowerCase()

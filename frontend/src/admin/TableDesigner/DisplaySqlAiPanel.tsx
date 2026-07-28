@@ -39,11 +39,11 @@ function AiAvatar() {
 }
 
 export default function DisplaySqlAiPanel({ tableCode, currentSql, onInsert, onClose }) {
-  const [messages, setMessages]   = useState([])
+  const [messages, setMessages]   = useState<any[]>([])
   const [input, setInput]         = useState('')
   const [isLoading, setIsLoading] = useState(false)
-  const bottomRef                 = useRef(null)
-  const inputRef                  = useRef(null)
+  const bottomRef                 = useRef<any>(null)
+  const inputRef                  = useRef<any>(null)
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })

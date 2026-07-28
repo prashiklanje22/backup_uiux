@@ -29,8 +29,8 @@ export interface SearchableDropdownProps {
 
 export default function SearchableDropdown({
   value,
-  onChange,
-  fetchUrl,
+  onChange = () => {},
+  fetchUrl = "",
   placeholder = 'Search…',
   disabled = false,
   normaliseItems,   // optional: (rawItems) => [{id, display}]
@@ -39,17 +39,17 @@ export default function SearchableDropdown({
 }: SearchableDropdownProps) {
   const [open, setOpen]           = useState(false)
   const [query, setQuery]         = useState('')
-  const [options, setOptions]     = useState([])
+  const [options, setOptions]     = useState<any[]>([])
   const [loading, setLoading]     = useState(false)
   const [displayText, setDisplay] = useState('')
-  const containerRef              = useRef(null)
-  const triggerRef                = useRef(null)
-  const panelRef                  = useRef(null)
-  const inputRef                  = useRef(null)
-  const debounceRef               = useRef(null)
-  const allOptionsRef             = useRef([])   // full unfiltered list cached after first open
+  const containerRef              = useRef<any>(null)
+  const triggerRef                = useRef<any>(null)
+  const panelRef                  = useRef<any>(null)
+  const inputRef                  = useRef<any>(null)
+  const debounceRef               = useRef<any>(null)
+  const allOptionsRef             = useRef<any[]>([])   // full unfiltered list cached after first open
   const hasFullListRef            = useRef(false) // true once we've fetched without a q param
-  const [pos, setPos]             = useState(null)  // { left, top?, bottom?, width } — fixed, viewport-clamped
+  const [pos, setPos]             = useState<any>(null)  // { left, top?, bottom?, width } — fixed, viewport-clamped
 
   // Position the panel in the viewport (portalled to <body> so it's never clipped by an
   // ancestor with overflow:hidden, and never wider-than / off the screen).

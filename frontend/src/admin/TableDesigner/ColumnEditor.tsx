@@ -102,8 +102,8 @@ const SUB_WIDTH_PRESETS = [
 ]
 
 export default function ColumnEditor({ column, tableCode, formType, existingColumns, sourceType, formSourceTables, onSave, onClose }) {
-  const [form, setForm] = useState(EMPTY)
-  const [staticRows, setStaticRows] = useState([])   // [{value, label}] for STATIC type
+  const [form, setForm] = useState<any>(EMPTY)
+  const [staticRows, setStaticRows] = useState<any[]>([])   // [{value, label}] for STATIC type
   const [libraryKey, setLibraryKey] = useState('')   // reset selector after apply
   const [libSearch, setLibSearch] = useState('')
   const [srcTableSel, setSrcTableSel] = useState('') // selected source table in TABLE mode
@@ -246,7 +246,7 @@ export default function ColumnEditor({ column, tableCode, formType, existingColu
   const handleSave = () => {
     if (!form.column_code.trim()) return alert('Column code is required')
     if (!form.column_label.trim()) return alert('Column label is required')
-    let payload = { ...form }
+    let payload: any = { ...form }
     if (form.ref_type === 'STATIC') {
       const validRows = staticRows.filter(r => r.value.trim() || r.label.trim())
       payload.static_options = validRows.length > 0 ? validRows : null

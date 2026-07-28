@@ -23,7 +23,7 @@ const VARIANT_LABELS = {
 {% endfor %}
 }
 {% else %}
-const VARIANT_FIXED = {}
+const VARIANT_FIXED: any = {}
 {% endif %}
 
 // ─── Column metadata (used by FieldRenderer) ─────────────────────────────────
@@ -67,8 +67,8 @@ const SECTIONS = {{ ordered_sections | tojson }}
 // ─── Composite group slot builder ─────────────────────────────────────────────
 // Groups columns that share a group_code into a single row-slot; ungrouped
 // columns get their own slot. Preserves the column order_index ordering.
-const _buildSlots = (fields) => {
-  const slots = [], seen = {}
+const _buildSlots = (fields: any[]) => {
+  const slots: any[] = [], seen: any = {}
   fields.forEach(f => {
     if (!f.groupCode) { slots.push({ isGroup: false, cfg: f }); return }
     if (!seen[f.groupCode]) {
@@ -163,7 +163,7 @@ const ACTION_STYLE = {
 
 // ─── Toast ───────────────────────────────────────────────────────────────────────────────────
 function useToast() {
-  const [toasts, setToasts] = useState([])
+  const [toasts, setToasts] = useState<any[]>([])
   const show = useCallback((message, type = 'success', duration = 4000) => {
     const id = Date.now() + Math.random()
     setToasts(prev => [...prev, { id, message, type }])
@@ -220,13 +220,13 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
 
   const { toasts, show: toast, remove: removeToast } = useToast()
 
-  const [form, setForm]             = useState({})
-  const [errors, setErrors]         = useState({})
+  const [form, setForm]             = useState<any>({})
+  const [errors, setErrors]         = useState<any>({})
   const [lockedFields, setLocked]   = useState(new Set())
   const [actionRemarks, setRemarks] = useState('')
-  const [showActionModal, setModal] = useState(null)
-  const [collapsed, setCollapsed]   = useState({})
-  const [pendingDocs, setPendingDocs] = useState({})
+  const [showActionModal, setModal] = useState<any>(null)
+  const [collapsed, setCollapsed]   = useState<any>({})
+  const [pendingDocs, setPendingDocs] = useState<any>({})
   const pendingDocsRef = useRef({})
   const [docStatus, setDocStatus] = useState({ ok: true, missing: 0, names: [] })
   useEffect(() => { pendingDocsRef.current = pendingDocs }, [pendingDocs])
@@ -241,10 +241,10 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
     queryFn: () => client.get('/field-config/tables/{{ table.table_code }}/dependencies').then(r => r.data),
     staleTime: Infinity,
   })
-  const cascadeRules = useMemo(() => allDepRules.filter(d => d.action === 'CASCADE_FILTER'), [allDepRules])
+  const cascadeRules = useMemo<any>(() => allDepRules.filter(d => d.action === 'CASCADE_FILTER'), [allDepRules])
 
   // ── Reactive HIDE / SHOW / LOCK from dep rules ───────────────────────────
-  const hiddenFields = useMemo(() => {
+  const hiddenFields = useMemo<any>(() => {
     const h = new Set()
     allDepRules.forEach(r => {
       const val = form[r.source_column]
@@ -255,7 +255,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
     return h
   }, [allDepRules, form])
 
-  const depLockedFields = useMemo(() => {
+  const depLockedFields = useMemo<any>(() => {
     const s = new Set()
     allDepRules.forEach(r => {
       if (r.action !== 'LOCK') return
@@ -366,7 +366,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
   // Apply static defaultValue fields when creating a new record
   useEffect(() => {
     if (!isNew) return
-    const defaults = {}
+    const defaults: any = {}
     Object.values(FIELD_CONFIG).forEach(cfg => {
       if (cfg.defaultValue != null && form[cfg.code] == null) defaults[cfg.code] = cfg.defaultValue
     })
@@ -376,7 +376,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
   // Apply DEFAULT_DATE values when creating a new record (runs once when rules load)
   useEffect(() => {
     if (!isNew || !rules.length) return
-    const defaults = {}
+    const defaults: any = {}
     Object.values(FIELD_CONFIG).forEach(cfg => {
       if (cfg.dataType !== 'DATE') return
       const def = getDateDefault(cfg.code)

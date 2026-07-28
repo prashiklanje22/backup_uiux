@@ -296,21 +296,21 @@ export default function AuditTrailAdmin() {
     onError: () => toast.error('Failed to save'),
   })
 
-  const configMap = useMemo(() => {
-    const m = {}
+  const configMap = useMemo<any>(() => {
+    const m: any = {}
     configs.forEach(c => { m[c.table_code] = c })
     return m
   }, [configs])
 
   // Modules derived from the forms themselves (kept aligned to Form Designer)
-  const modules = useMemo(() =>
+  const modules = useMemo<any>(() =>
     [...new Set(tables.map(t => t.module_code).filter(Boolean))].sort(),
   [tables])
-  const moduleOptions = useMemo(() =>
+  const moduleOptions = useMemo<any>(() =>
     [{ value: '', label: 'All modules' }, ...modules.map(m => ({ value: m, label: m }))],
   [modules])
 
-  const filteredForms = useMemo(() => {
+  const filteredForms = useMemo<any>(() => {
     const q = search.toLowerCase()
     return tables.filter(t =>
       (!configModule || t.module_code === configModule) &&
@@ -319,7 +319,7 @@ export default function AuditTrailAdmin() {
   }, [tables, search, configModule])
 
   // Forms available in the activity filter — narrowed to the chosen module
-  const activityForms = useMemo(() =>
+  const activityForms = useMemo<any>(() =>
     logFilter.module_code ? tables.filter(t => t.module_code === logFilter.module_code) : tables,
   [tables, logFilter.module_code])
 

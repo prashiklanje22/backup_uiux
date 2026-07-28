@@ -110,7 +110,7 @@ const _searchBtnStyle = _SEARCH_STYLE === 'outline'
 
 // ─── Toast ────────────────────────────────────────────────────────────────────
 function useToast() {
-  const [toasts, setToasts] = useState([])
+  const [toasts, setToasts] = useState<any[]>([])
   const show = useCallback((message, type = 'success', duration = 4000) => {
     const id = Date.now() + Math.random()
     setToasts(prev => [...prev, { id, message, type }])
@@ -156,11 +156,11 @@ export function {{ class_name }}ListPageBase({ extraFilters, extraActions }: any
   const [page, setPage]                 = useState(1)
   const [search, setSearch]             = useState('')
   const [statusFilter, setStatusFilter] = useState('')
-  const [activeFilters, setActiveFilters]   = useState({})   // current input values
-  const [appliedFilters, setAppliedFilters] = useState({})   // values sent to the query
+  const [activeFilters, setActiveFilters]   = useState<any>({})   // current input values
+  const [appliedFilters, setAppliedFilters] = useState<any>({})   // values sent to the query
   const [appliedSearch, setAppliedSearch]   = useState('')
   const [hasSearched, setHasSearched]   = useState(_EMPTY_STATE === 'SHOW_ALL')
-  const [sortCol, setSortCol]           = useState(null)
+  const [sortCol, setSortCol]           = useState<any>(null)
   const [sortDir, setSortDir]           = useState('asc')
 
   const toggleSort = col => { if (sortCol === col) setSortDir(d => d === 'asc' ? 'desc' : 'asc'); else { setSortCol(col); setSortDir('asc') } }
@@ -254,9 +254,9 @@ export function {{ class_name }}ListPageBase({ extraFilters, extraActions }: any
 
   // ── Add / Edit modal state ────────────────────────────────────────────────
   const [modalOpen, setModalOpen]   = useState(false)
-  const [editingId, setEditingId]   = useState(null)
-  const [form, setForm]             = useState({})
-  const [errors, setErrors]         = useState({})
+  const [editingId, setEditingId]   = useState<any>(null)
+  const [form, setForm]             = useState<any>({})
+  const [errors, setErrors]         = useState<any>({})
   const [lockedFields, setLocked]   = useState(new Set())
 
   const { validateAll, getDateConstraints, getDateDefault, rules } = useFormValidation('{{ table.table_code }}', FIELD_CONFIG)
@@ -300,7 +300,7 @@ export function {{ class_name }}ListPageBase({ extraFilters, extraActions }: any
     setEditingId(null)
     setErrors({})
     // Apply DATE defaults for new records
-    const defaults = {}
+    const defaults: any = {}
     Object.values(FIELD_CONFIG).forEach(cfg => {
       if (cfg.dataType !== 'DATE') return
       const def = getDateDefault(cfg.code)

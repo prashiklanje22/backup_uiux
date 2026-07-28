@@ -58,7 +58,7 @@ export interface FieldRendererProps {
 export default function FieldRenderer({
   config,
   value,
-  onChange,
+  onChange = () => {},
   error,
   disabled = false,
   onFormRefSelected,
@@ -71,7 +71,7 @@ export default function FieldRenderer({
   labelPosition = 'top',
   icon = null,
 }: FieldRendererProps) {
-  const { user } = useAuth() || {}
+  const { user } = (useAuth() || {}) as any
   const { dataType, refType, refTarget, refFilter, refDisplayFields, staticOptions, isMultiSelect, lookupLimit, uiWidget } = config
   // Widget types set directly as data_type take precedence; ui_widget is a legacy fallback
   const WIDGET_TYPES = new Set(['EMAIL','MOBILE','URL','PASSWORD','COLOR','DATETIME','TIME','RANGE','TOGGLE','RADIO','CHECKBOX'])
@@ -248,7 +248,7 @@ export default function FieldRenderer({
     const _casList = Array.isArray(config.refConfig?.cascade) ? config.refConfig.cascade : null
     let _casParam = '', _casWait = false
     if (_casList) {
-      const _pairs = []
+      const _pairs: any[] = []
       for (const _c of _casList) {
         const _v = formValues?.[_c.from]
         if (_v === undefined || _v === null || _v === '') { _casWait = true; break }
@@ -326,7 +326,7 @@ export default function FieldRenderer({
     const { lookup_code, param_mappings = [] } = config.refConfig
     const qParams = new URLSearchParams()
     param_mappings.forEach(({ param, source, source_value }) => {
-      let val = null
+      let val: any = null
       if (source === 'form_field')   val = formValues?.[source_value]
       if (source === 'current_user') val = user?.[source_value]
       if (source === 'fixed')        val = source_value

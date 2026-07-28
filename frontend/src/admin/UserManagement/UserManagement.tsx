@@ -387,9 +387,9 @@ function PasswordModal({ user, onClose }) {
 export default function UserManagement() {
   const qc = useQueryClient()
   const [search, setSearch]       = useState('')
-  const [editUser, setEditUser]   = useState(null)   // null=closed, false=new, obj=edit
-  const [roleUser, setRoleUser]   = useState(null)
-  const [pwdUser, setPwdUser]     = useState(null)
+  const [editUser, setEditUser]   = useState<any>(null)   // null=closed, false=new, obj=edit
+  const [roleUser, setRoleUser]   = useState<any>(null)
+  const [pwdUser, setPwdUser]     = useState<any>(null)
 
   const { data: users = [], isLoading } = useQuery({
     queryKey: ['users'],

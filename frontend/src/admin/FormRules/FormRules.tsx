@@ -56,10 +56,10 @@ function inferModule(displayName) {
 
 // ── Procedure Builder ─────────────────────────────────────────────────────────
 function ProcedureBuilder({ formCode, initialSql, onChange }) {
-  const [selectedProcId, setSelectedProcId] = useState(null)
-  const [mappings, setMappings]             = useState({})
+  const [selectedProcId, setSelectedProcId] = useState<any>(null)
+  const [mappings, setMappings]             = useState<any>({})
   const [loadingParams, setLoadingParams]   = useState(false)
-  const [params, setParams]                 = useState([])
+  const [params, setParams]                 = useState<any[]>([])
 
   const { data: procedures = [] } = useQuery({ queryKey: ['procedures'], queryFn: api.procedures })
   const { data: formCols = [] }   = useQuery({ queryKey: ['form-cols', formCode], queryFn: () => api.formCols(formCode), enabled: !!formCode })
@@ -77,7 +77,7 @@ function ProcedureBuilder({ formCode, initialSql, onChange }) {
     setLoadingParams(true)
     api.params(selectedProcId).then(p => {
       setParams(p)
-      const newMappings = {}
+      const newMappings: any = {}
       p.forEach(param => {
         const bare = param.name.replace(/^p_/, '')
         const match = formCols.find(c => c.column_code === bare || c.column_code === param.name)
@@ -207,7 +207,7 @@ function ProcedureBuilder({ formCode, initialSql, onChange }) {
 // ── Rule Editor ───────────────────────────────────────────────────────────────
 function RuleEditor({ rule, formCode, onSave, onCancel }: any) {
   const [form, setForm] = useState(rule ? { ...rule } : { ...BLANK_RULE, form_code: formCode })
-  const [mode, setMode] = useState(() => {
+  const [mode, setMode] = useState<any>(() => {
     if (!rule?.sql) return 'builder'
     return rule.sql.trim().toUpperCase().startsWith('CALL') ? 'builder' : 'raw'
   })
@@ -468,12 +468,12 @@ function FormPicker({ forms, activeFormCode, onSelect }) {
   const modLabel = (f) => f.module_name || inferModule(f.display_name)
 
   // Distinct module list for the filter dropdown
-  const moduleOptions = useMemo(() => {
+  const moduleOptions = useMemo<any>(() => {
     const s = new Set(forms.map(modLabel))
     return ([...s] as string[]).sort((a, b) => a.localeCompare(b))
   }, [forms])
 
-  const filtered = useMemo(() => {
+  const filtered = useMemo<any>(() => {
     const q = search.trim().toLowerCase()
     return forms.filter(f => {
       if (moduleFilter && modLabel(f) !== moduleFilter) return false
@@ -483,8 +483,8 @@ function FormPicker({ forms, activeFormCode, onSelect }) {
   }, [forms, search, moduleFilter])
 
   // Group by module
-  const groups = useMemo(() => {
-    const g = {}
+  const groups = useMemo<any>(() => {
+    const g: any = {}
     filtered.forEach(f => {
       const mod = modLabel(f)
       if (!g[mod]) g[mod] = []
@@ -614,9 +614,9 @@ export default function FormRules() {
   const qc                        = useQueryClient()
 
   const [activeFormCode, setActiveFormCode] = useState(urlFormCode || '')
-  const [editing, setEditing]               = useState(null)
+  const [editing, setEditing]               = useState<any>(null)
   const [showPicker, setShowPicker]         = useState(!urlFormCode)
-  const driverRef = useRef(null)
+  const driverRef = useRef<any>(null)
 
   const { data: forms = [], isLoading: formsLoading } = useQuery({
     queryKey: ['rule-forms'],

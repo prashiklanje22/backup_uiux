@@ -13,6 +13,7 @@ from app.models.config_models import (
 )
 from app.models.history_models import GenWorkflowHistory
 from app.models.doc_models import CfgDocChecklist, DocUpload
+from app.models.doc_template_models import CfgDocTemplate
 
 __all__ = [
     "Base",
@@ -24,5 +25,5 @@ __all__ = [
     "CfgModule",
     "CfgWorkflow", "CfgWorkflowTransition",
     "CfgReport", "CfgIntegration",
-    "CfgDocChecklist", "DocUpload",
+    "CfgDocChecklist", "DocUpload", "CfgDocTemplate",
 ]

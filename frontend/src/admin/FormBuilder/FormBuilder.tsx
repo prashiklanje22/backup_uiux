@@ -301,15 +301,15 @@ function StepsManager({
   pendingSubSections, onPendingSubSectionsChange,
   stepOrder, onStepOrderChange,
 }) {
-  const [renaming,         setRenaming]         = useState(null)
+  const [renaming,         setRenaming]         = useState<any>(null)
   const [saving,           setSaving]           = useState(false)
   const [expanded,         setExpanded]         = useState(new Set())
   const [addingStep,       setAddingStep]       = useState(false)
   const [newStepName,      setNewStepName]      = useState('')
-  const [addingSubSection, setAddingSubSection] = useState(null)
+  const [addingSubSection, setAddingSubSection] = useState<any>(null)
   const [newSubSecName,    setNewSubSecName]    = useState('')
 
-  const stepsData = useMemo(() => {
+  const stepsData = useMemo<any>(() => {
     const map = new Map()
     columns.forEach(col => {
       const sn   = col.section_name || ''
@@ -871,31 +871,31 @@ function FormPreview({ columns }) {
 // ─── Main Form Builder ────────────────────────────────────────────────────────
 
 export default function FormBuilder() {
-  const { tableCode } = useParams()
+  const { tableCode } = useParams() as any
   const navigate = useNavigate()
   const qc = useQueryClient()
 
-  const [selectedField, setSelectedField] = useState(null)
-  const [draggingId, setDraggingId] = useState(null)
-  const [dragOverId, setDragOverId] = useState(null)
-  const draggingIdRef  = useRef(null)   // ref copy — readable inside functional state updaters
-  const dragOverRef    = useRef(null)   // throttle: skip setState when hovering same card
-  const dragSnapshotRef = useRef(null)  // snapshot for rollback on cancelled drag
+  const [selectedField, setSelectedField] = useState<any>(null)
+  const [draggingId, setDraggingId] = useState<any>(null)
+  const [dragOverId, setDragOverId] = useState<any>(null)
+  const draggingIdRef  = useRef<any>(null)   // ref copy — readable inside functional state updaters
+  const dragOverRef    = useRef<any>(null)   // throttle: skip setState when hovering same card
+  const dragSnapshotRef = useRef<any>(null)  // snapshot for rollback on cancelled drag
   const [preview, setPreview] = useState(false)
-  const [localColumns, setLocalColumns] = useState([])
-  const [linesLocalColumns, setLinesLocalColumns] = useState([])
+  const [localColumns, setLocalColumns] = useState<any[]>([])
+  const [linesLocalColumns, setLinesLocalColumns] = useState<any[]>([])
   const [activeTab, setActiveTab] = useState('HEAD')   // 'HEAD' | 'LINES'
-  const [saving, setSaving] = useState(null)  // column id being saved
+  const [saving, setSaving] = useState<any>(null)  // column id being saved
   const [generating, setGenerating] = useState(false)
   const [needsRegen, setNeedsRegen] = useState(false)
   const [confirmBackendOnly, setConfirmBackendOnly] = useState(false)  // true after any column move/rename
   const [newSectionName, setNewSectionName] = useState('')
   const [showAddSection, setShowAddSection] = useState(false)
-  const [extraSections, setExtraSections] = useState([])   // empty sections not yet backed by a column
-  const [sectionOrder,  setSectionOrder]  = useState([])   // explicit section display order (SINGLE forms)
-  const [pendingSteps,       setPendingSteps]       = useState([])   // wizard steps not yet backed by a column
-  const [pendingSubSections, setPendingSubSections] = useState({})   // { stepName: [subSecName, ...] }
-  const [stepOrder,          setStepOrder]          = useState([])   // explicit step display order
+  const [extraSections, setExtraSections] = useState<any[]>([])   // empty sections not yet backed by a column
+  const [sectionOrder,  setSectionOrder]  = useState<any[]>([])   // explicit section display order (SINGLE forms)
+  const [pendingSteps,       setPendingSteps]       = useState<any[]>([])   // wizard steps not yet backed by a column
+  const [pendingSubSections, setPendingSubSections] = useState<any>({})   // { stepName: [subSecName, ...] }
+  const [stepOrder,          setStepOrder]          = useState<any[]>([])   // explicit step display order
 
   // Load table metadata
   const { data: tableData, isLoading } = useQuery<any>({
@@ -916,7 +916,7 @@ export default function FormBuilder() {
   const isHeadLines    = tableData?.form_type === 'HEAD_LINES'
   const linesTableCode = tableData?.lines_table_code || (tableCode + '_lines')
   const COLLECTION_TABS = (() => {
-    const out = []
+    const out: any[] = []
     ;((tableData?.child_collections) || []).forEach(ch => {
       if (ch.table) out.push({ code: ch.code || ch.table, tc: ch.table, label: ch.label || ch.table,
         kind: ch.render === 'tab' ? 'Tab' : 'Line grid' })
@@ -964,7 +964,7 @@ export default function FormBuilder() {
       ]
 
   // Grouped columns per section
-  const grouped = {}
+  const grouped: any = {}
   sections.forEach(s => { grouped[s] = [] })
   effectiveLocalColumns.forEach(c => {
     const sec = c.section_name || 'Details'
@@ -973,7 +973,7 @@ export default function FormBuilder() {
   })
 
   // Derive step names from columns (for stepOrder sync)
-  const allColumnStepNames = useMemo(() => {
+  const allColumnStepNames = useMemo<any>(() => {
     if (!isWizardLike) return []
     return [...new Set(effectiveLocalColumns.map(c => {
       const sn = c.section_name || ''
@@ -1038,7 +1038,7 @@ export default function FormBuilder() {
   const buildGlobalOrder = (targetSection, targetSecFields) => {
     const knownSecs = [...new Set(effectiveLocalColumns.map(c => c.section_name || 'Details'))]
     const secList   = [...sections, ...knownSecs.filter(s => !sections.includes(s))]
-    const ordered = []
+    const ordered: any[] = []
     secList.forEach(s => {
       if (s === targetSection) {
         targetSecFields.forEach(f => ordered.push(f))
@@ -1158,10 +1158,10 @@ export default function FormBuilder() {
       arr.sort((a, b) => (a.order_index - b.order_index) || (a.id - b.id))
     )
     const secList = [...sections, ...Object.keys(bySection).filter(s => !sections.includes(s))]
-    const ordered = []
+    const ordered: any[] = []
     secList.forEach(s => (bySection[s] || []).forEach(c => ordered.push(c)))
 
-    const changed = []
+    const changed: any[] = []
     ordered.forEach((c, i) => {
       const oi = (i + 1) * 10
       if (c.order_index !== oi) changed.push({ c, oi })
@@ -1218,7 +1218,7 @@ export default function FormBuilder() {
   }
 
   // ── Section management ────────────────────────────────────────────────────
-  const [sectionDeleteModal, setSectionDeleteModal] = useState(null) // { sectionName, fields }
+  const [sectionDeleteModal, setSectionDeleteModal] = useState<any>(null) // { sectionName, fields }
 
   const handleRenameSection = async (oldName, newName) => {
     const colsInSection = effectiveLocalColumns.filter(c => (c.section_name || 'Details') === oldName)
@@ -1335,9 +1335,9 @@ export default function FormBuilder() {
   // ── Display SQL panel ────────────────────────────────────────────────────
   const [showDisplaySql,   setShowDisplaySql]   = useState(false)
   const [displaySqlValue,  setDisplaySqlValue]  = useState('')
-  const [displaySqlMapping, setDisplaySqlMapping] = useState({})   // { sql_output_column: field_code }
+  const [displaySqlMapping, setDisplaySqlMapping] = useState<any>({})   // { sql_output_column: field_code }
   const [displaySqlSaving, setDisplaySqlSaving] = useState(false)
-  const [detectedCols,     setDetectedCols]     = useState(null)   // columns resolved from DB (handles SELECT *)
+  const [detectedCols,     setDetectedCols]     = useState<any>(null)   // columns resolved from DB (handles SELECT *)
   const [detecting,        setDetecting]        = useState(false)
   const [detectError,      setDetectError]      = useState('')
   const [showSqlHelp,      setShowSqlHelp]      = useState(false)   // collapse the "How it works" reference
@@ -1367,11 +1367,11 @@ export default function FormBuilder() {
   }
 
   // Parse the output column names/aliases from the SELECT list
-  const parsedSqlColumns = useMemo(() => {
+  const parsedSqlColumns = useMemo<any>(() => {
     const sql = displaySqlValue || ''
     const m = sql.match(/^\s*SELECT\s+([\s\S]+?)\s+FROM\s+/i)
     if (!m) return []
-    const parts = []
+    const parts: any[] = []
     let depth = 0, cur = ''
     for (const ch of m[1]) {
       if (ch === '(') depth++
@@ -1398,7 +1398,7 @@ export default function FormBuilder() {
     setDisplaySqlSaving(true)
     try {
       // Only keep mappings whose SQL column still exists in the query
-      const cleanMap = {}
+      const cleanMap: any = {}
       displaySqlColumns.forEach(sc => { if (displaySqlMapping[sc]) cleanMap[sc] = displaySqlMapping[sc] })
       await adminApi.setDisplaySql(tableCode, displaySqlValue, cleanMap)
       qc.invalidateQueries({ queryKey: ['admin-table', tableCode] })
@@ -1436,8 +1436,9 @@ export default function FormBuilder() {
     list_wrap:          tableData?.list_wrap         ?? true,
     list_page_size:     tableData?.list_page_size    ?? 100,
     list_show_sr_no:    tableData?.list_show_sr_no   ?? true,
+    list_show_export:   tableData?.list_show_export  ?? false,
   })
-  const [sectionEditKey, setSectionEditKey] = useState(null)
+  const [sectionEditKey, setSectionEditKey] = useState<any>(null)
 
   // Sync themeForm when tableData loads
   useEffect(() => {
@@ -1464,6 +1465,7 @@ export default function FormBuilder() {
       list_wrap:          tableData.list_wrap         ?? true,
       list_page_size:     tableData.list_page_size    ?? 100,
       list_show_sr_no:    tableData.list_show_sr_no   ?? true,
+      list_show_export:   tableData.list_show_export  ?? false,
     })
   }, [tableData])
 
@@ -1958,6 +1960,7 @@ export default function FormBuilder() {
                           { key: 'list_show_ref',    label: 'Reference' },
                           { key: 'list_show_status', label: 'Status' },
                           { key: 'list_show_date',   label: 'Date' },
+                          { key: 'list_show_export', label: 'Export Button' },
                         ].map(({ key, label }) => (
                           <button key={key} type="button"
                             onClick={() => setThemeForm(f => ({ ...f, [key]: !f[key] }))}
@@ -2796,7 +2799,7 @@ WHERE b.branch_id = :branch_id`}</pre>
 // ─── Sort Fields Modal ────────────────────────────────────────────────────────
 
 function SortFieldsModal({ sectionName, fields, onApply, onCancel }) {
-  const [nums, setNums] = useState(() =>
+  const [nums, setNums] = useState<any>(() =>
     Object.fromEntries(fields.map((f, i) => [f.id, i + 1]))
   )
 

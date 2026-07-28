@@ -40,7 +40,7 @@ const EMPTY_COL = {
 }
 
 function prepareCol(c, idx) {
-  let select_options = null
+  let select_options: any = null
   if (c.column_type === 'SELECT' && !c.is_foreign_key && c.select_options?.trim()) {
     try {
       JSON.parse(c.select_options)
@@ -439,7 +439,7 @@ function ColumnBuilder({ columns, setColumns, customMasters }) {
 function NewMasterModal({ onClose, onCreated, customMasters }) {
   const qc = useQueryClient()
   const [form, setForm]       = useState({ master_code: '', master_name: '', description: '', module_code: '', lookup_limit: null })
-  const [columns, setColumns] = useState([])
+  const [columns, setColumns] = useState<any[]>([])
   const set = (k, v) => setForm(p => ({ ...p, [k]: v }))
 
   const mutation = useMutation({
@@ -563,7 +563,7 @@ export default function MasterHub() {
   const qc = useQueryClient()
   const { user } = useAuth()
   const [showNew,       setShowNew]       = useState(false)
-  const [deleteConfirm, setDeleteConfirm] = useState(null)
+  const [deleteConfirm, setDeleteConfirm] = useState<any>(null)
   const [search,        setSearch]        = useState('')
 
   const { data: customMasters = [], isLoading } = useQuery({

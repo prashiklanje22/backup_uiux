@@ -59,8 +59,8 @@ const AI_HINTS = [
 
 function AiPanelEmbedded({ currentSql, onInsert, onClose }) {
   const [question, setQuestion] = useState('')
-  const [result,   setResult]   = useState(null)
-  const [error,    setError]    = useState(null)
+  const [result,   setResult]   = useState<any>(null)
+  const [error,    setError]    = useState<any>(null)
   const [asking,   setAsking]   = useState(false)
 
   const ask = async () => {
@@ -182,7 +182,7 @@ function WidgetConfigPanel({ widget, dashboardId, onClose, onUpdated, onDeleted,
   const [saving,     setSaving]     = useState(false)
   const [previewing, setPreviewing] = useState(false)
   const [showAI,     setShowAI]     = useState(false)
-  const [previewErr, setPreviewErr] = useState(null)
+  const [previewErr, setPreviewErr] = useState<any>(null)
   const [dirty,      setDirty]      = useState(false)
 
   useEffect(() => {
@@ -646,19 +646,19 @@ export default function DashboardBuilder() {
   const navigate        = useNavigate()
   const qc              = useQueryClient()
 
-  const [widgets,        setWidgets]        = useState([])
-  const [layout,         setLayout]         = useState([])
-  const [selectedKey,    setSelectedKey]    = useState(null)
+  const [widgets,        setWidgets]        = useState<any[]>([])
+  const [layout,         setLayout]         = useState<any[]>([])
+  const [selectedKey,    setSelectedKey]    = useState<any>(null)
   const [layoutDirty,    setLayoutDirty]    = useState(false)
   const [savingLayout,   setSavingLayout]   = useState(false)
   const [showAddMenu,    setShowAddMenu]    = useState(false)
-  const [previewData,    setPreviewData]    = useState({})
+  const [previewData,    setPreviewData]    = useState<any>({})
   const [editingName,    setEditingName]    = useState(false)
   const [dashName,       setDashName]       = useState('')
   const [loadingSamples, setLoadingSamples] = useState(false)
   const [gridWidth,      setGridWidth]      = useState(1200)
-  const menuRef = useRef(null)
-  const gridRef = useRef(null)
+  const menuRef = useRef<any>(null)
+  const gridRef = useRef<any>(null)
 
   useEffect(() => {
     if (!gridRef.current) return

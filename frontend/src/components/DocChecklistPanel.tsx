@@ -100,9 +100,9 @@ function SkeletonCard() {
 
 function RuleCard({ rule, upload, readOnly, tableCode, recordId, docTypeCode, onUploadDone, pendingFile, onPendingFile }: any) {
   const queryClient = useQueryClient()
-  const fileInputRef = useRef(null)
+  const fileInputRef = useRef<any>(null)
   const [uploading, setUploading] = useState(false)
-  const [error, setError] = useState(null)
+  const [error, setError] = useState<any>(null)
   const [deleting, setDeleting] = useState(false)
 
   const stripColor = rule.is_mandatory ? 'bg-red-400' : 'bg-slate-300'
@@ -364,7 +364,7 @@ function GroupHeader({ groupName, policy, satisfied }) {
 // DocChecklistPanel (main export)
 // ---------------------------------------------------------------------------
 
-const _EMPTY_PENDING = {}   // stable reference so an omitted prop doesn't change every render
+const _EMPTY_PENDING: any = {}   // stable reference so an omitted prop doesn't change every render
 
 export function DocChecklistPanel({ tableCode, recordId, currentStage, readOnly = false, docTypeCode, hideHeader = false, pendingFiles = _EMPTY_PENDING, onPendingFile, onMandatoryStatus }: any) {
   const {
@@ -392,8 +392,8 @@ export function DocChecklistPanel({ tableCode, recordId, currentStage, readOnly 
   const uploadForRule = (ruleId) => uploads.find(u => u.checklist_id === ruleId)
 
   // Build group map: { groupName -> { policy, rules[] } }
-  const groupMap = {}
-  const standalone = []
+  const groupMap: any = {}
+  const standalone: any[] = []
   rules.forEach(r => {
     if (r.group_name) {
       if (!groupMap[r.group_name]) groupMap[r.group_name] = { policy: r.group_policy || 'ALL', rules: [] }
@@ -415,7 +415,7 @@ export function DocChecklistPanel({ tableCode, recordId, currentStage, readOnly 
 
   // Notify parent of mandatory coverage — only when the value actually changes,
   // so an unstable prop reference can't trigger an infinite setState loop.
-  const _lastStatusRef = React.useRef(null)
+  const _lastStatusRef = React.useRef<any>(null)
   React.useEffect(() => {
     if (!onMandatoryStatus) return
     const missingRules = mandatory.filter(r => {
@@ -561,8 +561,8 @@ export function useDocChecklistStatus({ tableCode, recordId, currentStage }) {
   const uploadForRule = (ruleId) => uploads.find(u => u.checklist_id === ruleId)
 
   // Build groups
-  const groupMap = {}
-  const standalone = []
+  const groupMap: any = {}
+  const standalone: any[] = []
   rules.forEach(r => {
     if (r.group_name) {
       if (!groupMap[r.group_name]) groupMap[r.group_name] = { policy: r.group_policy || 'ALL', rules: [] }

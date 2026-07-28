@@ -59,7 +59,7 @@ function ActiveIcon({ active }) {
 // ─── Add/Edit Panel ───────────────────────────────────────────────────────────
 
 function RulePanel({ item, onClose, onSaved, tables = [] }) {
-  const [form, setForm] = useState(() =>
+  const [form, setForm] = useState<any>(() =>
     item
       ? {
           doc_code:      item.checklist_code   ?? '',
@@ -74,14 +74,14 @@ function RulePanel({ item, onClose, onSaved, tables = [] }) {
         }
       : { ...BLANK_FORM, allowed_types: [...FILE_TYPE_OPTIONS] }
   )
-  const [error, setError] = useState(null)
+  const [error, setError] = useState<any>(null)
 
   const isEdit = !!item
 
   // Group tables by module for the optgroup select
-  const moduleGroups = useMemo(() => {
+  const moduleGroups = useMemo<any>(() => {
     const map = new Map()
-    for (const t of tables) {
+    for (const t of (tables as any[])) {
       const mod = t.module_code || 'OTHER'
       if (!map.has(mod)) map.set(mod, [])
       map.get(mod).push(t)
@@ -372,7 +372,7 @@ export default function DocChecklistAdmin() {
 
   // Panel state
   const [showPanel,  setShowPanel]  = useState(false)
-  const [editItem,   setEditItem]   = useState(null)   // null = add mode
+  const [editItem,   setEditItem]   = useState<any>(null)   // null = add mode
 
   // Filter state
   const [search,      setSearch]      = useState('')
@@ -380,7 +380,7 @@ export default function DocChecklistAdmin() {
   const [activeOnly,  setActiveOnly]  = useState(true)
 
   // Delete confirm
-  const [deleteConfirm, setDeleteConfirm] = useState(null) // item id
+  const [deleteConfirm, setDeleteConfirm] = useState<any>(null) // item id
 
   // ── Data ──────────────────────────────────────────────────────────────────
   const { data: rules = [], isLoading, isError, error } = useQuery({
@@ -389,7 +389,7 @@ export default function DocChecklistAdmin() {
   })
 
   // All generated forms for the dropdown
-  const { data: tables = [] } = useQuery({
+  const { data: tables = [] } = useQuery<any>({
     queryKey: ['adminTables'],
     queryFn:  () => adminApi.listTables(),
   })
@@ -407,12 +407,12 @@ export default function DocChecklistAdmin() {
   })
 
   // ── Derived data ─────────────────────────────────────────────────────────
-  const uniqueForms = useMemo(() => {
+  const uniqueForms = useMemo<any>(() => {
     const codes = [...new Set(rules.map(r => r.table_code).filter(Boolean))]
     return codes.sort()
   }, [rules])
 
-  const filtered = useMemo(() => {
+  const filtered = useMemo<any>(() => {
     return rules.filter(r => {
       if (activeOnly && !r.is_active) return false
       if (filterForm && r.table_code !== filterForm) return false
@@ -430,7 +430,7 @@ export default function DocChecklistAdmin() {
   }, [rules, search, filterForm, activeOnly])
 
   // Group by table_code
-  const grouped = useMemo(() => {
+  const grouped = useMemo<any>(() => {
     const map = new Map()
     filtered.forEach(r => {
       const key = r.table_code || '(no form)'

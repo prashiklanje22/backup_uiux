@@ -36,7 +36,7 @@ export function useFormValidation(tableCode, fieldConfig) {
   })
 
   function validateAll(formData) {
-    const errs = {}
+    const errs: any = {}
 
     // ── 1. Required (from static FIELD_CONFIG) ──────────────────────────────
     if (fieldConfig) {

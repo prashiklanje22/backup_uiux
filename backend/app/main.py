@@ -20,7 +20,20 @@ async def lifespan(app: FastAPI):
     # This ensures the frontend build (which runs after container start) sees
     # the correct routes regardless of what was committed to git.
     await _startup_regenerate_routes()
+    # Cache: connect Redis if REDIS_ENABLED=true, else in-process memory fallback.
+    from app.core.cache import init_cache, close_cache
+    await init_cache()
+    # Document engine: seed a sample template on a fresh DB.
+    try:
+        from app.core.database import AsyncSessionLocal
+        from app.documents.service import ensure_sample_template
+        async with AsyncSessionLocal() as _db:
+            await ensure_sample_template(_db)
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).warning("Doc template seed skipped: %s", e)
     yield
+    await close_cache()
 
 
 async def _startup_regenerate_routes():
@@ -687,6 +700,8 @@ from app.routers.admin_router import router as admin_router
 from app.routers.masters_router import router as masters_router
 from app.routers.master_crud_router import router as master_crud_router
 from app.routers.report_router import router as report_router
+from app.routers.documents_router import router as documents_router
+from app.routers.export_router import router as export_router
 from app.routers.dashboard_router import router as dashboard_router
 from app.routers.users_router import router as users_router
 from app.routers.workflow_admin_router import router as workflow_admin_router
@@ -724,6 +739,8 @@ app.include_router(admin_router, prefix="/api")
 app.include_router(masters_router, prefix="/api")
 app.include_router(master_crud_router, prefix="/api")
 app.include_router(report_router, prefix="/api")
+app.include_router(documents_router)  # self-prefixed with /api/documents
+app.include_router(export_router)     # self-prefixed with /api/forms
 app.include_router(dashboard_router, prefix="/api")
 app.include_router(users_router, prefix="/api")
 app.include_router(workflow_admin_router, prefix="/api")
@@ -800,4 +817,9 @@ async def root():
 
 @app.get("/api/health")
 async def health():
-    return {"status": "healthy", "app": settings.APP_NAME}
+    from app.core.cache import cache
+    return {
+        "status": "healthy",
+        "app": settings.APP_NAME,
+        "cache": {"backend": cache.backend_name, "healthy": await cache.ping()},
+    }

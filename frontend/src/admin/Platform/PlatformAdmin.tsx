@@ -9,10 +9,10 @@ import client from '../../core/api/client'
 
 // ─── Toast ───────────────────────────────────────────────────────────────────
 
-const ToastCtx = createContext(null)
+const ToastCtx = createContext<any>(null)
 
 function ToastProvider({ children }) {
-  const [toasts, setToasts] = useState([])
+  const [toasts, setToasts] = useState<any[]>([])
   const show = useCallback((msg, type = 'success') => {
     const id = Date.now() + Math.random()
     setToasts(p => [...p, { id, msg, type }])
@@ -36,7 +36,7 @@ function ToastProvider({ children }) {
   )
 }
 
-const useToast = () => useContext(ToastCtx)
+const useToast: any = () => useContext(ToastCtx)
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -134,7 +134,7 @@ function UserModal({ existing, onClose }) {
     mutationFn: () => {
       const entityIdNum = form.entity_id ? Number(form.entity_id) : null
       const branchIdNum = form.branch_id ? Number(form.branch_id) : null
-      const payload = {
+      const payload: any = {
         ...form,
         entity_id: entityIdNum,
         branch_id: branchIdNum,
@@ -341,9 +341,9 @@ function UsersTab() {
   const qc    = useQueryClient()
 
   const [search,     setSearch]     = useState('')
-  const [userModal,  setUserModal]  = useState(null) // null | 'new' | user object
-  const [toolModal,  setToolModal]  = useState(null) // null | user object
-  const [deleteConf, setDeleteConf] = useState(null)
+  const [userModal,  setUserModal]  = useState<any>(null) // null | 'new' | user object
+  const [toolModal,  setToolModal]  = useState<any>(null) // null | user object
+  const [deleteConf, setDeleteConf] = useState<any>(null)
 
   const { data: users = [], isLoading } = useQuery({
     queryKey: ['platform-users'],

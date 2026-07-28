@@ -57,7 +57,7 @@ const EMPTY_ADD_FORM = {
 function ColumnManager({ masterCode, columns, isLoading, customMasters, onClose }) {
   const qc = useQueryClient()
   const [showAdd, setShowAdd]         = useState(false)
-  const [dropConfirm, setDropConfirm] = useState(null)
+  const [dropConfirm, setDropConfirm] = useState<any>(null)
   const [addForm, setAddForm]         = useState(EMPTY_ADD_FORM)
   const setA = (k, v) => setAddForm(p => ({ ...p, [k]: v }))
 
@@ -115,7 +115,7 @@ function ColumnManager({ masterCode, columns, isLoading, customMasters, onClose 
 
   const handleAddSubmit = (e) => {
     e.preventDefault()
-    const data = {
+    const data: any = {
       ...addForm,
       order_index:    Number(addForm.order_index),
       default_value:  addForm.default_value.trim()  || null,
@@ -504,7 +504,7 @@ function ColumnManager({ masterCode, columns, isLoading, customMasters, onClose 
 // ─── Dynamic field renderer ───────────────────────────────────────────────────
 
 function DynamicField({ col, value, onChange, onSelectItem }) {
-  const opts = useMemo(() => {
+  const opts = useMemo<any>(() => {
     if (col.column_type !== 'SELECT' || !col.select_options) return []
     try { return JSON.parse(col.select_options) } catch { return [] }
   }, [col])
@@ -603,11 +603,11 @@ function RecordModal({ masterCode, item, extraColumns, onClose }) {
   const qc = useQueryClient()
   const isNew = !item
 
-  const [form, setForm] = useState(() => {
+  const [form, setForm] = useState<any>(() => {
     const base = item
       ? { code: item.code, name: item.name, description: item.description ?? '', is_active: item.is_active }
       : { code: '', name: '', description: '', is_active: true }
-    const extras = {}
+    const extras: any = {}
     extraColumns.forEach(col => {
       extras[col.column_code] = item ? (item[col.column_code] ?? '') : ''
     })
@@ -629,7 +629,7 @@ function RecordModal({ masterCode, item, extraColumns, onClose }) {
   // Auto-managed columns are hidden from the form (saved automatically, not entered):
   //   • "<base>_code" companion of every FK column (filled from the selected record)
   //   • "full_head_code" (combined, computed below)
-  const hiddenCols = useMemo(() => {
+  const hiddenCols = useMemo<any>(() => {
     const s = new Set(['full_head_code'])
     extraColumns.forEach(c => { if (c.is_foreign_key) s.add(c.column_code.replace(/_id$/, '') + '_code') })
     return s
@@ -755,8 +755,8 @@ export default function CustomMasterPage() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const { user } = useAuth()
-  const [editItem, setEditItem]           = useState(null)
-  const [deleteConfirm, setDeleteConfirm] = useState(null)
+  const [editItem, setEditItem]           = useState<any>(null)
+  const [deleteConfirm, setDeleteConfirm] = useState<any>(null)
   const [search, setSearch]               = useState('')
   const [showColMgr, setShowColMgr]       = useState(false)
 
@@ -781,7 +781,7 @@ export default function CustomMasterPage() {
     enabled:  !!masterCode,
   })
 
-  const activeCount = useMemo(() => records.filter(r => r.is_active).length, [records])
+  const activeCount = useMemo<any>(() => records.filter(r => r.is_active).length, [records])
 
   const deleteMutation = useMutation({
     mutationFn: (id: any) => customMasterApi.deleteRecord(masterCode, id),

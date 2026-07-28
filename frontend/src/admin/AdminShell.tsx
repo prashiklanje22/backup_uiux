@@ -95,7 +95,7 @@ export default function AdminShell() {
 
   const visibleSections = NAV_SECTIONS.map(section => ({
     ...section,
-    items: section.items.filter(item =>
+    items: section.items.filter((item: any) =>
       !isDeveloper || !item.toolCode || allowedTools.has(item.toolCode)
     ),
   })).filter(section => section.items.length > 0)

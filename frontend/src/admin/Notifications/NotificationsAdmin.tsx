@@ -55,7 +55,7 @@ function parseSchema(schema) {
 
 // Internal array → stored JSON object
 function serializeSchema(rows) {
-  const out = {}
+  const out: any = {}
   rows.forEach(r => {
     if (r.code.trim()) out[r.code.trim()] = { type: r.type, label: r.label || r.code }
   })
@@ -252,7 +252,7 @@ function ConditionBuilder({ condition, onChange, tokens }) {
 // ── Template Editor ───────────────────────────────────────────────────────────
 function TemplateEditor({ subject, body, onSubjectChange, onBodyChange, tokens, showSubject }) {
   const [tab, setTab] = useState('edit')
-  const bodyRef = useRef(null)
+  const bodyRef = useRef<any>(null)
 
   const insertToken = (token) => {
     const el = bodyRef.current
@@ -729,12 +729,12 @@ function Section({ label, title, desc, children }) {
 // EVENTS TAB
 // ══════════════════════════════════════════════════════════════════════════════
 function EventsTab() {
-  const [modal, setModal] = useState(null)
+  const [modal, setModal] = useState<any>(null)
   const { data: events = [], isLoading } = useQuery({ queryKey: ['notif-events'], queryFn: notificationsApi.listEvents })
   const { data: rules  = [] }            = useQuery({ queryKey: ['notif-rules'],  queryFn: () => (notificationsApi.listRules as any)() })
 
-  const rulesByEvent = useMemo(() => {
-    const m = {}
+  const rulesByEvent = useMemo<any>(() => {
+    const m: any = {}
     rules.forEach(r => { m[r.event_code] = (m[r.event_code] || 0) + 1 })
     return m
   }, [rules])
@@ -811,7 +811,7 @@ function EventsTab() {
 // ══════════════════════════════════════════════════════════════════════════════
 function RulesTab() {
   const qc = useQueryClient()
-  const [modal, setModal] = useState(null)
+  const [modal, setModal] = useState<any>(null)
   const [filterEvent, setFilterEvent] = useState('')
 
   const { data: events = [] } = useQuery({ queryKey: ['notif-events'], queryFn: notificationsApi.listEvents })

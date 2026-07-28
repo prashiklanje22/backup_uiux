@@ -375,7 +375,7 @@ throw new Error('No component found — name your component Page or App.');`
 // ─── Parse AI response into text/code segments ────────────────────────────────
 
 function parseAIContent(content) {
-  const parts = []
+  const parts: any[] = []
   const regex = /```(?:jsx?|tsx?|js|ts)\n([\s\S]*?)```/g
   let lastIndex = 0
   let match
@@ -427,11 +427,11 @@ export default function CustomPageEditor() {
   ])
 
   // Refs
-  const previewContainerRef = useRef(null)
-  const previewRootRef      = useRef(null)
-  const debounceRef         = useRef(null)
-  const aiMessagesEndRef    = useRef(null)
-  const aiInputRef          = useRef(null)
+  const previewContainerRef = useRef<any>(null)
+  const previewRootRef      = useRef<any>(null)
+  const debounceRef         = useRef<any>(null)
+  const aiMessagesEndRef    = useRef<any>(null)
+  const aiInputRef          = useRef<any>(null)
 
   // Auto-scroll AI messages
   useEffect(() => {

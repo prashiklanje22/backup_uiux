@@ -10,7 +10,7 @@ export default function Header({ onMenuToggle }) {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [open, setOpen] = useState(false)
-  const dropRef = useRef(null)
+  const dropRef = useRef<any>(null)
 
   const handleLogout = () => { logout(); navigate('/login') }
 

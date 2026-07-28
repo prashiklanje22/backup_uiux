@@ -149,8 +149,8 @@ function FilterBar({ filterDefs, filters, onFilterChange, onClear }) {
 // ─── Premium data table ───────────────────────────────────────────────────────
 
 function DataTable({ columns, data, isLoading, onAdd, onEdit, onDelete, title }) {
-  const [deleteConfirm, setDeleteConfirm] = useState(null)
-  const [sortCol, setSortCol] = useState(null)
+  const [deleteConfirm, setDeleteConfirm] = useState<any>(null)
+  const [sortCol, setSortCol] = useState<any>(null)
   const [sortDir, setSortDir] = useState('asc')
 
   const toggleSort = col => { if (sortCol === col) setSortDir(d => d === 'asc' ? 'desc' : 'asc'); else { setSortCol(col); setSortDir('asc') } }
@@ -326,9 +326,9 @@ function FormModal({ title, item, fields, queryKey, onCreate, onUpdate, onClose,
   const isNew = !item
   const isTwoCols = formColumns === 2
 
-  const [form, setForm] = useState(() => {
+  const [form, setForm] = useState<any>(() => {
     if (item) return { ...item }
-    const defaults = {}
+    const defaults: any = {}
     fields.forEach(f => { defaults[f.key] = f.default ?? '' })
     return defaults
   })
@@ -341,7 +341,7 @@ function FormModal({ title, item, fields, queryKey, onCreate, onUpdate, onClose,
 
   const handleSubmit = (e) => {
     e.preventDefault()
-    const data = {}
+    const data: any = {}
     fields.forEach(f => {
       let v = form[f.key]
       if (f.type === 'checkbox') v = !!v
@@ -863,10 +863,10 @@ export default function MasterDataManager() {
   const { builtinKey } = useParams()
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const [editItem, setEditItem] = useState(null)
-  const [filters, setFilters] = useState({})
+  const [editItem, setEditItem] = useState<any>(null)
+  const [filters, setFilters] = useState<any>({})
 
-  const cfg = MASTER_CONFIGS[builtinKey]
+  const cfg = MASTER_CONFIGS[builtinKey as string]
 
   if (!cfg) {
     return (

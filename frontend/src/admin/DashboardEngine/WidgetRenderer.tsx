@@ -110,8 +110,8 @@ function StatCard({ widget, data, isLoading, error }) {
   // Trend config: trend_value (number), trend_label (string)
   const trendVal   = cfg.trend_value != null ? parseFloat(cfg.trend_value) : null
   const trendLabel = cfg.trend_label || ''
-  const trendUp    = trendVal > 0
-  const trendDown  = trendVal < 0
+  const trendUp    = (trendVal ?? 0) > 0
+  const trendDown  = (trendVal ?? 0) < 0
 
   return (
     <div className={`h-full flex flex-col bg-gradient-to-br ${gradient} rounded-xl shadow-lg overflow-hidden relative select-none`}>
@@ -312,7 +312,7 @@ function PieDonutWidget({ widget, data, isLoading, error, donut = false }) {
                 outerRadius="70%"
                 dataKey="value"
                 nameKey="name"
-                label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                label={({ name, percent }) => `${name} ${((percent ?? 0) * 100).toFixed(0)}%`}
                 labelLine={false}
               >
                 {pieData.map((_, i) => (

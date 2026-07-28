@@ -4,8 +4,9 @@
 import React, { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { Plus, RefreshCw, Search, FileX, ChevronUp, ChevronDown, ChevronsUpDown, ChevronRight } from 'lucide-react'
-import { {{ camel_name }}Api } from '../services/{{ camel_name }}Api'
+import { Plus, RefreshCw, Search, FileX, ChevronUp, ChevronDown, ChevronsUpDown, ChevronRight, Download } from 'lucide-react'
+{% if table.list_show_export %}import * as XLSX from 'xlsx'
+{% endif %}import { {{ camel_name }}Api } from '../services/{{ camel_name }}Api'
 import LookupLabel from '../../engines/LookupLabel'
 import client from '../../core/api/client'
 import { GENERATED_ROUTES } from '../routes'
@@ -46,16 +47,43 @@ const _LIST_HEADER_STYLE = _LIST_HS === 'solid'
   : { background: `linear-gradient(135deg, ${_LIST_GRAD_FROM} 0%, ${_LIST_PRIMARY} 100%)`, boxShadow: `0 4px 20px ${_LIST_PRIMARY}45` }
 const _LIST_HEADER_LIGHT = _LIST_HS === 'minimal' || _LIST_HS === 'none'
 
+{% if table.list_show_export %}
+// Columns exported to Excel/CSV (matches the on-screen list columns)
+const _EXPORT_COLS = [
+{% for col in list_columns %}
+  { code: '{{ col.column_code }}', label: {{ col.column_label | tojson }} },
+{% endfor %}
+]
+
+// Client-side export of the currently loaded rows (what's on screen).
+function _exportRows(rows: any[], cols: any[], filename: string, fmt: string) {
+  const data = (rows || []).map(r => { const o: any = {}; cols.forEach(c => { o[c.label] = r[c.code] }); return o })
+  const ws = XLSX.utils.json_to_sheet(data)
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Data')
+  XLSX.writeFile(wb, `${filename}.${fmt === 'csv' ? 'csv' : 'xlsx'}`, { bookType: fmt === 'csv' ? 'csv' : 'xlsx' } as any)
+}
+
+// Server-side export of the FULL dataset (authenticated via the api client).
+async function _exportAll(tableCode: string) {
+  const res = await client.get(`/forms/${tableCode}/export?format=xlsx`, { responseType: 'blob' })
+  const url = URL.createObjectURL(res.data)
+  const a = document.createElement('a'); a.href = url; a.download = `${tableCode}.xlsx`; a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+{% endif %}
+
 export function {{ class_name }}ListPageBase({ extraFilters, extraActions, extraColumns }: any) {
   const _ROUTE        = GENERATED_ROUTES.find(r => r.table_code === '{{ table.table_code }}')
   const _DISPLAY_NAME = _ROUTE?.display_name || '{{ table.display_name }}'
 
   const navigate = useNavigate()
   const [page, setPage] = useState(1)
+{% if table.list_show_export %}  const [exportOpen, setExportOpen] = useState(false)
+{% endif %}
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
-  const [activeFilters, setActiveFilters] = useState({})
-  const [sortCol, setSortCol] = useState(null)
+  const [activeFilters, setActiveFilters] = useState<any>({})
+  const [sortCol, setSortCol] = useState<any>(null)
   const [sortDir, setSortDir] = useState('asc')
   const toggleSort = col => { if (sortCol === col) setSortDir(d => d === 'asc' ? 'desc' : 'asc'); else { setSortCol(col); setSortDir('asc') } }
   const SortIcon = ({ col }) => sortCol === col
@@ -143,6 +171,24 @@ export function {{ class_name }}ListPageBase({ extraFilters, extraActions, extra
             </p>
           </div>
           <div className="flex gap-2 flex-shrink-0">
+{% if table.list_show_export %}
+            <div className="relative">
+              <button onClick={() => setExportOpen(o => !o)} className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-1.5 ${_LIST_HEADER_LIGHT ? 'bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200' : 'bg-white/15 hover:bg-white/25 text-white border border-white/20'}`}>
+                <Download className="h-3.5 w-3.5" /> Export
+              </button>
+              {exportOpen && (
+                <>
+                  <div className="fixed inset-0 z-20" onClick={() => setExportOpen(false)} />
+                  <div className="absolute right-0 mt-1 z-30 bg-white border border-slate-200 rounded-lg shadow-lg py-1 text-sm text-slate-700 min-w-[190px]">
+                    <button onClick={() => { _exportRows(sortedItems, _EXPORT_COLS, '{{ table.table_code }}', 'xlsx'); setExportOpen(false) }} className="block w-full text-left px-3 py-1.5 hover:bg-slate-50">Excel — this page</button>
+                    <button onClick={() => { _exportRows(sortedItems, _EXPORT_COLS, '{{ table.table_code }}', 'csv'); setExportOpen(false) }} className="block w-full text-left px-3 py-1.5 hover:bg-slate-50">CSV — this page</button>
+                    <div className="my-1 border-t border-slate-100" />
+                    <button onClick={() => { _exportAll('{{ table.table_code }}'); setExportOpen(false) }} className="block w-full text-left px-3 py-1.5 hover:bg-slate-50">Excel — all rows (server)</button>
+                  </div>
+                </>
+              )}
+            </div>
+{% endif %}
             <button onClick={() => refetch()} className={`px-4 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-1.5 ${_LIST_HEADER_LIGHT ? 'bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200' : 'bg-white/15 hover:bg-white/25 text-white border border-white/20'}`}>
               <RefreshCw className="h-3.5 w-3.5" /> Refresh
             </button>

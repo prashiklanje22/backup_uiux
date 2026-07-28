@@ -99,7 +99,7 @@ function RoleMatrix({ roleCode, allForms, matrixData }) {
   }
 
   // Group forms by module
-  const grouped = {}
+  const grouped: any = {}
   allForms.forEach(t => {
     const mod = t.module_code || 'OTHER'
     if (!grouped[mod]) grouped[mod] = []

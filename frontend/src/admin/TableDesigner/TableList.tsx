@@ -30,7 +30,7 @@ function getPalette(code) { return MODULE_PALETTE[code?.toUpperCase()] || DEFAUL
 function ModuleSelect({ modules, value, onChange, error }) {
   const [open, setOpen] = useState(false)
   const [q, setQ]       = useState('')
-  const ref             = useRef(null)
+  const ref             = useRef<any>(null)
 
   useEffect(() => {
     if (!open) return
@@ -130,11 +130,11 @@ const MODAL_FORM_TYPES = [
 
 function NewFormModal({ modules, presetModule, onClose, onNext, creating = false }) {
   const [step, setStep]       = useState(1)
-  const [selCols, setSelCols] = useState({}) // { [table_name]: string[] }
-  const [batchMap, setBatchMap] = useState({}) // BATCH_GRID: { [colName]: { side:'HEAD'|'LINE', section:'', filter:bool } }
+  const [selCols, setSelCols] = useState<any>({}) // { [table_name]: string[] }
+  const [batchMap, setBatchMap] = useState<any>({}) // BATCH_GRID: { [colName]: { side:'HEAD'|'LINE', section:'', filter:bool } }
   const [batchShowHead, setBatchShowHead] = useState(false) // BATCH_GRID: show head summary on line entry
   const [tableSearch, setTableSearch] = useState('') // Step-2 source-table filter
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<any>({
     form_type:     'SINGLE',
     source_type:   'TABLE',
     source_tables: [],
@@ -162,7 +162,7 @@ function NewFormModal({ modules, presetModule, onClose, onNext, creating = false
     enabled:  step === 3 && !!form.workflow_code,
     staleTime: 60_000,
   })
-  const activeWfStages = useMemo(() => wfStages.filter(s => s.in_workflow), [wfStages])
+  const activeWfStages = useMemo<any>(() => wfStages.filter(s => s.in_workflow), [wfStages])
   const toggleStage = (code) => setForm(f => ({
     ...f,
     active_stages: f.active_stages.includes(code)
@@ -191,7 +191,7 @@ function NewFormModal({ modules, presetModule, onClose, onNext, creating = false
     staleTime: 30_000,
   })
 
-  const moduleFilteredTables = useMemo(() => {
+  const moduleFilteredTables = useMemo<any>(() => {
     if (!form.module_code || !allSourceTables.length) return allSourceTables
     const prefix   = `tb_${form.module_code.toLowerCase()}_`
     const exact    = `tb_${form.module_code.toLowerCase()}`
@@ -202,7 +202,7 @@ function NewFormModal({ modules, presetModule, onClose, onNext, creating = false
     return filtered.length > 0 ? filtered : allSourceTables
   }, [allSourceTables, form.module_code])
 
-  const visibleTables = useMemo(() => {
+  const visibleTables = useMemo<any>(() => {
     const q = tableSearch.trim().toLowerCase()
     if (!q) return moduleFilteredTables
     return moduleFilteredTables.filter(t =>
@@ -943,11 +943,11 @@ export default function TableList() {
   const navigate = useNavigate()
   const qc = useQueryClient()
 
-  const [generating, setGenerating]       = useState(null)
-  const [genResult,  setGenResult]        = useState(null)
-  const [sqlPreview, setSqlPreview]       = useState(null)
+  const [generating, setGenerating]       = useState<any>(null)
+  const [genResult,  setGenResult]        = useState<any>(null)
+  const [sqlPreview, setSqlPreview]       = useState<any>(null)
   const [activeModule, setActiveModule]   = useState('ALL')
-  const [collapsed,  setCollapsed]        = useState({})
+  const [collapsed,  setCollapsed]        = useState<any>({})
   const [showNewModal, setShowNewModal]   = useState(false)
   const [newModalPreset, setNewModalPreset] = useState('')
   const [search, setSearch]               = useState('')
@@ -1070,7 +1070,7 @@ export default function TableList() {
 
   // ── Grouping ───────────────────────────────────────────────────────────────
   // Build a module lookup from allModules (for display names)
-  const moduleMeta = {}
+  const moduleMeta: any = {}
   allModules.forEach(m => {
     const code = m.module_code || m.code
     moduleMeta[code] = { code, name: m.module_name || m.name || code }
@@ -1086,7 +1086,7 @@ export default function TableList() {
     : tables
 
   // Group tables by module_code
-  const grouped = {}
+  const grouped: any = {}
   filteredTables.forEach(t => {
     const mc = t.module_code || 'OTHER'
     if (!grouped[mc]) grouped[mc] = []

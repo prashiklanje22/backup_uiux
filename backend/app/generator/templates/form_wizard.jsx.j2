@@ -20,7 +20,7 @@ const VARIANT_LABELS = {
 {% endfor %}
 }
 {% else %}
-const VARIANT_FIXED = {}
+const VARIANT_FIXED: any = {}
 {% endif %}
 
 const FIELD_CONFIG = {
@@ -79,7 +79,7 @@ const ACTION_STYLE = {
 }
 
 function useToast() {
-  const [toasts, setToasts] = useState([])
+  const [toasts, setToasts] = useState<any[]>([])
   const show = useCallback((message, type = 'success', duration = 4000) => {
     const id = Date.now() + Math.random()
     setToasts(prev => [...prev, { id, message, type }])
@@ -136,11 +136,11 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
 
   const { toasts, show: toast, remove: removeToast } = useToast()
 
-  const [form,        setForm]       = useState({})
-  const [errors,      setErrors]     = useState({})
+  const [form,        setForm]       = useState<any>({})
+  const [errors,      setErrors]     = useState<any>({})
   const [lockedFields, setLocked]    = useState(new Set())
   const [actionRemarks, setRemarks]  = useState('')
-  const [showActionModal, setModal]  = useState(null)
+  const [showActionModal, setModal]  = useState<any>(null)
   const [currentStep, setCurrentStep] = useState(0)
   const [isStepSaving,  setStepSaving] = useState(false)
 
@@ -217,7 +217,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
   // Apply DEFAULT_DATE values when creating a new record (runs once when rules load)
   useEffect(() => {
     if (!isNew || !rules.length) return
-    const defaults = {}
+    const defaults: any = {}
     Object.values(FIELD_CONFIG).forEach(cfg => {
       if (cfg.dataType !== 'DATE') return
       const def = getDateDefault(cfg.code)

@@ -76,7 +76,7 @@ function RoleFormPanel({ role, forms }) {
   const [dirty, setDirty] = useState(false)
 
   useEffect(() => {
-    const map = {}
+    const map: any = {}
     forms.forEach(f => { map[f.table_code] = { can_view: false, can_create: false, can_edit: false } })
     accessRows.forEach(r => {
       map[r.form_code] = { can_view: !!r.can_view, can_create: !!r.can_create, can_edit: !!r.can_edit }
@@ -115,10 +115,10 @@ function RoleFormPanel({ role, forms }) {
     setDirty(true)
   }
 
-  const grantAll  = () => { const m = {}; forms.forEach(f => { m[f.table_code] = { can_view: true, can_create: true, can_edit: true } }); setLocal(m); setDirty(true) }
-  const revokeAll = () => { const m = {}; forms.forEach(f => { m[f.table_code] = { can_view: false, can_create: false, can_edit: false } }); setLocal(m); setDirty(true) }
+  const grantAll  = () => { const m: any = {}; forms.forEach(f => { m[f.table_code] = { can_view: true, can_create: true, can_edit: true } }); setLocal(m); setDirty(true) }
+  const revokeAll = () => { const m: any = {}; forms.forEach(f => { m[f.table_code] = { can_view: false, can_create: false, can_edit: false } }); setLocal(m); setDirty(true) }
 
-  const grouped = useMemo(() => groupByModule(forms), [forms])
+  const grouped = useMemo<any>(() => groupByModule(forms), [forms])
   const viewCount = Object.values(local).filter(v => v.can_view).length
 
   if (isLoading) return (
@@ -242,7 +242,7 @@ function RoleFormPanel({ role, forms }) {
 // ─── Main page ────────────────────────────────────────────────────────────────
 
 export default function FormAccessMatrix() {
-  const [selectedRoleCode, setSelectedRoleCode] = useState(null)
+  const [selectedRoleCode, setSelectedRoleCode] = useState<any>(null)
   const [search, setSearch] = useState('')
 
   const { data: roles = [], isLoading: loadingRoles } = useQuery({
@@ -254,7 +254,7 @@ export default function FormAccessMatrix() {
     queryFn:  api.listForms,
   })
 
-  const filteredRoles = useMemo(() => {
+  const filteredRoles = useMemo<any>(() => {
     const q = search.toLowerCase()
     return roles.filter(r =>
       r.role_code.toLowerCase().includes(q) ||

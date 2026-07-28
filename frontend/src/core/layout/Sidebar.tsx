@@ -106,7 +106,7 @@ function ModuleLink({ to, icon: Icon, label }) {
 }
 
 // ── Module accordion group ─────────────────────────────────────────────────────
-function ModuleGroup({ module, forms, customPages = [], collapsed = false }) {
+function ModuleGroup({ module, forms, customPages = [], collapsed = false }: any) {
   const [open, setOpen] = useState(false)
   const items = [
     ...forms.map(f => ({ key: f.table_code, to: f.list_path, label: f.display_name, icon: FileText, order: f.order_index ?? 99 })),

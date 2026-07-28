@@ -29,9 +29,9 @@ export interface MultiSelectDropdownProps {
 
 export default function MultiSelectDropdown({
   value,
-  onChange,
+  onChange = () => {},
   staticOptions,
-  fetchUrl,
+  fetchUrl = "",
   normaliseItems,
   placeholder,
   disabled = false,
@@ -39,13 +39,13 @@ export default function MultiSelectDropdown({
 }: MultiSelectDropdownProps) {
   const [open, setOpen]           = useState(false)
   const [search, setSearch]       = useState('')
-  const [baseOptions, setBase]    = useState([])   // initially loaded options (never filtered)
-  const [remoteOptions, setRemote]= useState(null) // server search results; null = use baseOptions
+  const [baseOptions, setBase]    = useState<any[]>([])   // initially loaded options (never filtered)
+  const [remoteOptions, setRemote]= useState<any>(null) // server search results; null = use baseOptions
   const [loading, setLoading]     = useState(false)
   const [searching, setSearching] = useState(false)
-  const containerRef              = useRef(null)
-  const searchRef                 = useRef(null)
-  const debounceRef               = useRef(null)
+  const containerRef              = useRef<any>(null)
+  const searchRef                 = useRef<any>(null)
+  const debounceRef               = useRef<any>(null)
 
   const selected = value
     ? String(value).split(',').map(v => v.trim()).filter(Boolean)

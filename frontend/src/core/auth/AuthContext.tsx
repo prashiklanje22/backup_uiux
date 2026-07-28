@@ -1,12 +1,12 @@
 import React, { createContext, useContext, useState, useEffect } from 'react'
 import client from '../api/client'
 
-const AuthContext = createContext(null)
+const AuthContext = createContext<any>(null)
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null)
+  const [user, setUser] = useState<any>(null)
   const [isLoading, setIsLoading] = useState(true)
-  const [toolCodes, setToolCodes] = useState(() => {
+  const [toolCodes, setToolCodes] = useState<any>(() => {
     try { return JSON.parse(localStorage.getItem('tool_codes') || '[]') } catch { return [] }
   })
 
@@ -75,9 +75,9 @@ export function AuthProvider({ children }) {
     return user.roles?.includes(role)
   }
 
-  const tenantId      = localStorage.getItem('tenant_id')      ? parseInt(localStorage.getItem('tenant_id'))  : null
-  const entityId      = localStorage.getItem('entity_id')      ? parseInt(localStorage.getItem('entity_id'))  : null
-  const branchId      = localStorage.getItem('branch_id')      ? parseInt(localStorage.getItem('branch_id'))  : null
+  const tenantId      = localStorage.getItem('tenant_id')      ? parseInt(localStorage.getItem('tenant_id') as string)  : null
+  const entityId      = localStorage.getItem('entity_id')      ? parseInt(localStorage.getItem('entity_id') as string)  : null
+  const branchId      = localStorage.getItem('branch_id')      ? parseInt(localStorage.getItem('branch_id') as string)  : null
   const userScope     = localStorage.getItem('user_scope')     ?? null
   // Derive from user object first (most reliable), fall back to dedicated key
   // Never default to DEVELOPER — entity/portal users must be explicit
@@ -96,4 +96,4 @@ export function AuthProvider({ children }) {
   )
 }
 
-export const useAuth = () => useContext(AuthContext)
+export const useAuth: any = () => useContext(AuthContext)

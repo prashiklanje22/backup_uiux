@@ -4,7 +4,7 @@ import 'driver.js/dist/driver.css'
 import featureFlags from '../../config/featureFlags'
 
 export function useTour(steps) {
-  const driverRef = useRef(null)
+  const driverRef = useRef<any>(null)
 
   const startTour = () => {
     if (!featureFlags.ENABLE_TOUR || !steps?.length) return

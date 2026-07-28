@@ -123,7 +123,7 @@ function SearchableSelect({ value, onChange, options, placeholder = '— Select 
 
 // ─── Tab 1: Display ───────────────────────────────────────────────────────────
 
-function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formType, allColumns, pendingSteps = [], pendingSubSections = {}, isLinesColumn = false }) {
+function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formType, allColumns, pendingSteps = [], pendingSubSections = {}, isLinesColumn = false }: any) {
   const DISPLAY_DIRTY = ['column_label','help_text','placeholder','col_span',
                          'is_required','show_in_form','show_in_list','is_list_filter','filter_operator',
                          'filter_option_source','filter_option_sql','filter_seeds','filter_seed_lock',
@@ -131,7 +131,7 @@ function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formTy
                          'exclude_from_save','field_icon','default_value',
                          'is_multi_select','lookup_limit','ui_widget',
                          'list_wrap','bool_true_label','bool_false_label']
-  const [filterTest, setFilterTest] = useState(null)   // {loading, error, columns, rows}
+  const [filterTest, setFilterTest] = useState<any>(null)   // {loading, error, columns, rows}
   const runFilterTest = async () => {
     setFilterTest({ loading: true })
     try {
@@ -582,7 +582,7 @@ function parseLookupColumns(sql) {
   const m = sql.match(/^\s*SELECT\s+([\s\S]+?)\s+FROM\s+/i)
   if (!m) return []
   const clause = m[1]
-  const parts = []
+  const parts: any[] = []
   let depth = 0, current = ''
   for (const ch of clause) {
     if (ch === '(') { depth++; current += ch }
@@ -601,7 +601,7 @@ function parseLookupColumns(sql) {
 
 // ─── Tab 2: Source / Options ─────────────────────────────────────────────────
 
-function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }) {
+function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }: any) {
   const [refType, setRefType]         = useState(col.ref_type || '')
   const [refTarget, setRefTarget]     = useState(col.ref_target || '')
   const [refFilter, setRefFilter]     = useState(col.ref_filter || '')
@@ -1458,7 +1458,7 @@ function ValidationTab({ col, tableCode }) {
   }
 
   // Live regex test
-  let regexMatch = null
+  let regexMatch: any = null
   if (form.rule_type === 'REGEX' && form.rule_value && testValue) {
     try { regexMatch = new RegExp(form.rule_value).test(testValue) } catch { regexMatch = null }
   }
@@ -1679,7 +1679,7 @@ function DependenciesTab({ col, tableCode, allColumns }) {
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
 
   // Edit state
-  const [editingId, setEditingId]   = useState(null)
+  const [editingId, setEditingId]   = useState<any>(null)
   const [editForm, setEditForm]     = useState<any>({})
   const setE = (k, v) => setEditForm(f => ({ ...f, [k]: v }))
 

@@ -60,6 +60,7 @@ class CfgGenTable(Base):
     list_wrap:          Mapped[Optional[bool]] = mapped_column(Boolean, nullable=True)      # form-level default: wrap long cell text in list
     list_page_size:     Mapped[Optional[int]]  = mapped_column(Integer,  nullable=True)     # rows per page (null = 100)
     list_show_sr_no:    Mapped[Optional[bool]] = mapped_column(Boolean,  nullable=True)     # show Sr No column in list
+    list_show_export:   Mapped[Optional[bool]] = mapped_column(Boolean,  nullable=True)     # show Excel/CSV export button in list (default off)
     # ── FILTER_GRID layout config ─────────────────────────────────────────────
     grid_query_mode:  Mapped[Optional[str]]  = mapped_column(String(20), nullable=True)   # STRUCTURED | RAW_SQL
     grid_raw_sql:     Mapped[Optional[str]]  = mapped_column(Text,       nullable=True)   # SELECT with :named params (RAW_SQL mode)

@@ -104,7 +104,7 @@ function KVEditor({ value = {}, onChange, placeholder = 'Value' }) {
 // ── Test Panel ───────────────────────────────────────────────────────────────
 function TestPanel({ integrationId, onClose }) {
   const [running, setRunning] = useState(false)
-  const [result, setResult]   = useState(null)
+  const [result, setResult]   = useState<any>(null)
   const [showBody, setShowBody] = useState(false)
 
   const handleTest = async () => {
@@ -616,14 +616,14 @@ integration: "${integration.name}"${queryParams.length ? `\nparams: { ${queryPar
 // ── Main component ────────────────────────────────────────────────────────────
 export default function IntegrationManager() {
   const qc = useQueryClient()
-  const [selected, setSelected]   = useState(null)
+  const [selected, setSelected]   = useState<any>(null)
   const [form, setForm]           = useState(BLANK)
   const [isEditing, setIsEditing] = useState(false)
   const [search, setSearch]       = useState('')
   const [showAi, setShowAi]       = useState(false)
   const [showTest, setShowTest]   = useState(false)
   const [showPwd, setShowPwd]     = useState(false)
-  const [tablePreview, setTablePreview] = useState(null)
+  const [tablePreview, setTablePreview] = useState<any>(null)
 
   const { data: integrations = [], isLoading } = useQuery({
     queryKey: ['integrations'],

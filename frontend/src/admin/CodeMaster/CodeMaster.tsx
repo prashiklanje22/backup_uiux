@@ -57,7 +57,7 @@ function EntitySelect({ value, onChange, placeholder = 'Select entity…' }) {
 // ── Code form (inline) ────────────────────────────────────────────────────────
 // parentCodes: codes with parent_flag='Y' in this group (for the dropdown)
 
-function CodeForm({ groupId, initial, parentCodes = [], onDone, onCancel }) {
+function CodeForm({ groupId, initial, parentCodes = [], onDone, onCancel }: any) {
   const qc = useQueryClient()
 
   const initParentId = initial
@@ -431,7 +431,7 @@ function CodeRow({ row, indent, editingId, setEditingId, setAddOpen, handleDel, 
 function CodesPanel({ groupId, groupName }) {
   const qc = useQueryClient()
   const [addOpen, setAddOpen]     = useState(false)
-  const [editingId, setEditingId] = useState(null)
+  const [editingId, setEditingId] = useState<any>(null)
   const [search, setSearch]       = useState('')
 
   const { data: codes = [], isLoading } = useQuery({
@@ -594,7 +594,7 @@ function ImportTsvModal({ onClose }) {
   const qc = useQueryClient()
   const [tsv, setTsv]       = useState('')
   const [entity, setEntity] = useState('')
-  const [result, setResult] = useState(null)
+  const [result, setResult] = useState<any>(null)
 
   const mut = useMutation({
     mutationFn: () => codeMasterApi.importTsv(tsv, entity.trim() || null),
@@ -703,12 +703,12 @@ function ImportTsvModal({ onClose }) {
 // ── Main ─────────────────────────────────────────────────────────────────────
 
 export default function CodeMaster() {
-  const [selectedGroup, setSelectedGroup] = useState(null)
+  const [selectedGroup, setSelectedGroup] = useState<any>(null)
   const [newGroupOpen, setNewGroupOpen]   = useState(false)
   const [importOpen, setImportOpen]       = useState(false)
   const [groupSearch, setGroupSearch]     = useState('')
 
-  const [editGroup, setEditGroup] = useState(null)
+  const [editGroup, setEditGroup] = useState<any>(null)
 
   const { data: allGroups = [] } = useQuery({
     queryKey: ['cm-groups'],

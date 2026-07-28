@@ -66,6 +66,24 @@ export const exportCsv = (columns, rows, colConfig = {}, name = 'report') => {
   a.click(); URL.revokeObjectURL(url)
 }
 
+// ─── Excel (xlsx) export ──────────────────────────────────────────────────────
+export const exportXlsx = async (columns, rows, colConfig = {}, name = 'report') => {
+  const XLSX = await import('xlsx')  // dynamic import keeps xlsx out of the initial bundle
+  const vis = columns.filter(c => colConfig[c]?.visible !== false)
+  const data = rows.map((row, i) => {
+    const o: any = {}
+    vis.forEach(c => {
+      const label = colConfig[c]?.label || c
+      // merge: same value as row above → blank (mirrors table display + CSV)
+      o[label] = (colConfig[c]?.merge && i > 0 && rows[i - 1][c] === row[c]) ? '' : (row[c] ?? '')
+    })
+    return o
+  })
+  const ws = XLSX.utils.json_to_sheet(data)
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Data')
+  XLSX.writeFile(wb, `${name}.xlsx`)
+}
+
 // ─── PDF export ───────────────────────────────────────────────────────────────
 export const exportPdf = async (columns, rows, colConfig = {}, name = 'report') => {
   // Dynamic import keeps PDF library out of the initial bundle
@@ -94,7 +112,7 @@ export const exportPdf = async (columns, rows, colConfig = {}, name = 'report') 
   )
 
   // ── Column alignment ──
-  const columnStyles = {}
+  const columnStyles: any = {}
   vis.forEach((c, i) => {
     columnStyles[i] = { halign: colConfig[c]?.align || 'left' }
   })
@@ -369,15 +387,15 @@ function ColumnPanel({ columns, localCfg, onChange, onClose }) {
 }
 
 // ─── InteractiveTable ─────────────────────────────────────────────────────────
-export default function InteractiveTable({ result, colConfig = {}, reportName = 'report', isRunning, error, onColConfigChange = (_: any) => {}, isAdmin = true }) {
+export default function InteractiveTable({ result, colConfig = {}, reportName = 'report', isRunning, error, onColConfigChange = (_: any) => {}, isAdmin = true, allowExport = true }) {
   const [sort,        setSort]       = useState({ col: null, dir: 'asc' })
-  const [filters,     setFilters]    = useState({})
+  const [filters,     setFilters]    = useState<any>({})
   const [showFilters, setShowFilters]= useState(false)
   const [showColPanel,setShowColPanel]=useState(false)
-  const [localCfg,    setLocalCfg]   = useState({})
+  const [localCfg,    setLocalCfg]   = useState<any>({})
   const [page,        setPage]       = useState(1)
   const [pageSize,    setPageSize]   = useState(50)
-  const colPanelRef                  = useRef(null)
+  const colPanelRef                  = useRef<any>(null)
 
   // Sync external colConfig into localCfg whenever the prop changes
   // (Runner owns the state; Editor passes its own state down)
@@ -402,12 +420,12 @@ export default function InteractiveTable({ result, colConfig = {}, reportName = 
   // Reset when new result arrives
   useEffect(() => { setPage(1); setFilters({}); setSort({ col: null, dir: 'asc' }) }, [result])
 
-  const visibleCols = useMemo(() => {
+  const visibleCols = useMemo<any>(() => {
     if (!result) return []
     return result.columns.filter(c => localCfg[c]?.visible !== false)
   }, [result, localCfg])
 
-  const filtered = useMemo(() => {
+  const filtered = useMemo<any>(() => {
     if (!result) return []
     const activeFilters = Object.entries(filters).filter(([, v]) => v)
     if (!activeFilters.length) return result.rows
@@ -418,10 +436,10 @@ export default function InteractiveTable({ result, colConfig = {}, reportName = 
     )
   }, [result, filters])
 
-  const sorted = useMemo(() => {
+  const sorted = useMemo<any>(() => {
     if (!sort.col) return filtered
     return [...filtered].sort((a, b) => {
-      const va = a[sort.col], vb = b[sort.col]
+      const va = a[sort.col as any], vb = b[sort.col as any]
       if (va === null || va === undefined) return 1
       if (vb === null || vb === undefined) return -1
       const cmp = typeof va === 'number' ? va - vb : String(va).localeCompare(String(vb))
@@ -432,8 +450,8 @@ export default function InteractiveTable({ result, colConfig = {}, reportName = 
   const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize))
   const pageData   = sorted.slice((page - 1) * pageSize, page * pageSize)
 
-  const aggregates = useMemo(() => {
-    const agg = {}
+  const aggregates = useMemo<any>(() => {
+    const agg: any = {}
     visibleCols.forEach(c => {
       if (filtered.length && filtered.every(r => r[c] === null || typeof r[c] === 'number')) {
         const sum = filtered.reduce((s, r) => s + (r[c] ?? 0), 0)
@@ -444,9 +462,9 @@ export default function InteractiveTable({ result, colConfig = {}, reportName = 
   }, [filtered, visibleCols])
 
   // Pre-compute rowspan groups for columns with merge=true (scoped to current page)
-  const mergeSpans = useMemo(() => {
+  const mergeSpans = useMemo<any>(() => {
     const spans   = {}  // col → { rowIdx: spanCount }
-    const skipSet = {}  // col → Set<rowIdx> (cells to omit — covered by rowspan above)
+    const skipSet: any = {}  // col → Set<rowIdx> (cells to omit — covered by rowspan above)
     visibleCols.forEach(c => {
       if (!localCfg[c]?.merge || !pageData.length) return
       spans[c]   = {}
@@ -579,18 +597,28 @@ export default function InteractiveTable({ result, colConfig = {}, reportName = 
             {[25, 50, 100, 200, 500].map(n => <option key={n} value={n}>{n}/page</option>)}
           </select>
 
-          <button
-            onClick={() => exportCsv(result.columns, sorted, localCfg, reportName)}
-            className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-slate-200 text-slate-600 hover:border-green-400 hover:text-green-700 hover:bg-green-50 transition-colors"
-          >
-            <Download className="h-3 w-3" /> CSV
-          </button>
-          <button
-            onClick={() => exportPdf(result.columns, sorted, localCfg, reportName)}
-            className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-slate-200 text-slate-600 hover:border-red-400 hover:text-red-700 hover:bg-red-50 transition-colors"
-          >
-            <FileText className="h-3 w-3" /> PDF
-          </button>
+          {allowExport && (
+            <>
+              <button
+                onClick={() => exportXlsx(result.columns, sorted, localCfg, reportName)}
+                className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-slate-200 text-slate-600 hover:border-emerald-400 hover:text-emerald-700 hover:bg-emerald-50 transition-colors"
+              >
+                <Download className="h-3 w-3" /> Excel
+              </button>
+              <button
+                onClick={() => exportCsv(result.columns, sorted, localCfg, reportName)}
+                className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-slate-200 text-slate-600 hover:border-green-400 hover:text-green-700 hover:bg-green-50 transition-colors"
+              >
+                <Download className="h-3 w-3" /> CSV
+              </button>
+              <button
+                onClick={() => exportPdf(result.columns, sorted, localCfg, reportName)}
+                className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-slate-200 text-slate-600 hover:border-red-400 hover:text-red-700 hover:bg-red-50 transition-colors"
+              >
+                <FileText className="h-3 w-3" /> PDF
+              </button>
+            </>
+          )}
         </div>
       </div>
 

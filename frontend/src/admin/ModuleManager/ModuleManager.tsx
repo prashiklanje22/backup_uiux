@@ -596,10 +596,10 @@ function FormDetailPanel({ form, stageCatalog }) {
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
 export default function ModuleManager() {
-  const [selectedModuleCode, setSelectedModuleCode] = useState(null)
-  const [selectedFormCode,   setSelectedFormCode]   = useState(null)
+  const [selectedModuleCode, setSelectedModuleCode] = useState<any>(null)
+  const [selectedFormCode,   setSelectedFormCode]   = useState<any>(null)
   const [showNewModule,      setShowNewModule]      = useState(false)
-  const [editModule,         setEditModule]         = useState(null)
+  const [editModule,         setEditModule]         = useState<any>(null)
 
   const qc = useQueryClient()
 

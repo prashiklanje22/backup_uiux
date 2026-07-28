@@ -6,7 +6,7 @@ import client from '../../core/api/client'
 export default function CodeGroupPicker({ groups, value, onChange }) {
   const [open, setOpen]          = useState(false)
   const [search, setSearch]      = useState('')
-  const [previewGid, setPreview] = useState(null)
+  const [previewGid, setPreview] = useState<any>(null)
   const queryClient = useQueryClient()
 
   const onOpen = () => {

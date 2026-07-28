@@ -278,8 +278,8 @@ function DeleteConfirm({ branch, onClose }) {
 // ─── Main page ────────────────────────────────────────────────────────────────
 export default function BranchManager() {
   const [filterEntityId, setFilterEntityId] = useState('')
-  const [editBranch,   setEditBranch]   = useState(null)
-  const [deleteBranch, setDeleteBranch] = useState(null)
+  const [editBranch,   setEditBranch]   = useState<any>(null)
+  const [deleteBranch, setDeleteBranch] = useState<any>(null)
 
   const { data: entities = [] } = useQuery({
     queryKey: ['entities'],

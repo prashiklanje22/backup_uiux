@@ -8,7 +8,7 @@ import { GENERATED_ROUTES } from '../../generated/routes'
 
 // Build a lookup: URL slug → table_code
 // e.g. '/forms/budget-estimate' → 'budget_estimate'
-const SLUG_TO_TABLE = {}
+const SLUG_TO_TABLE: any = {}
 for (const r of GENERATED_ROUTES) {
   // list_path is like '/forms/budget-estimate'
   const slug = r.list_path.replace(/^\//, '').replace(/^forms\//, '')
@@ -38,7 +38,7 @@ function detectFormRecord(pathname) {
 export default function AppShell() {
   const location = useLocation()
   const [docDrawerOpen, setDocDrawerOpen] = useState(false)
-  const [currentStage, setCurrentStage] = useState(null)
+  const [currentStage, setCurrentStage] = useState<any>(null)
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
   // embed=1 → render ONLY the page content, no sidebar/header

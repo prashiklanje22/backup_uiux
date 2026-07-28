@@ -21,9 +21,9 @@ async function fetchBlob(uploadId) {
  */
 export function DocFileButton({ upload }) {
   const [loading, setLoading] = useState(false)
-  const [blobUrl, setBlobUrl] = useState(null)
+  const [blobUrl, setBlobUrl] = useState<any>(null)
   const [viewing, setViewing] = useState(false)
-  const [error, setError]     = useState(null)
+  const [error, setError]     = useState<any>(null)
 
   const ext      = (upload?.file_type || '').toLowerCase()
   const viewable = isViewable(ext)

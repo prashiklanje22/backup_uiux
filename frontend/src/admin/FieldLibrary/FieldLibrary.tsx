@@ -540,12 +540,12 @@ function SkeletonRows() {
 // â”€â”€â”€ Main Page â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 export default function FieldLibrary() {
-  const [modalField, setModalField]         = useState(null)
+  const [modalField, setModalField]         = useState<any>(null)
   const [search, setSearch]                 = useState('')
   const [typeFilter, setTypeFilter]         = useState('')
   const [categoryFilter, setCategoryFilter] = useState('')
   const [commonOnly, setCommonOnly]         = useState(false)
-  const driverRef = useRef(null)
+  const driverRef = useRef<any>(null)
 
 
   const startFieldTour = () => {

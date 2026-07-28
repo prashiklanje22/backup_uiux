@@ -84,7 +84,7 @@ function FormatPill({ fmt }) {
 function DocTypeModal({ existing, onClose, categories = [] }) {
   const qc  = useQueryClient()
   const isNew = !existing
-  const [form, setForm] = useState(() => existing ? {
+  const [form, setForm] = useState<any>(() => existing ? {
     doc_type_code:      existing.doc_type_code,
     doc_type_name:      existing.doc_type_name,
     description:        existing.description || '',
@@ -485,8 +485,8 @@ function DeleteConfirm({ target, onConfirm, onCancel, isPending }) {
 // ─── Main ─────────────────────────────────────────────────────────────────────
 export default function DocTypesAdmin() {
   const qc = useQueryClient()
-  const [modal,           setModal]     = useState(null)
-  const [deleteTarget,    setDelTarget] = useState(null)
+  const [modal,           setModal]     = useState<any>(null)
+  const [deleteTarget,    setDelTarget] = useState<any>(null)
   const [search,          setSearch]    = useState('')
   const [filterActive,    setFilter]    = useState('all')
   const [filterCategory,  setFilterCat] = useState('all')
@@ -509,11 +509,11 @@ export default function DocTypesAdmin() {
   const sorted = [...docTypes].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.doc_type_name.localeCompare(b.doc_type_name))
 
   // Derive unique categories from loaded data
-  const allCategories = useMemo(() =>
+  const allCategories = useMemo<any>(() =>
     [...new Set(docTypes.map((d: any) => d.category).filter(Boolean))].sort() as string[]
   , [docTypes])
 
-  const filtered = useMemo(() => {
+  const filtered = useMemo<any>(() => {
     let list = sorted
     if (search.trim()) {
       const q = search.toLowerCase()
@@ -531,8 +531,8 @@ export default function DocTypesAdmin() {
   }, [sorted, search, filterActive, filterCategory])
 
   // Group filtered results by category for display
-  const grouped = useMemo(() => {
-    const groups = {}
+  const grouped = useMemo<any>(() => {
+    const groups: any = {}
     filtered.forEach(dt => {
       const key = dt.category || ''
       if (!groups[key]) groups[key] = []

@@ -54,8 +54,8 @@ export interface LovGridDropdownProps {
 
 export default function LovGridDropdown({
   value,
-  onChange,
-  fetchUrl,
+  onChange = () => {},
+  fetchUrl = "",
   displayFields = [],
   onSelectFull,
   placeholder = 'Search…',
@@ -67,16 +67,16 @@ export default function LovGridDropdown({
 }: LovGridDropdownProps) {
   const [open, setOpen]             = useState(false)
   const [query, setQuery]           = useState('')
-  const [options, setOptions]       = useState([])
+  const [options, setOptions]       = useState<any[]>([])
   const [loading, setLoading]       = useState(false)
   const [displayText, setDisplay]   = useState('')
-  const [panelStyle, setPanelStyle] = useState({})
-  const containerRef                = useRef(null)
-  const panelRef                    = useRef(null)
-  const inputRef                    = useRef(null)
+  const [panelStyle, setPanelStyle] = useState<any>({})
+  const containerRef                = useRef<any>(null)
+  const panelRef                    = useRef<any>(null)
+  const inputRef                    = useRef<any>(null)
   // Cache the last-selected full item so trigger text survives re-renders
   // (lookup endpoint has no ?id= filtering unlike masters)
-  const selectedItemRef             = useRef(null)
+  const selectedItemRef             = useRef<any>(null)
 
   const cols = normCols(displayFields)  // [{col, label}]
 

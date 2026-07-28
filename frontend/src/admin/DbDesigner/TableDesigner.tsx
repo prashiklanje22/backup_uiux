@@ -73,7 +73,7 @@ function sysInfoBadge(info) {
   )
 }
 
-function generateDdl(tableName, columns, includeIsActive = true, computedCols = [], fks = [], indexes = []) {
+function generateDdl(tableName: any, columns: any[], includeIsActive = true, computedCols: any[] = [], fks: any[] = [], indexes: any[] = []) {
   const tname = tableName ? (tableName.startsWith('tb_') ? tableName : `tb_${tableName.toLowerCase().replace(/\s+/g, '_')}`) : 'tb_your_table'
   const head = [
     '  id BIGSERIAL PRIMARY KEY',
@@ -124,8 +124,8 @@ function generateAlterDdl(tableName, columns) {
 function CategoryDropdown({ categories, value, onChange }) {
   const [open, setOpen]       = useState(false)
   const [query, setQuery]     = useState('')
-  const containerRef          = useRef(null)
-  const inputRef              = useRef(null)
+  const containerRef          = useRef<any>(null)
+  const inputRef              = useRef<any>(null)
 
   useEffect(() => {
     if (open) { setQuery(''); setTimeout(() => inputRef.current?.focus(), 50) }
@@ -139,7 +139,7 @@ function CategoryDropdown({ categories, value, onChange }) {
     return () => document.removeEventListener('mousedown', onDown)
   }, [])
 
-  const visible = useMemo(() =>
+  const visible = useMemo<any>(() =>
     categories.filter(c => !query || c.toLowerCase().includes(query.toLowerCase())),
     [categories, query]
   )
@@ -210,12 +210,12 @@ function FieldLibraryPicker({ fields, selectedCodes, onAdd }) {
   const [search, setSearch] = useState('')
   const [cat, setCat] = useState('ALL')
 
-  const categories = useMemo(() => {
+  const categories = useMemo<any>(() => {
     const cats = [...new Set(fields.map(f => f.category).filter(Boolean))]
     return ['ALL', ...cats.sort()]
   }, [fields])
 
-  const filtered = useMemo(() => fields.filter(f => {
+  const filtered = useMemo<any>(() => fields.filter(f => {
     const matchCat = cat === 'ALL' || f.category === cat
     const matchQ = !search || f.field_label.toLowerCase().includes(search.toLowerCase()) ||
       f.field_code.toLowerCase().includes(search.toLowerCase())
@@ -481,7 +481,7 @@ function ExpressionBuilder({ tokens, onAppend, onBackspace, onClear, availableCo
 function ComputedColSection({ computedCols, setComputedCols, availableCols }) {
   const [open, setOpen]     = useState(false)
   const [form, setForm]     = useState({ name: '', sql_type: '' })
-  const [tokens, setTokens] = useState([])
+  const [tokens, setTokens] = useState<any[]>([])
   const [showSug, setSug]   = useState(false)
 
   const setF = (k, v) => setForm(p => ({ ...p, [k]: v }))
@@ -632,8 +632,8 @@ function ComputedColSection({ computedCols, setComputedCols, availableCols }) {
 function SearchableSelect({ options, value, onChange, placeholder = 'Select…' }) {
   const [open, setOpen] = useState(false)
   const [q, setQ]       = useState('')
-  const ref             = useRef(null)
-  const inputRef        = useRef(null)
+  const ref             = useRef<any>(null)
+  const inputRef        = useRef<any>(null)
 
   useEffect(() => { if (open) setTimeout(() => inputRef.current?.focus(), 40) }, [open])
   useEffect(() => {
@@ -765,7 +765,7 @@ function FKForm({ availableCols, allTableNames, onAdd, onCancel }) {
 const INDEX_TYPES = ['BTREE', 'HASH', 'GIN', 'GIST']
 
 function IndexForm({ availableCols, tableName, onAdd, onCancel }) {
-  const [selCols, setSelCols] = useState([])
+  const [selCols, setSelCols] = useState<any[]>([])
   const [type, setType]       = useState('BTREE')
   const [unique, setUnique]   = useState(false)
 
@@ -861,7 +861,7 @@ function ConstraintAddForm({ existingCols, allTableNames, onAddFk, onAddConstrai
   const cls = 'w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-slate-50 focus:outline-none focus:border-blue-400'
 
   // UNIQUE state
-  const [uniqCols, setUniqCols] = useState([])
+  const [uniqCols, setUniqCols] = useState<any[]>([])
   const toggleUniq = col => setUniqCols(p => p.includes(col) ? p.filter(c => c !== col) : [...p, col])
 
   // CHECK state
@@ -1261,10 +1261,10 @@ function EditableColumnList({ tableName, existingCols, rowCount = 0 }) {
 function TableEditor({ tableName: editTableName, existingCols, rowCount = 0, fields, onSave, onBack, onDrop, isSaving, allTables = [] }) {
   const isEdit = !!editTableName
   const [name, setName] = useState(editTableName || '')
-  const [columns, setColumns] = useState([])
-  const [computedCols, setComputedCols] = useState([])
-  const [fks, setFks] = useState([])
-  const [indexes, setIndexes] = useState([])
+  const [columns, setColumns] = useState<any[]>([])
+  const [computedCols, setComputedCols] = useState<any[]>([])
+  const [fks, setFks] = useState<any[]>([])
+  const [indexes, setIndexes] = useState<any[]>([])
   const [activeTab, setActiveTab] = useState('design')
   const [editSubTab, setEditSubTab] = useState('columns') // 'columns' | 'fk' | 'indexes'
   const [includeIsActive, setIncludeIsActive] = useState(true)
@@ -1275,7 +1275,7 @@ function TableEditor({ tableName: editTableName, existingCols, rowCount = 0, fie
     queryFn:  dbDesignerApi.listSystemColumns,
     staleTime: 300000,
   })
-  const [sysColsSel, setSysColsSel] = useState(null)   // null = not yet initialised
+  const [sysColsSel, setSysColsSel] = useState<any>(null)   // null = not yet initialised
   useEffect(() => {
     if (sysColsSel === null && sysColRegistry.length) {
       // new table → all ON; edit → none preselected (existing ones detected separately)
@@ -1301,7 +1301,7 @@ function TableEditor({ tableName: editTableName, existingCols, rowCount = 0, fie
     onError: (e: any) => toast.error(e.response?.data?.detail || 'Add failed'),
   })
 
-  const existingCodeSet = useMemo(() => new Set((existingCols || []).map(c => c.column_name)), [existingCols])
+  const existingCodeSet = useMemo<any>(() => new Set((existingCols || []).map(c => c.column_name)), [existingCols])
   const hasRowId = existingCodeSet.has('row_id')
   const addRowIdMut = useMutation({
     mutationFn: () => dbDesignerApi.addRowId(editTableName),
@@ -1311,7 +1311,7 @@ function TableEditor({ tableName: editTableName, existingCols, rowCount = 0, fie
     },
     onError: (e: any) => toast.error(e.response?.data?.detail || 'Failed to add row_id'),
   })
-  const selectedCodes = useMemo(() => new Set(columns.map(c => c.field_code)), [columns])
+  const selectedCodes = useMemo<any>(() => new Set(columns.map(c => c.field_code)), [columns])
 
   const addField = (f) => {
     if (selectedCodes.has(f.field_code)) return
@@ -1323,7 +1323,7 @@ function TableEditor({ tableName: editTableName, existingCols, rowCount = 0, fie
   const updateCol = (code, key, val) =>
     setColumns(prev => prev.map(c => c.field_code === code ? { ...c, [key]: val } : c))
 
-  const ddl = useMemo(() => {
+  const ddl = useMemo<any>(() => {
     if (isEdit) return generateAlterDdl(editTableName, columns)
     return generateDdl(name, columns, includeIsActive, computedCols, fks, indexes)
   }, [isEdit, editTableName, name, columns, includeIsActive, computedCols, fks, indexes])
@@ -1420,7 +1420,7 @@ function TableEditor({ tableName: editTableName, existingCols, rowCount = 0, fie
 
           {isEdit && activeTab === 'design' && editSubTab === 'constraints' ? (
             <div className="max-w-2xl mx-auto">
-              <ConstraintManager tableName={editTableName} existingCols={existingCols} allTableNames={allTables.map(t => t.table_name)} />
+              <ConstraintManager tableName={editTableName} existingCols={existingCols as any} allTableNames={allTables.map((t: any) => t.table_name)} />
             </div>
           ) : isEdit && activeTab === 'design' && editSubTab === 'indexes' ? (
             <div className="max-w-2xl mx-auto">
@@ -1695,7 +1695,7 @@ function TableCard({ table, onClick, onDrop }) {
 export default function TableDesigner({ onDesignChange }) {
   const qc = useQueryClient()
   const [view, setView]             = useState('list') // 'list' | 'create' | 'edit'
-  const [editTableName, setEditTN]  = useState(null)
+  const [editTableName, setEditTN]  = useState<any>(null)
   const [search, setSearch]         = useState('')
 
   const { data: tables = [], isLoading: tablesLoading } = useQuery({
@@ -1771,7 +1771,7 @@ export default function TableDesigner({ onDesignChange }) {
 
   const isSaving = createMutation.isPending || addColsMutation.isPending
 
-  const filtered = useMemo(() =>
+  const filtered = useMemo<any>(() =>
     tables.filter(t => !search || t.table_name.toLowerCase().includes(search.toLowerCase())),
     [tables, search]
   )

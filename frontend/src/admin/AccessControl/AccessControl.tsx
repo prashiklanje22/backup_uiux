@@ -16,8 +16,8 @@ import DateRangeFilter from '../../components/DateRangeFilter'
 
 // ─── Toast notification system ───────────────────────────────────────────────
 
-function useToast() {
-  const [toasts, setToasts] = useState([])
+function useToast(): any {
+  const [toasts, setToasts] = useState<any[]>([])
   const show = useCallback((message, type = 'success', duration = 4000) => {
     const id = Date.now() + Math.random()
     setToasts(prev => [...prev, { id, message, type }])
@@ -77,7 +77,7 @@ function ToastProvider({ children }) {
 }
 
 /** Call inside any component to get the toast(message, type, duration?) fn */
-function useGlobalToast() {
+function useGlobalToast(): any {
   return useContext(ToastContext)
 }
 
@@ -454,8 +454,8 @@ function UsersTab() {
   const qc    = useQueryClient()
   const toast = useGlobalToast()
   const [search, setSearch]   = useState('')
-  const [editUser, setEditUser] = useState(null)   // null=closed, false=new, obj=edit
-  const [pwdUser, setPwdUser]   = useState(null)
+  const [editUser, setEditUser] = useState<any>(null)   // null=closed, false=new, obj=edit
+  const [pwdUser, setPwdUser]   = useState<any>(null)
 
   const { data: users = [], isLoading } = useQuery({
     queryKey: ['ac-users'],
@@ -888,9 +888,9 @@ function RoleUsersPanel({ role, onEdit }) {
 function RolesTab() {
   const qc    = useQueryClient()
   const toast = useGlobalToast()
-  const [selectedCode, setSelectedCode] = useState(null)
+  const [selectedCode, setSelectedCode] = useState<any>(null)
   const [search, setSearch]             = useState('')
-  const [modalRole, setModalRole]       = useState(null)   // null=closed, false=new, obj=edit
+  const [modalRole, setModalRole]       = useState<any>(null)   // null=closed, false=new, obj=edit
 
   const { data: roles = [], isLoading } = useQuery({
     queryKey: ['ac-roles'],
@@ -906,7 +906,7 @@ function RolesTab() {
     onError: (e: any) => toast(e.response?.data?.detail || 'Failed to update role status', 'error', 6000),
   })
 
-  const filtered = useMemo(() => {
+  const filtered = useMemo<any>(() => {
     const q = search.toLowerCase()
     return roles.filter(r =>
       r.role_code.toLowerCase().includes(q) || r.role_name?.toLowerCase().includes(q)
@@ -1080,8 +1080,8 @@ function RoleFormPanel({ role, forms }) {
     staleTime: 60_000,
   })
 
-  const [local,        setLocal]        = useState({})
-  const [localReports, setLocalReports] = useState({})   // report id → can_run
+  const [local,        setLocal]        = useState<any>({})
+  const [localReports, setLocalReports] = useState<any>({})   // report id → can_run
   const [dirty,        setDirty]        = useState(false)
 
   // Seed form permissions from matrix
@@ -1221,7 +1221,7 @@ function RoleFormPanel({ role, forms }) {
     () => new Set(forms.map(f => f.module_code || 'Other')),
     [forms]
   )
-  const modules = useMemo(() => {
+  const modules = useMemo<any>(() => {
     // Use cfg_modules for name/icon/order; fall back to code-only for any
     // module_code present in forms but not yet in cfg_modules.
     const fromCfg = cfgModules
@@ -1245,7 +1245,7 @@ function RoleFormPanel({ role, forms }) {
     [forms, moduleFilter, showForms]
   )
 
-  const grouped   = useMemo(() => groupByModule(visibleForms), [visibleForms])
+  const grouped   = useMemo<any>(() => groupByModule(visibleForms), [visibleForms])
 
   // Counts
   const totalViewCount   = Object.values(local).filter((v: any) => v.can_view).length
@@ -1526,7 +1526,7 @@ function RoleFormPanel({ role, forms }) {
 }
 
 function FormAccessTab() {
-  const [selectedRoleCode, setSelectedRoleCode] = useState(null)
+  const [selectedRoleCode, setSelectedRoleCode] = useState<any>(null)
   const [search, setSearch] = useState('')
 
   const { data: roles = [], isLoading: loadingRoles } = useQuery({
@@ -1538,7 +1538,7 @@ function FormAccessTab() {
     queryFn:  () => client.get('/admin/form-access/forms').then(r => r.data),
   })
 
-  const filteredRoles = useMemo(() => {
+  const filteredRoles = useMemo<any>(() => {
     const q = search.toLowerCase()
     return roles.filter(r =>
       r.role_code.toLowerCase().includes(q) || r.role_name?.toLowerCase().includes(q)
@@ -1643,7 +1643,7 @@ function RoleReportPanel({ role }: any) {
     queryFn:  () => client.get(`/admin/roles/${role.role_code}/report-access`).then(r => r.data),
   })
 
-  const [local, setLocal] = useState({})   // report_id → can_run (bool)
+  const [local, setLocal] = useState<any>({})   // report_id → can_run (bool)
   const [dirty, setDirty] = useState(false)
 
   useEffect(() => {
@@ -1658,8 +1658,8 @@ function RoleReportPanel({ role }: any) {
     setDirty(true)
   }
 
-  const grantAll  = () => { const m = {}; reports.forEach(r => { m[r.id] = true  }); setLocal(m); setDirty(true) }
-  const revokeAll = () => { const m = {}; reports.forEach(r => { m[r.id] = false }); setLocal(m); setDirty(true) }
+  const grantAll  = () => { const m: any = {}; reports.forEach(r => { m[r.id] = true  }); setLocal(m); setDirty(true) }
+  const revokeAll = () => { const m: any = {}; reports.forEach(r => { m[r.id] = false }); setLocal(m); setDirty(true) }
 
   const saveMutation = useMutation({
     mutationFn: () => {
@@ -1675,8 +1675,8 @@ function RoleReportPanel({ role }: any) {
   })
 
   // Group reports by module
-  const byModule = useMemo(() => {
-    const groups = {}
+  const byModule = useMemo<any>(() => {
+    const groups: any = {}
     reports.forEach(r => {
       const mod = r.module_code || 'General'
       if (!groups[mod]) groups[mod] = []
@@ -1772,7 +1772,7 @@ function RoleReportPanel({ role }: any) {
 }
 
 function ReportAccessTab() {
-  const [selectedRoleCode, setSelectedRoleCode] = useState(null)
+  const [selectedRoleCode, setSelectedRoleCode] = useState<any>(null)
   const [search, setSearch] = useState('')
 
   const { data: roles = [], isLoading } = useQuery({
@@ -1780,7 +1780,7 @@ function ReportAccessTab() {
     queryFn:  () => client.get('/roles').then(r => r.data),
   })
 
-  const filteredRoles = useMemo(() => {
+  const filteredRoles = useMemo<any>(() => {
     const q = search.toLowerCase()
     return roles.filter(r =>
       r.role_code.toLowerCase().includes(q) || r.role_name?.toLowerCase().includes(q)
@@ -1913,7 +1913,7 @@ const ALL_TOOLS = TOOL_GROUPS.flatMap(g => g.tools)
 function ToolsTab() {
   const toast = useGlobalToast()
   const qc    = useQueryClient()
-  const [selectedUser, setSelectedUser] = useState(null)
+  const [selectedUser, setSelectedUser] = useState<any>(null)
   const [search, setSearch]             = useState('')
   const [selected, setSelected]         = useState(new Set())
   const [dirty, setDirty]               = useState(false)

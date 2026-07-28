@@ -15,8 +15,8 @@ const HINTS = [
 
 export default function AiSqlPanel({ currentSql, onInsert, onClose }) {
   const [question, setQuestion] = useState('')
-  const [result,   setResult]   = useState(null)
-  const [error,    setError]    = useState(null)
+  const [result,   setResult]   = useState<any>(null)
+  const [error,    setError]    = useState<any>(null)
   const [isAsking, setIsAsking] = useState(false)
 
   const handleAsk = async () => {

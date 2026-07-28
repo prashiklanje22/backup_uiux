@@ -12,10 +12,10 @@ import { adminApi } from '../core/api/adminApi'
 
 // ─── Toast ───────────────────────────────────────────────────────────────────
 
-const ToastCtx = createContext(null)
+const ToastCtx = createContext<any>(null)
 
 function ToastProvider({ children }) {
-  const [toasts, setToasts] = useState([])
+  const [toasts, setToasts] = useState<any[]>([])
   const show = useCallback((msg, type = 'success') => {
     const id = Date.now() + Math.random()
     setToasts(p => [...p, { id, msg, type }])
@@ -37,7 +37,7 @@ function ToastProvider({ children }) {
     </ToastCtx.Provider>
   )
 }
-const useToast = () => useContext(ToastCtx)
+const useToast: any = () => useContext(ToastCtx)
 
 // ─── API ──────────────────────────────────────────────────────────────────────
 
@@ -257,7 +257,7 @@ function SystemRoleUsersPanel({ role }) {
 
   const { data: users = [], isLoading } = useQuery({ queryKey: ['portal-users'], queryFn: api.users })
 
-  const assignedIds = useMemo(() => {
+  const assignedIds = useMemo<any>(() => {
     if (!role) return new Set()
     return new Set(users.filter(u => (u.system_roles || []).some(sr => sr.id === role.id)).map(u => u.id))
   }, [users, role?.id])
@@ -559,8 +559,8 @@ function PortalUserModal({ existing, branches, onClose }) {
 function UsersTab() {
   const toast  = useToast()
   const qc     = useQueryClient()
-  const [modal,      setModal]      = useState(null) // null | 'new' | user_object
-  const [deleteConf, setDeleteConf] = useState(null)
+  const [modal,      setModal]      = useState<any>(null) // null | 'new' | user_object
+  const [deleteConf, setDeleteConf] = useState<any>(null)
   const [search,     setSearch]     = useState('')
 
   const { entityId } = useAuth()
@@ -825,8 +825,8 @@ function BranchesTab() {
   const toast = useToast()
   const qc    = useQueryClient()
   const { entityId } = useAuth()
-  const [modal, setModal]           = useState(null)
-  const [deleteConf, setDeleteConf] = useState(null)
+  const [modal, setModal]           = useState<any>(null)
+  const [deleteConf, setDeleteConf] = useState<any>(null)
 
   const { data: branches = [], isLoading } = useQuery({
     queryKey: ['entity-branches', entityId],
@@ -908,7 +908,7 @@ const TABS = [
 
 export default function EntityAccessControl() {
   const [activeTab,       setActiveTab]       = useState('users')
-  const [selectedSysRole, setSelectedSysRole] = useState(null)
+  const [selectedSysRole, setSelectedSysRole] = useState<any>(null)
 
   const { data: sysRoles = [], isLoading: sysRolesLoading } = useQuery({
     queryKey: ['portal-workflow-roles'],

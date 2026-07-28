@@ -188,17 +188,17 @@ function SchemaPanel({ schema, schemaLoading, onClose }) {
 
 export default function LookupDesigner() {
   const qc = useQueryClient()
-  const [selected, setSelected]       = useState(null)
+  const [selected, setSelected]       = useState<any>(null)
   const [form, setForm]               = useState(EMPTY)
   const [isNew, setIsNew]             = useState(false)
   const [search, setSearch]           = useState('')
-  const [testParams, setTestParams]   = useState({})
-  const [testResults, setTestResults] = useState(null)
-  const [testError, setTestError]     = useState(null)
+  const [testParams, setTestParams]   = useState<any>({})
+  const [testResults, setTestResults] = useState<any>(null)
+  const [testError, setTestError]     = useState<any>(null)
   const [testing, setTesting]         = useState(false)
   const [showAi, setShowAi]           = useState(false)
   const [showTables, setShowTables]   = useState(false)
-  const driverRef = useRef(null)
+  const driverRef = useRef<any>(null)
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
 

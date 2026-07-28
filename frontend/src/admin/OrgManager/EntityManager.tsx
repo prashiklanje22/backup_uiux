@@ -232,8 +232,8 @@ function DeleteConfirm({ entity, onClose }) {
 
 // ─── Main page ────────────────────────────────────────────────────────────────
 export default function EntityManager() {
-  const [editEntity,  setEditEntity]  = useState(null)   // null=closed, false=new, obj=edit
-  const [deleteEntity, setDeleteEntity] = useState(null)
+  const [editEntity,  setEditEntity]  = useState<any>(null)   // null=closed, false=new, obj=edit
+  const [deleteEntity, setDeleteEntity] = useState<any>(null)
 
   const { data: entities = [], isLoading } = useQuery({
     queryKey: ['entities'],

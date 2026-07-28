@@ -38,9 +38,9 @@ END;
 $$`
 
 function RunPanel({ procedureId, onClose }) {
-  const [paramVals, setParamVals] = useState({})
+  const [paramVals, setParamVals] = useState<any>({})
   const [running, setRunning]     = useState(false)
-  const [result, setResult]       = useState(null)
+  const [result, setResult]       = useState<any>(null)
 
   const { data: params = [], isLoading } = useQuery({
     queryKey: ['proc-params', procedureId],
@@ -142,13 +142,13 @@ function RunPanel({ procedureId, onClose }) {
 
 export default function ProcedureManager() {
   const qc = useQueryClient()
-  const [selected, setSelected] = useState(null)
+  const [selected, setSelected] = useState<any>(null)
   const [isNew, setIsNew]       = useState(false)
   const [form, setForm]         = useState(BLANK)
   const [search, setSearch]     = useState('')
   const [showAi, setShowAi]     = useState(false)
   const [showRun, setShowRun]   = useState(false)
-  const driverRef = useRef(null)
+  const driverRef = useRef<any>(null)
 
   const { data: procedures = [], isLoading } = useQuery({
     queryKey: ['procedures'],

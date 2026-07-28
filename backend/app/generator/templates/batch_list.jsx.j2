@@ -2,8 +2,9 @@
 import React, { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { Plus, RefreshCw, Search, ChevronRight, Loader2, FileX } from 'lucide-react'
-import client from '../../core/api/client'
+import { Plus, RefreshCw, Search, ChevronRight, Loader2, FileX, Download } from 'lucide-react'
+{% if table.list_show_export %}import * as XLSX from 'xlsx'
+{% endif %}import client from '../../core/api/client'
 import LookupLabel from '../../engines/LookupLabel'
 import { GENERATED_ROUTES } from '../routes'
 
@@ -23,11 +24,33 @@ const STATUS_COLORS = {
   CANCELLED: 'bg-slate-100 text-slate-500 ring-slate-300',
 }
 
+{% if table.list_show_export %}
+// Columns exported to Excel/CSV (batch head fields, or all if none configured)
+const _EXPORT_COLS = ((_HEAD_FIELDS && _HEAD_FIELDS.length ? _HEAD_FIELDS : Object.keys(_LABELS)) as string[])
+  .map((code: string) => ({ code, label: _LABELS[code] || code }))
+
+function _exportRows(rows: any[], cols: any[], filename: string, fmt: string) {
+  const data = (rows || []).map(r => { const o: any = {}; cols.forEach(c => { o[c.label] = r[c.code] }); return o })
+  const ws = XLSX.utils.json_to_sheet(data)
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Data')
+  XLSX.writeFile(wb, `${filename}.${fmt === 'csv' ? 'csv' : 'xlsx'}`, { bookType: fmt === 'csv' ? 'csv' : 'xlsx' } as any)
+}
+
+async function _exportAll(tableCode: string) {
+  const res = await client.get(`/forms/${tableCode}/export?format=xlsx`, { responseType: 'blob' })
+  const url = URL.createObjectURL(res.data)
+  const a = document.createElement('a'); a.href = url; a.download = `${tableCode}.xlsx`; a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+{% endif %}
+
 export function {{ class_name }}ListPageBase({ extraActions }: any) {
   const nav = useNavigate()
   const _ROUTE = GENERATED_ROUTES.find(r => r.table_code === '{{ table.table_code }}')
   const _DISPLAY = _ROUTE?.display_name || '{{ table.display_name }}'
   const [page, setPage] = useState(1)
+{% if table.list_show_export %}  const [exportOpen, setExportOpen] = useState(false)
+{% endif %}
   const [q, setQ] = useState('')
 
   const { data, isLoading, refetch } = useQuery({
@@ -48,6 +71,22 @@ export function {{ class_name }}ListPageBase({ extraActions }: any) {
         </div>
         <div className="flex items-center gap-2">
           {extraActions}
+{% if table.list_show_export %}
+          <div className="relative">
+            <button onClick={() => setExportOpen(o => !o)} className="btn-secondary flex items-center gap-1.5"><Download className="h-4 w-4" /> Export</button>
+            {exportOpen && (
+              <>
+                <div className="fixed inset-0 z-20" onClick={() => setExportOpen(false)} />
+                <div className="absolute right-0 mt-1 z-30 bg-white border border-slate-200 rounded-lg shadow-lg py-1 text-sm text-slate-700 min-w-[190px]">
+                  <button onClick={() => { _exportRows(items, _EXPORT_COLS, '{{ table.table_code }}', 'xlsx'); setExportOpen(false) }} className="block w-full text-left px-3 py-1.5 hover:bg-slate-50">Excel — this page</button>
+                  <button onClick={() => { _exportRows(items, _EXPORT_COLS, '{{ table.table_code }}', 'csv'); setExportOpen(false) }} className="block w-full text-left px-3 py-1.5 hover:bg-slate-50">CSV — this page</button>
+                  <div className="my-1 border-t border-slate-100" />
+                  <button onClick={() => { _exportAll('{{ table.table_code }}'); setExportOpen(false) }} className="block w-full text-left px-3 py-1.5 hover:bg-slate-50">Excel — all rows (server)</button>
+                </div>
+              </>
+            )}
+          </div>
+{% endif %}
           <button onClick={() => refetch()} className="btn-secondary flex items-center gap-1.5"><RefreshCw className="h-4 w-4" /> Refresh</button>
           <button onClick={() => nav(`/forms/${_KEBAB}/new`)} className="btn-primary flex items-center gap-1.5"><Plus className="h-4 w-4" /> New Batch</button>
         </div>

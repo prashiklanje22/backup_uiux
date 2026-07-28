@@ -18,7 +18,7 @@ export default function LoginPage() {
   const [password,    setPassword]    = useState('')
   const [error,       setError]       = useState('')
   const [loading,     setLoading]     = useState(false)
-  const [activeQuick, setActiveQuick] = useState(null)
+  const [activeQuick, setActiveQuick] = useState<any>(null)
   const [showPwd,     setShowPwd]     = useState(false)
   const { login }    = useAuth()
   const navigate     = useNavigate()

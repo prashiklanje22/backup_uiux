@@ -336,9 +336,9 @@ function VerifyBadge({ status, remarks }) {
 
 function StageDocCard({ doc, upload, appId, stageCode, currentStage, onUploadDone }) {
   const queryClient = useQueryClient()
-  const fileInputRef = useRef(null)
+  const fileInputRef = useRef<any>(null)
   const [uploading, setUploading] = useState(false)
-  const [error, setError]         = useState(null)
+  const [error, setError]         = useState<any>(null)
   const [deleting, setDeleting]   = useState(false)
   const readOnly = stageCode !== currentStage
 
@@ -646,9 +646,9 @@ export default function ApplicationDetail() {
   const navigate   = useNavigate()
   const qc         = useQueryClient()
 
-  const [modal, setModal]               = useState(null)   // 'submit' | 'ACTION' | 'history' | 'docs'
-  const [modalTransition, setModalTransition] = useState(null)  // active transition for ActionModal
-  const [selectedForm, setSelectedForm] = useState(null)  // { key, formCode, recordId, isNew, url, isViewOnly, stageCode }
+  const [modal, setModal]               = useState<any>(null)   // 'submit' | 'ACTION' | 'history' | 'docs'
+  const [modalTransition, setModalTransition] = useState<any>(null)  // active transition for ActionModal
+  const [selectedForm, setSelectedForm] = useState<any>(null)  // { key, formCode, recordId, isNew, url, isViewOnly, stageCode }
   const [timelineOpen, setTimelineOpen] = useState(false)
 
   const { data: app, isLoading, error, refetch } = useQuery({
@@ -714,12 +714,12 @@ export default function ApplicationDetail() {
   const isUserCurrent     = isCurrentAssignee && !isFinalStatus
 
   // Build lookup maps
-  const recordsByStage = {}
+  const recordsByStage: any = {}
   for (const r of (app.form_records || [])) {
     if (!recordsByStage[r.stage_code]) recordsByStage[r.stage_code] = []
     recordsByStage[r.stage_code].push(r)
   }
-  const formsByStage = {}
+  const formsByStage: any = {}
   for (const f of (app.configured_forms || [])) {
     if (!formsByStage[f.stage_code]) formsByStage[f.stage_code] = []
     formsByStage[f.stage_code].push(f)

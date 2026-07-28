@@ -117,7 +117,7 @@ function autoAlias(tableName) {
 /** Split str at top-level characters matching sep (default ','), respecting
  *  parentheses and single/double quotes. */
 function splitTopLevel(str, sep = ',') {
-  const parts = []; let depth = 0, q1 = false, q2 = false, cur = ''
+  const parts: any[] = []; let depth = 0, q1 = false, q2 = false, cur = ''
   for (const c of str) {
     if (q1) { cur += c; if (c === "'") q1 = false; continue }
     if (q2) { cur += c; if (c === '"') q2 = false; continue }
@@ -151,7 +151,7 @@ function parseSelectItem(item) {
 
 /** Split a WHERE string into [{conj, expr}] honouring top-level AND/OR. */
 function splitConditions(where) {
-  const parts = []; let cur = '', conj = 'AND'
+  const parts: any[] = []; let cur = '', conj = 'AND'
   // Walk token by token splitting on top-level AND/OR
   const tokens = where.split(/\b(AND|OR)\b/i)
   let isFirst = true
@@ -196,7 +196,7 @@ export function parseSQL(sql) {
   if (!/^SELECT\b/i.test(flat)) return null
 
   // ── Find top-level clause boundaries ──────────────────────────────────
-  const clauseStarts = [] // {kw, pos, klen}
+  const clauseStarts: any[] = [] // {kw, pos, klen}
   let depth = 0, q1 = false, q2 = false
   for (let i = 0; i < flat.length; i++) {
     const c = flat[i]
@@ -217,7 +217,7 @@ export function parseSQL(sql) {
   }
 
   // ── Build clause content map ───────────────────────────────────────────
-  const cmap = { joins: [] }
+  const cmap: any = { joins: [] }
   for (let ci = 0; ci < clauseStarts.length; ci++) {
     const { kw, pos, klen } = clauseStarts[ci]
     const end     = ci + 1 < clauseStarts.length ? clauseStarts[ci + 1].pos : flat.length
@@ -231,7 +231,7 @@ export function parseSQL(sql) {
   }
 
   // ── Assemble state ─────────────────────────────────────────────────────
-  const state = { from:'', fromAlias:'', joins:[], columns:[], conditions:[], orderBy:[], limit:500, distinct:false }
+  const state: any = { from:'', fromAlias:'', joins:[], columns:[], conditions:[], orderBy:[], limit:500, distinct:false }
 
   // SELECT
   const selRaw = cmap['SELECT'] || ''
@@ -297,7 +297,7 @@ export function parseSQL(sql) {
 export function generateSQL({ from, fromAlias, joins, columns, conditions, orderBy, limit, distinct }) {
   if (!from) return '-- Select a table above to start'
   const fa = fromAlias || from
-  const lines = []
+  const lines: any[] = []
 
   // Categorise columns
   const hasAggregates  = columns.some(c => c.aggregate)
@@ -703,13 +703,13 @@ export default function QueryBuilder({ schema, onSqlChange, colConfig, onColConf
   // ── Core state ──
   const [from,       setFrom]       = useState('')
   const [fromAlias,  setFromAlias]  = useState('')
-  const [joins,      setJoins]      = useState([])    // [{id,type,table,alias,on}]
-  const [columns,    setColumns]    = useState([])    // [{id,tableRef,col,alias,aggregate}]
-  const [conditions, setConditions] = useState([])   // [{id,col,op,val,conj}]
-  const [orderBy,    setOrderBy]    = useState([])   // [{id,col,dir}]
+  const [joins,      setJoins]      = useState<any[]>([])    // [{id,type,table,alias,on}]
+  const [columns,    setColumns]    = useState<any[]>([])    // [{id,tableRef,col,alias,aggregate}]
+  const [conditions, setConditions] = useState<any[]>([])   // [{id,col,op,val,conj}]
+  const [orderBy,    setOrderBy]    = useState<any[]>([])   // [{id,col,dir}]
   const [limit,      setLimit]      = useState(500)
   const [distinct,   setDistinct]   = useState(false)
-  const [parseWarning, setParseWarning] = useState(null) // null | 'partial' | 'failed'
+  const [parseWarning, setParseWarning] = useState<any>(null) // null | 'partial' | 'failed'
 
   // ── UI state ──
   const [showJoinForm,      setShowJoinForm]      = useState(false)
@@ -719,10 +719,10 @@ export default function QueryBuilder({ schema, onSqlChange, colConfig, onColConf
   const [diagramCollapsed,  setDiagramCollapsed]  = useState(false)
   const [sqlCollapsed,      setSqlCollapsed]      = useState(false)
   const [configCollapsed,   setConfigCollapsed]   = useState(false)
-  const [result,            setResult]            = useState(null)
-  const [runError,          setRunError]          = useState(null)
+  const [result,            setResult]            = useState<any>(null)
+  const [runError,          setRunError]          = useState<any>(null)
   const [isRunning,         setIsRunning]         = useState(false)
-  const [execMs,            setExecMs]            = useState(null)
+  const [execMs,            setExecMs]            = useState<any>(null)
 
   // ── Focus presets ──
   const applyViewMode = (mode) => {
@@ -744,12 +744,12 @@ export default function QueryBuilder({ schema, onSqlChange, colConfig, onColConf
 
   // ── Generated SQL ──
   const state = { from, fromAlias, joins, columns, conditions, orderBy, limit, distinct }
-  const sql   = useMemo(() => generateSQL(state), [from, fromAlias, joins, columns, conditions, orderBy, limit, distinct])
+  const sql   = useMemo<any>(() => generateSQL(state), [from, fromAlias, joins, columns, conditions, orderBy, limit, distinct])
 
   useEffect(() => { onSqlChange?.(sql) }, [sql])
 
   // ── Parse initialSql → populate diagram (runs once when prop first arrives) ──
-  const initialSqlRef = useRef(null)
+  const initialSqlRef = useRef<any>(null)
   useEffect(() => {
     if (!initialSql || initialSql === initialSqlRef.current) return
     // Only auto-load once per unique SQL string (avoid overwriting user edits on re-renders)
@@ -779,7 +779,7 @@ export default function QueryBuilder({ schema, onSqlChange, colConfig, onColConf
   }, [initialSql])
 
   // ── Close sample menu on outside click ──
-  const sampleMenuRef = useRef(null)
+  const sampleMenuRef = useRef<any>(null)
   useEffect(() => {
     if (!showSampleMenu) return
     const handler = (e) => { if (!sampleMenuRef.current?.contains(e.target)) setShowSampleMenu(false) }
@@ -788,8 +788,8 @@ export default function QueryBuilder({ schema, onSqlChange, colConfig, onColConf
   }, [showSampleMenu])
 
   // ── Tables in query (for diagram + column selector) ──
-  const tablesInQuery = useMemo(() => {
-    const res = []
+  const tablesInQuery = useMemo<any>(() => {
+    const res: any[] = []
     if (from) {
       res.push({ ref: fromAlias || from, name: from, isMain: true, cols: schema?.[from]?.columns || [] })
     }

@@ -146,7 +146,7 @@ function RoleModal({ role, onClose }) {
 
 export default function RolesAdmin() {
   const qc = useQueryClient()
-  const [modalRole, setModalRole] = useState(null)  // null=closed, false=new, obj=edit
+  const [modalRole, setModalRole] = useState<any>(null)  // null=closed, false=new, obj=edit
   const [search, setSearch] = useState('')
 
   const { data: roles = [], isLoading } = useQuery({

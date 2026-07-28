@@ -38,12 +38,12 @@ function AiAvatar() {
 }
 
 export default function LookupAiPanel({ currentSql, onInsert, onClose }) {
-  const [messages, setMessages]   = useState([])
+  const [messages, setMessages]   = useState<any[]>([])
   const [input, setInput]         = useState('')
   const [isLoading, setIsLoading] = useState(false)
-  const [runState, setRunState]   = useState({})
-  const bottomRef                 = useRef(null)
-  const inputRef                  = useRef(null)
+  const [runState, setRunState]   = useState<any>({})
+  const bottomRef                 = useRef<any>(null)
+  const inputRef                  = useRef<any>(null)
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })

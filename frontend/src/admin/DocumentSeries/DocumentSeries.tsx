@@ -128,9 +128,9 @@ export default function DocumentSeries() {
   const [moduleFilter, setModule] = useState('')
   const [formFilter, setFormF]    = useState('')
   const [modalOpen, setModal]     = useState(false)
-  const [editing, setEditing]     = useState(null)
-  const [expandedId, setExpanded] = useState(null)
-  const [counters, setCounters]   = useState([])
+  const [editing, setEditing]     = useState<any>(null)
+  const [expandedId, setExpanded] = useState<any>(null)
+  const [counters, setCounters]   = useState<any[]>([])
 
   // ── Data ──
   const { data: rows = [], isLoading } = useQuery({

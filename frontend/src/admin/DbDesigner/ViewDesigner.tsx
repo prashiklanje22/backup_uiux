@@ -48,7 +48,7 @@ function buildSql(viewTables, joins, outputCols, whereConds) {
 // ─── Structured Mode ──────────────────────────────────────────────────────────
 
 function StructuredMode({ availableTables, viewTables, setViewTables, joins, setJoins, outputCols, setOutputCols, whereConds, setWhereConds }) {
-  const [expandedTable, setExpandedTable] = useState(null)
+  const [expandedTable, setExpandedTable] = useState<any>(null)
 
   const allTables = availableTables.map(t => t.table_name)
   const usedTableNames = viewTables.map(t => t.table_name)
@@ -315,10 +315,10 @@ function getLeftPortPos(tableName, colIdx, positions) {
 }
 
 function ErdCanvas({ availableTables, viewTables, setViewTables, joins, setJoins }) {
-  const canvasRef  = useRef(null)
-  const [positions, setPositions]   = useState({})
-  const [dragging,  setDragging]    = useState(null) // {name, startX, startY, origX, origY}
-  const [pending,   setPending]     = useState(null) // {fromTable, fromCol, fromColIdx, curX, curY}
+  const canvasRef  = useRef<any>(null)
+  const [positions, setPositions]   = useState<any>({})
+  const [dragging,  setDragging]    = useState<any>(null) // {name, startX, startY, origX, origY}
+  const [pending,   setPending]     = useState<any>(null) // {fromTable, fromCol, fromColIdx, curX, curY}
   const [canvasSize, setCanvasSize] = useState({ w: 1200, h: 800 })
   const [addOpen,   setAddOpen]     = useState(false)
 
@@ -577,10 +577,10 @@ function ViewEditor({ viewName: editViewName, initialDef, availableTables, onSav
   const isEdit = !!editViewName
   const [name,        setName]        = useState(editViewName || '')
   const [mode,        setMode]        = useState('structured') // 'structured' | 'erd'
-  const [viewTables,  setViewTables]  = useState([])
-  const [joins,       setJoins]       = useState([])
-  const [outputCols,  setOutputCols]  = useState([])
-  const [whereConds,  setWhereConds]  = useState([])
+  const [viewTables,  setViewTables]  = useState<any[]>([])
+  const [joins,       setJoins]       = useState<any[]>([])
+  const [outputCols,  setOutputCols]  = useState<any[]>([])
+  const [whereConds,  setWhereConds]  = useState<any[]>([])
   const [showSql,     setShowSql]     = useState(false)
   const [rawSql,      setRawSql]      = useState(initialDef || '')
   const [sqlMode,     setSqlMode]     = useState('builder') // 'builder' | 'raw'
@@ -772,8 +772,8 @@ function ViewCard({ view, onClick, onDrop }) {
 export default function ViewDesigner() {
   const qc = useQueryClient()
   const [view,         setView]       = useState('list')
-  const [editViewName, setEditVN]     = useState(null)
-  const [editDef,      setEditDef]    = useState(null)
+  const [editViewName, setEditVN]     = useState<any>(null)
+  const [editDef,      setEditDef]    = useState<any>(null)
   const [search,       setSearch]     = useState('')
 
   const { data: views = [],           isLoading: viewsLoading }    = useQuery({ queryKey: ['db-designer-views'],  queryFn: dbDesignerApi.listViews })
@@ -811,7 +811,7 @@ export default function ViewDesigner() {
 
   const handleSave = (vname, sql) => createMutation.mutate({ vname, sql })
 
-  const filtered = useMemo(() =>
+  const filtered = useMemo<any>(() =>
     views.filter(v => !search || v.view_name.toLowerCase().includes(search.toLowerCase())),
     [views, search]
   )

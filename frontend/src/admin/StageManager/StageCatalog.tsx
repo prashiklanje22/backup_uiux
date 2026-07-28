@@ -9,8 +9,8 @@ import client from '../../core/api/client';
 import TourButton from '../TourButton'
 
 // ─── Toast ────────────────────────────────────────────────────────────────────
-function useToast() {
-  const [toasts, setToasts] = useState([])
+function useToast(): any {
+  const [toasts, setToasts] = useState<any[]>([])
   const show = useCallback((message, type = 'success', duration = 4000) => {
     const id = Date.now() + Math.random()
     setToasts(prev => [...prev, { id, message, type }])
@@ -183,16 +183,16 @@ function StageModal({ mode, initial, onClose, onSave, saving }) {
 
 export default function StageCatalog() {
   const queryClient = useQueryClient();
-  const [modal, setModal]             = useState(null);
-  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [modal, setModal]             = useState<any>(null);
+  const [deleteTarget, setDeleteTarget] = useState<any>(null);
 
   // Local ordered list for drag-and-drop / arrow reordering
-  const [localOrder, setLocalOrder] = useState([]);
+  const [localOrder, setLocalOrder] = useState<any[]>([]);
   const [dirty, setDirty]           = useState(false);
 
   // Drag state
-  const [dragging, setDragging] = useState(null);   // index being dragged
-  const [dragOver, setDragOver] = useState(null);   // index being hovered
+  const [dragging, setDragging] = useState<any>(null);   // index being dragged
+  const [dragOver, setDragOver] = useState<any>(null);   // index being hovered
   const { toasts, show: toast, remove: removeToast } = useToast()
 
   // ── Queries ──

@@ -15,9 +15,9 @@ function FilterInput({ f, value, onChange }) {
   const base = "text-xs border border-amber-300 rounded px-2 py-1 bg-white focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-200"
 
   // Dynamic SQL options state
-  const [dynOpts,     setDynOpts]     = useState(null)   // null = not loaded yet
+  const [dynOpts,     setDynOpts]     = useState<any>(null)   // null = not loaded yet
   const [dynLoading,  setDynLoading]  = useState(false)
-  const [dynError,    setDynError]    = useState(null)
+  const [dynError,    setDynError]    = useState<any>(null)
 
   useEffect(() => {
     if (f.type !== 'select' || f.options_source !== 'sql' || !f.options_sql) return
@@ -132,16 +132,16 @@ export default function ReportRunner() {
   const qc           = useQueryClient()
   const isAdminCtx   = location.pathname.startsWith('/admin')
 
-  const [paramValues, setParamVals]   = useState({})
-  const [result,      setResult]      = useState(null)
-  const [runError,    setError]       = useState(null)
+  const [paramValues, setParamVals]   = useState<any>({})
+  const [result,      setResult]      = useState<any>(null)
+  const [runError,    setError]       = useState<any>(null)
   const [running,     setRunning]     = useState(false)
-  const [execMs,      setExecMs]      = useState(null)
-  const [colConfig,   setColConfig]   = useState({})   // column settings (label/format/align/visible)
+  const [execMs,      setExecMs]      = useState<any>(null)
+  const [colConfig,   setColConfig]   = useState<any>({})   // column settings (label/format/align/visible)
   const [cfgDirty,    setCfgDirty]    = useState(false) // unsaved changes flag
   const [saving,      setSaving]      = useState(false)
   const [saveOk,      setSaveOk]      = useState(false)
-  const autoRanRef                    = useRef(null)   // stores last auto-ran reportId
+  const autoRanRef                    = useRef<any>(null)   // stores last auto-ran reportId
 
   const { data: report, isLoading } = useQuery({
     queryKey: ['report', reportId],
@@ -177,7 +177,7 @@ export default function ReportRunner() {
 
     const definedFilters = report.parameters?.filters || []
     // Build defaults map
-    const defaults = {}
+    const defaults: any = {}
     definedFilters.forEach(f => { if (f.default) defaults[f.name] = f.default })
 
     // Don't auto-run if any required filter has no default
@@ -309,6 +309,7 @@ export default function ReportRunner() {
           isRunning={running}
           error={runError}
           isAdmin={isAdminCtx || !!user?.is_superuser}
+          allowExport={report.export_allowed !== false}
         />
       </div>
     </div>

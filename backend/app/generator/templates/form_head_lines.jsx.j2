@@ -81,7 +81,7 @@ const CHILD_COLLECTIONS = [
 const MODAL_WIDTH = { sm: 'max-w-md', md: 'max-w-xl', lg: 'max-w-3xl', xl: 'max-w-5xl', full: 'max-w-7xl' }
 const cfgMap      = (fields) => Object.fromEntries(fields.map(c => [c.code, c]))
 const tableCols   = (fields) => { const m = fields.filter(c => c.showInTable); return m.length ? m : fields.slice(0, 4) }
-const rowDefaults = (fields) => { const d = {}; fields.forEach(c => { if (c.defaultValue != null) d[c.code] = c.defaultValue }); return d }
+const rowDefaults = (fields) => { const d: any = {}; fields.forEach(c => { if (c.defaultValue != null) d[c.code] = c.defaultValue }); return d }
 const runSnippets = (fields, row) => {
   const updates: any = {}
   fields.forEach(c => {
@@ -115,7 +115,7 @@ const _mkKey = () => ++_rowCounter
 
 // ─── Toast ───────────────────────────────────────────────────────────────────
 function useToast() {
-  const [toasts, setToasts] = useState([])
+  const [toasts, setToasts] = useState<any[]>([])
   const show = useCallback((message, type = 'success', duration = 4000) => {
     const id = Date.now() + Math.random()
     setToasts(prev => [...prev, { id, message, type }])
@@ -162,19 +162,19 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
   const { toasts, show: toast, remove: removeToast } = useToast()
 
   // HEAD state
-  const [form, setForm]           = useState({})
-  const [errors, setErrors]       = useState({})
+  const [form, setForm]           = useState<any>({})
+  const [errors, setErrors]       = useState<any>({})
   const [lockedFields, setLocked] = useState(new Set())
 
   // CHILD state — keyed by child code: rows[] (each row: {_key,_id,...fields, _sub:{subCode:[rows]}})
-  const [childRows, setChildRows]       = useState(() => Object.fromEntries(CHILD_COLLECTIONS.map(c => [c.code, []])))
-  const [deletedRows, setDeletedRows]   = useState(() => Object.fromEntries(CHILD_COLLECTIONS.map(c => [c.code, []])))
-  const [childModal, setChildModal]     = useState(null)  // { childCode, mode, rowKey, draft, errors, sub:{subCode:[rows]}, deletedSub:{subCode:[ids]} }
+  const [childRows, setChildRows]       = useState<any>(() => Object.fromEntries(CHILD_COLLECTIONS.map(c => [c.code, []])))
+  const [deletedRows, setDeletedRows]   = useState<any>(() => Object.fromEntries(CHILD_COLLECTIONS.map(c => [c.code, []])))
+  const [childModal, setChildModal]     = useState<any>(null)  // { childCode, mode, rowKey, draft, errors, sub:{subCode:[rows]}, deletedSub:{subCode:[ids]} }
   const [activeTab, setActiveTab]       = useState('__main__')
 
   // Workflow modal
   const [actionRemarks, setRemarks] = useState('')
-  const [showActionModal, setModal] = useState(null)
+  const [showActionModal, setModal] = useState<any>(null)
 
   const inlineChildren = CHILD_COLLECTIONS.filter(c => c.render !== 'tab')
   const tabChildren    = CHILD_COLLECTIONS.filter(c => c.render === 'tab')
@@ -203,7 +203,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
     if (isNew || !id) return
     let cancelled = false
     ;(async () => {
-      const next = {}
+      const next: any = {}
       for (const cc of CHILD_COLLECTIONS) {
         try {
           const res = await client.get(`/forms/${cc.kebab}/records`, { params: { head_id: id, page_size: 1000 } })
@@ -226,7 +226,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
   // ── Run computed fields on the open child draft ───────────────────────
   useEffect(() => {
     if (!childModal) return
-    const cc = CHILD_COLLECTIONS.find(c => c.code === childModal.childCode)
+    const cc: any = CHILD_COLLECTIONS.find(c => c.code === childModal.childCode)
     if (!cc) return
     const updates = runSnippets(cc.fields, childModal.draft)
     if (Object.keys(updates).length) setChildModal(m => ({ ...m, draft: { ...m.draft, ...updates } }))
@@ -252,7 +252,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
   }
 
   // ── Child-draft handlers ──────────────────────────────────────────────
-  const activeChild = childModal ? CHILD_COLLECTIONS.find(c => c.code === childModal.childCode) : null
+  const activeChild: any = childModal ? CHILD_COLLECTIONS.find(c => c.code === childModal.childCode) : null
   const setChildDraft = (field, value) =>
     setChildModal(m => ({ ...m, draft: { ...m.draft, [field]: value }, errors: { ...m.errors, [field]: null } }))
   const handleChildLovSelect = (fieldCode, item) => {
@@ -278,7 +278,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
     deletedSub: Object.fromEntries((cc.subTables || []).map(s => [s.code, []])),
   })
   const openEditRow = async (cc, row) => {
-    const sub = {}
+    const sub: any = {}
     for (const st of (cc.subTables || [])) {
       if (row._id) {
         try {
@@ -293,8 +293,8 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
     })
   }
   const saveChildModal = () => {
-    const cc = activeChild
-    const errs = {}
+    const cc: any = activeChild
+    const errs: any = {}
     cc.fields.forEach(c => { if (c.required) { const v = childModal.draft[c.code]; if (v === null || v === undefined || v === '') errs[c.code] = `${c.label} is required` } })
     if (Object.keys(errs).length) { setChildModal(m => ({ ...m, errors: errs })); return }
     const payload = { ...childModal.draft, _sub: childModal.sub, _deletedSub: childModal.deletedSub }
@@ -339,7 +339,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
 
   useEffect(() => {
     if (!isNew || !rules.length) return
-    const defaults = {}
+    const defaults: any = {}
     Object.values(FIELD_CONFIG).forEach(cfg => { if (cfg.dataType !== 'DATE') return; const def = getDateDefault(cfg.code); if (def && !form[cfg.code]) defaults[cfg.code] = def })
     if (Object.keys(defaults).length) setForm(f => ({ ...f, ...defaults }))
   }, [rules.length]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -363,7 +363,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
     mutationFn: async () => {
       const head = isNew ? await {{ camel_name }}Api.create(form) : await {{ camel_name }}Api.update(id, form)
       const headId = head.id
-      const linkVals = {}
+      const linkVals: any = {}
       LINK_COLUMNS.forEach(c => { if (form[c] !== undefined && form[c] !== null && form[c] !== '') linkVals[c] = form[c] })
 
       for (const cc of CHILD_COLLECTIONS) {
@@ -431,7 +431,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
     const cols = tableCols(cc.fields)
     const rows = childRows[cc.code] || []
     const numericCols = cc.fields.filter(c => c.dataType === 'NUMERIC' || c.dataType === 'INTEGER')
-    const totals = {}
+    const totals: any = {}
     numericCols.forEach(c => { totals[c.code] = rows.reduce((s, r) => s + (parseFloat(r[c.code]) || 0), 0) })
     return (
       <div className="card mb-6 overflow-hidden">

@@ -44,10 +44,16 @@ class Settings(BaseSettings):
     # Document-file encryption at rest (Fernet). Falls back to FIELD_ENCRYPTION_KEY if blank.
     DOC_ENCRYPTION_KEY: str = ""
 
-    # Redis
+    # Redis / cache
     REDIS_ENABLED: bool = False
     REDIS_URL: str = "redis://localhost:6379/0"
     REDIS_PASSWORD: Optional[str] = None
+    CACHE_TTL_DEFAULT: int = 300          # seconds; per-call ttl overrides this
+    CACHE_KEY_PREFIX: str = "gfp:"        # namespace so we never touch other keys
+
+    # Document generation — HTML→PDF engine
+    # auto = try WeasyPrint, fall back to xhtml2pdf (dev-safe on Windows)
+    PDF_ENGINE: str = "auto"              # auto | weasyprint | xhtml2pdf
 
     class Config:
         env_file = ".env"

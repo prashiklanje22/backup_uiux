@@ -117,7 +117,7 @@ function WidgetWithData({ widget }) {
 // ─── Configured dashboard (engine layout) ─────────────────────────────────────
 
 function ConfiguredDashboardView({ dashboard }) {
-  const gridRef  = useRef(null)
+  const gridRef  = useRef<any>(null)
   const [gridWidth, setGridWidth] = useState(1200)
 
   useEffect(() => {

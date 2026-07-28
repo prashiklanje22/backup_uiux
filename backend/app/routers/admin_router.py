@@ -723,6 +723,7 @@ async def update_table_theme(
     if "list_wrap"          in payload: t.list_wrap          = bool(payload["list_wrap"])
     if "list_page_size"     in payload: t.list_page_size     = int(payload["list_page_size"]) if payload["list_page_size"] else None
     if "list_show_sr_no"    in payload: t.list_show_sr_no    = bool(payload["list_show_sr_no"])
+    if "list_show_export"   in payload: t.list_show_export   = bool(payload["list_show_export"])
     if "link_columns"       in payload:
         lc = payload["link_columns"] or []
         t.link_columns = [c for c in lc if c] if isinstance(lc, list) else None
@@ -1087,6 +1088,7 @@ def _table_to_dict(t: CfgGenTable) -> dict:
         "list_wrap":          getattr(t, 'list_wrap',        True)  if getattr(t, 'list_wrap',        None) is not None else True,
         "list_page_size":     getattr(t, 'list_page_size',   None),
         "list_show_sr_no":    getattr(t, 'list_show_sr_no',  True)  if getattr(t, 'list_show_sr_no', None) is not None else True,
+        "list_show_export":   bool(getattr(t, 'list_show_export', False)),
         "order_index":      t.order_index,
         "form_type":        t.form_type if t.form_type else 'SINGLE',
         "lines_table_code": t.lines_table_code,

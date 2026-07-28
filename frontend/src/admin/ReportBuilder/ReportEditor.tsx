@@ -45,12 +45,12 @@ const detectParams = (sql: any) => {
 // ─── Schema Browser ───────────────────────────────────────────────────────────
 function SchemaBrowser({ schema, onInsert }) {
   const [tab,      setTab]      = useState('tables')
-  const [expanded, setExpanded] = useState({})
+  const [expanded, setExpanded] = useState<any>({})
   const [search,   setSearch]   = useState('')
 
   const source = tab === 'tables' ? (schema?.tables || {}) : (schema?.views || {})
 
-  const items = useMemo(() => {
+  const items = useMemo<any>(() => {
     const entries = Object.entries(source)
     if (!search.trim()) return entries
     const q = search.toLowerCase()
@@ -178,10 +178,10 @@ function SchemaBrowser({ schema, onInsert }) {
 
 // ─── SQL Editor (with line numbers) ──────────────────────────────────────────
 function SqlEditor({ value, onChange, onRun, onRef }) {
-  const lineNumRef  = useRef(null)
-  const textareaRef = useRef(null)
+  const lineNumRef  = useRef<any>(null)
+  const textareaRef = useRef<any>(null)
   const lineCount   = Math.max(value.split('\n').length, 1)
-  const lines       = useMemo(() => Array.from({ length: lineCount }, (_, i) => i + 1), [lineCount])
+  const lines       = useMemo<any>(() => Array.from({ length: lineCount }, (_, i) => i + 1), [lineCount])
 
   useEffect(() => { if (textareaRef.current && onRef) onRef(textareaRef.current) }, [onRef])
 
@@ -557,18 +557,18 @@ export default function ReportEditor() {
 
   const [saveOk,      setSaveOk]     = useState(false)
   const [form,        setForm]       = useState(EMPTY)
-  const [colConfig,   setColConfig]  = useState({})
-  const [filters,     setFilters]    = useState([])
-  const [paramValues, setParamVals]  = useState({})
-  const [result,      setResult]     = useState(null)
-  const [runError,    setRunError]   = useState(null)
+  const [colConfig,   setColConfig]  = useState<any>({})
+  const [filters,     setFilters]    = useState<any[]>([])
+  const [paramValues, setParamVals]  = useState<any>({})
+  const [result,      setResult]     = useState<any>(null)
+  const [runError,    setRunError]   = useState<any>(null)
   const [isRunning,   setIsRunning]  = useState(false)
-  const [execMs,      setExecMs]     = useState(null)
+  const [execMs,      setExecMs]     = useState<any>(null)
   const [activeTab,   setActiveTab]  = useState('sql')
   const [editorMode,  setEditorMode] = useState('visual')
   const [showCfg,     setShowCfg]    = useState(false)
   const [showBot,     setShowBot]    = useState(false)
-  const [sqlEl,       setSqlEl]      = useState(null)
+  const [sqlEl,       setSqlEl]      = useState<any>(null)
 
   const toggleCfg = () => setShowCfg(s => { if (!s) setShowBot(false); return !s })
   const toggleBot = () => setShowBot(s => { if (!s) setShowCfg(false); return !s })
@@ -608,7 +608,7 @@ export default function ReportEditor() {
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
 
-  const detectedParams = useMemo(() => detectParams(form.sql_query), [form.sql_query])
+  const detectedParams = useMemo<any>(() => detectParams(form.sql_query), [form.sql_query])
 
   const handleInsert = (text) => {
     if (!sqlEl) { set('sql_query', form.sql_query + ' ' + text); return }

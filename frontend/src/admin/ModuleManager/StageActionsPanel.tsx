@@ -40,7 +40,7 @@ export default function StageActionsPanel({ tableCode, stageCode, onClose }) {
 
   // ── Group transitions by action_code so each action appears exactly once ──
   // e.g. "Return for Correction" covers both SUBMITTED→RETURNED and VERIFIED→RETURNED
-  const actionGroups = useMemo(() => {
+  const actionGroups = useMemo<any>(() => {
     const transitions = data?.transitions ?? []
     const groups = new Map()
     for (const t of transitions) {
@@ -84,7 +84,7 @@ export default function StageActionsPanel({ tableCode, stageCode, onClose }) {
 
   const handleSave = () => {
     if (!dirty || saveMutation.isPending) return
-    const transitions = []
+    const transitions: any[] = []
     for (const [id, stageSet] of localAssignments.entries()) {
       transitions.push({ id, assigned_stages: [...stageSet] })
     }

@@ -21,7 +21,7 @@ const VARIANT_LABELS = {
 {% endfor %}
 }
 {% else %}
-const VARIANT_FIXED = {}
+const VARIANT_FIXED: any = {}
 {% endif %}
 
 const FIELD_CONFIG = {
@@ -80,7 +80,7 @@ const ACTION_STYLE = {
 }
 
 function useToast() {
-  const [toasts, setToasts] = useState([])
+  const [toasts, setToasts] = useState<any[]>([])
   const show = useCallback((message, type = 'success', duration = 4000) => {
     const id = Date.now() + Math.random()
     setToasts(prev => [...prev, { id, message, type }])
@@ -137,14 +137,14 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
 
   const { toasts, show: toast, remove: removeToast } = useToast()
 
-  const [form,         setForm]      = useState({})
-  const [errors,       setErrors]    = useState({})
+  const [form,         setForm]      = useState<any>({})
+  const [errors,       setErrors]    = useState<any>({})
   const [lockedFields, setLocked]    = useState(new Set())
   const [actionRemarks, setRemarks]  = useState('')
-  const [showActionModal, setModal]  = useState(null)
-  const [activeTab,    setActiveTab]  = useState(null)
+  const [showActionModal, setModal]  = useState<any>(null)
+  const [activeTab,    setActiveTab]  = useState<any>(null)
   const [isTabSaving,  setTabSaving]  = useState(false)
-  const [pendingDocs, setPendingDocs] = useState({})
+  const [pendingDocs, setPendingDocs] = useState<any>({})
   const pendingDocsRef = useRef({})
   const [docStatus, setDocStatus] = useState({ ok: true, missing: 0, names: [] })
   useEffect(() => { pendingDocsRef.current = pendingDocs }, [pendingDocs])
@@ -227,7 +227,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
   // Apply DEFAULT_DATE values when creating a new record (runs once when rules load)
   useEffect(() => {
     if (!isNew || !rules.length) return
-    const defaults = {}
+    const defaults: any = {}
     Object.values(FIELD_CONFIG).forEach(cfg => {
       if (cfg.dataType !== 'DATE') return
       const def = getDateDefault(cfg.code)
@@ -338,7 +338,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
     : true))
 
   // Count errors per tab for indicator dots
-  const tabErrorCounts = {}
+  const tabErrorCounts: any = {}
   TABS.forEach(t => {
     const fields = Object.values(FIELD_CONFIG).filter(f => f.tab === t)
     tabErrorCounts[t] = fields.filter(f => errors[f.code]).length

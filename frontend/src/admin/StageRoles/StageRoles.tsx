@@ -270,7 +270,7 @@ function RoleAssignmentPanel({ stageCode, stageName, stageColor }) {
   const selectAll   = () => { setSelected(new Set(allRoles.map(r => r.role_code))); setDirty(true) }
   const deselectAll = () => { setSelected(new Set()); setDirty(true) }
 
-  const filtered = useMemo(() =>
+  const filtered = useMemo<any>(() =>
     allRoles.filter(r =>
       !search ||
       r.role_code.toLowerCase().includes(search.toLowerCase()) ||
@@ -279,7 +279,7 @@ function RoleAssignmentPanel({ stageCode, stageName, stageColor }) {
     [allRoles, search]
   )
 
-  const grouped = useMemo(() =>
+  const grouped = useMemo<any>(() =>
     filtered.reduce((acc: Record<string, any[]>, r: any) => {
       const cat = r.role_category || 'Other'
       if (!acc[cat]) acc[cat] = []
@@ -382,7 +382,7 @@ function RoleAssignmentPanel({ stageCode, stageName, stageColor }) {
           </div>
         ) : filtered.length === 0 ? (
           <p className="py-8 text-center text-sm text-slate-400">No roles found</p>
-        ) : Object.entries(grouped).map(([cat, roles]: [string, any[]], gi: number) => {
+        ) : Object.entries<any>(grouped).map(([cat, roles]: [string, any[]], gi: number) => {
           const cs = catStyle(cat)
           const assignedInGroup = roles.filter((r: any) => selected.has(r.role_code)).length
           return (
@@ -475,8 +475,8 @@ function RoleAssignmentPanel({ stageCode, stageName, stageColor }) {
 // ══════════════════════════════════════════════════════════════════════════════
 
 export default function StageRoles() {
-  const [selectedWf, setSelectedWf]       = useState(null)
-  const [selectedStage, setSelectedStage] = useState(null)
+  const [selectedWf, setSelectedWf]       = useState<any>(null)
+  const [selectedStage, setSelectedStage] = useState<any>(null)
 
   const { data: wfStages = [] } = useQuery({
     queryKey: ['sr-wf-stages', selectedWf],

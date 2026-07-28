@@ -12,12 +12,12 @@ import { ChevronDown, Search, Check, X } from 'lucide-react'
 export default function SearchableSelect({
   value, onChange, options = [], placeholder = '— Select —',
   disabled = false, searchable = true, className = 'input',
-}) {
+}: any) {
   const [open, setOpen] = useState(false)
   const [q, setQ]       = useState('')
-  const [pos, setPos]   = useState(null)   // { left, top?, bottom?, width }
-  const triggerRef      = useRef(null)
-  const panelRef        = useRef(null)
+  const [pos, setPos]   = useState<any>(null)   // { left, top?, bottom?, width }
+  const triggerRef      = useRef<any>(null)
+  const panelRef        = useRef<any>(null)
 
   const PANEL_MAX = 320
   const MIN_W = 224   // don't let a narrow trigger clip option labels

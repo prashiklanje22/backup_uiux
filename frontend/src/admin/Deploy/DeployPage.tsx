@@ -39,14 +39,14 @@ function StatusBadge({ status }) {
 
 // ─── main page ────────────────────────────────────────────────────────────────
 export default function DeployPage() {
-  const [info, setInfo]           = useState(null)
+  const [info, setInfo]           = useState<any>(null)
   const [infoLoading, setInfoLoading] = useState(true)
-  const [jobStatus, setJobStatus] = useState(null)   // null | pending | running | done | error
-  const [activeJob, setActiveJob] = useState(null)
-  const [logs, setLogs]           = useState([])     // array of strings
+  const [jobStatus, setJobStatus] = useState<any>(null)   // null | pending | running | done | error
+  const [activeJob, setActiveJob] = useState<any>(null)
+  const [logs, setLogs]           = useState<any[]>([])     // array of strings
   const [cursor, setCursor]       = useState(0)
-  const termRef = useRef(null)
-  const pollRef = useRef(null)
+  const termRef = useRef<any>(null)
+  const pollRef = useRef<any>(null)
   const cursorRef = useRef(0)
 
   // keep cursorRef in sync

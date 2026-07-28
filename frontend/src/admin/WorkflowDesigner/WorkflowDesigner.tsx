@@ -296,8 +296,8 @@ function EditWorkflowModal({ workflow, onClose }) {
 function WorkflowColumn({ selectedCode, onSelect }) {
   const qc = useQueryClient()
   const [showNew, setShowNew]             = useState(false)
-  const [editWorkflow, setEditWorkflow]   = useState(null)
-  const [deleteConfirm, setDeleteConfirm] = useState(null)
+  const [editWorkflow, setEditWorkflow]   = useState<any>(null)
+  const [deleteConfirm, setDeleteConfirm] = useState<any>(null)
 
   const { data: workflows = [], isLoading } = useQuery({
     queryKey: ['wfd-workflows'],
@@ -468,7 +468,7 @@ function TransitionModal({ workflowCode, transition, roles, onClose }) {
   const qc = useQueryClient()
   const isNew = !transition
 
-  const [form, setForm] = useState(() => transition ? {
+  const [form, setForm] = useState<any>(() => transition ? {
     from_status: transition.from_status, to_status: transition.to_status,
     action_code: transition.action_code, action_label: transition.action_label,
     required_role: transition.required_role || '', requires_remarks: transition.requires_remarks ?? false,
@@ -706,7 +706,7 @@ function WorkflowStageActionsPanel({ workflowCode, stageCode, stageName, stageCo
 
   const saveMutation = useMutation({
     mutationFn: () => {
-      const transitions = []
+      const transitions: any[] = []
       for (const [id, stageSet] of localAssignments.entries()) {
         transitions.push({ id, assigned_stages: [...stageSet] })
       }
@@ -720,7 +720,7 @@ function WorkflowStageActionsPanel({ workflowCode, stageCode, stageName, stageCo
     onError: (e: any) => toast.error(errMsg(e, 'Failed to save stage actions')),
   })
 
-  const actionGroups = useMemo(() => {
+  const actionGroups = useMemo<any>(() => {
     const transitions = data?.transitions ?? []
     const groups = new Map()
     for (const t of transitions) {
@@ -949,7 +949,7 @@ function SlaModal({ workflowCode, stageCode, stageName, onClose }) {
 
 function StageDocumentsModal({ workflowCode, stageCode, stageName, onClose }) {
   const qc = useQueryClient()
-  const [docs, setDocs] = useState([])
+  const [docs, setDocs] = useState<any[]>([])
   const [dirty, setDirty] = useState(false)
 
   const { data: allDocTypes = [] } = useQuery({
@@ -1084,11 +1084,11 @@ function StageDocumentsModal({ workflowCode, stageCode, stageName, onClose }) {
 
 function StageSettingsColumn({ workflowCode, workflowName, selectedStageCode, onSelectStage }) {
   const qc = useQueryClient()
-  const [localStages, setLocalStages] = useState([])
+  const [localStages, setLocalStages] = useState<any[]>([])
   const [dirty, setDirty]             = useState(false)
-  const [stagePanel, setStagePanel]   = useState(null)
-  const [slaPanel, setSlaPanel]       = useState(null)
-  const [docsPanel, setDocsPanel]     = useState(null)
+  const [stagePanel, setStagePanel]   = useState<any>(null)
+  const [slaPanel, setSlaPanel]       = useState<any>(null)
+  const [docsPanel, setDocsPanel]     = useState<any>(null)
 
   const { data: stages = [], isLoading } = useQuery({
     queryKey: ['wfd-stages', workflowCode],
@@ -1313,10 +1313,10 @@ function FormAssignmentsColumn({ workflowCode, workflowName, highlightStage }) {
   const [dirty, setDirty]               = useState(false)
   const [search, setSearch]             = useState('')
   const [moduleFilter, setModuleFilter] = useState('')
-  const [confirmModal, setConfirmModal] = useState(null)
+  const [confirmModal, setConfirmModal] = useState<any>(null)
   const [viewMode,     setViewMode]     = useState('matrix')   // 'matrix' | 'order'
-  const [stageOrder,   setStageOrder]   = useState({})         // { stage_code: [table_code, ...] }
-  const [orderSaving,  setOrderSaving]  = useState(null)       // stage_code currently being saved
+  const [stageOrder,   setStageOrder]   = useState<any>({})         // { stage_code: [table_code, ...] }
+  const [orderSaving,  setOrderSaving]  = useState<any>(null)       // stage_code currently being saved
 
   const { data, isLoading } = useQuery<any>({
     queryKey: ['wfd-assignments', workflowCode],
@@ -1329,7 +1329,7 @@ function FormAssignmentsColumn({ workflowCode, workflowName, highlightStage }) {
 
   useEffect(() => {
     if (!data) return
-    const map = {}
+    const map: any = {}
     for (const f of data.forms) map[f.table_code] = new Set(f.active_stages)
     setLocal(map)
     setStageOrder(data.stage_form_order || {})
@@ -1395,7 +1395,7 @@ function FormAssignmentsColumn({ workflowCode, workflowName, highlightStage }) {
     }),
     [uniqueForms, moduleFilter, search]
   )
-  const grouped = useMemo(() => groupByModule(filtered), [filtered])
+  const grouped = useMemo<any>(() => groupByModule(filtered), [filtered])
 
   const toggleColumn = (stageCode) => {
     const allHave = filtered.length > 0 && filtered.every(f => (local[f.table_code] ?? new Set()).has(stageCode))
@@ -1788,8 +1788,8 @@ const ACTION_COLOR = {
 
 function TransitionsPanel({ workflowCode, workflowName }) {
   const qc = useQueryClient()
-  const [editingTransition, setEditingTransition] = useState(null)
-  const [deleteConfirm, setDeleteConfirm]         = useState(null)
+  const [editingTransition, setEditingTransition] = useState<any>(null)
+  const [deleteConfirm, setDeleteConfirm]         = useState<any>(null)
 
   const { data: transitions = [], isLoading } = useQuery({
     queryKey: ['wfd-transitions', workflowCode],
@@ -1814,7 +1814,7 @@ function TransitionsPanel({ workflowCode, workflowName }) {
     onError: (e: any) => toast.error(errMsg(e, 'Failed to delete')),
   })
 
-  const grouped = useMemo(() => {
+  const grouped = useMemo<any>(() => {
     const map = new Map()
     for (const t of transitions) {
       if (!map.has(t.from_status)) map.set(t.from_status, [])
@@ -1996,8 +1996,8 @@ function TransitionsPanel({ workflowCode, workflowName }) {
 // ══════════════════════════════════════════════════════════════════════════════
 
 export default function WorkflowDesigner() {
-  const [selectedWfCode, setSelectedWfCode]       = useState(null)
-  const [selectedStageCode, setSelectedStageCode] = useState(null)
+  const [selectedWfCode, setSelectedWfCode]       = useState<any>(null)
+  const [selectedStageCode, setSelectedStageCode] = useState<any>(null)
   const [col3Tab, setCol3Tab]                     = useState('assignments')
 
   const { data: workflows = [] } = useQuery({

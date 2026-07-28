@@ -40,7 +40,7 @@ export default function ESignSettings() {
   const global = configs.find(c => c.scope_code === GLOBAL) || { scope_code: GLOBAL, enabled: false, level: 'L1', provider: null, provider_config: {} }
   const overrides = configs.filter(c => c.scope_code !== GLOBAL)
 
-  const [g, setG] = useState(null)
+  const [g, setG] = useState<any>(null)
   const gv = g ?? global
 
   const [newScope, setNewScope] = useState('')

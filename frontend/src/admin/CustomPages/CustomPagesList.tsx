@@ -8,7 +8,7 @@ import { toast } from 'sonner'
 export default function CustomPagesList() {
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const [deleteTarget, setDeleteTarget] = React.useState(null)
+  const [deleteTarget, setDeleteTarget] = React.useState<any>(null)
 
   const { data: pages = [], isLoading } = useQuery({
     queryKey: ['custom-pages'],

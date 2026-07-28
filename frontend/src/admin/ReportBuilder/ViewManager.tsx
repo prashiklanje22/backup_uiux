@@ -31,10 +31,10 @@ function ViewModal({ view, onClose }) {
   const set = (k, v) => setForm(p => ({ ...p, [k]: v }))
 
   const [editorMode, setEditorMode] = useState('visual')
-  const [colConfig,  setColConfig]  = useState({})
+  const [colConfig,  setColConfig]  = useState<any>({})
   const [showBot,    setShowBot]    = useState(false)
-  const [preview,    setPreview]    = useState(null)
-  const [previewErr, setPreviewErr] = useState(null)
+  const [preview,    setPreview]    = useState<any>(null)
+  const [previewErr, setPreviewErr] = useState<any>(null)
   const [previewing, setPreviewing] = useState(false)
 
   const { data: schemaData } = useQuery({
@@ -445,8 +445,8 @@ function DeleteViewModal({ view, onClose, onConfirm, deleting }) {
 export default function ViewManager() {
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const [editView,      setEditView]      = useState(null)
-  const [deleteConfirm, setDeleteConfirm] = useState(null)
+  const [editView,      setEditView]      = useState<any>(null)
+  const [deleteConfirm, setDeleteConfirm] = useState<any>(null)
   const [deleting,      setDeleting]      = useState(false)
 
   const { data: views = [], isLoading } = useQuery({

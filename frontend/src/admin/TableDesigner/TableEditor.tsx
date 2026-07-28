@@ -44,7 +44,7 @@ function StageRoleEditor({ stageCode, stageName, stageColor, allRoles }) {
     queryFn:  () => workflowAdminApi.getStageRoles(stageCode),
     staleTime: 30_000,
   })
-  const selected = useMemo(() => new Set(cur.map(r => r.role_code)), [cur])
+  const selected = useMemo<any>(() => new Set(cur.map(r => r.role_code)), [cur])
   const mut = useMutation({
     mutationFn: (codes: any) => workflowAdminApi.setStageRoles(stageCode, codes),
     onSuccess:  () => qc.invalidateQueries({ queryKey: ['stage-roles', stageCode] }),
@@ -88,14 +88,14 @@ function StageRoleEditor({ stageCode, stageName, stageColor, allRoles }) {
 // ─── Steps / Tabs Manager (kept for reference; rendering moved to FormBuilder) ──
 
 function StepsManager({ formType, columns, tableCode, onColumnsUpdated, pendingSteps, onPendingStepsChange }) {
-  const [renaming,    setRenaming]    = useState(null) // { type:'step'|'section', stepName, secName?, newName }
+  const [renaming,    setRenaming]    = useState<any>(null) // { type:'step'|'section', stepName, secName?, newName }
   const [saving,      setSaving]      = useState(false)
   const [expanded,    setExpanded]    = useState(new Set())
   const [addingStep,  setAddingStep]  = useState(false)
   const [newStepName, setNewStepName] = useState('')
 
   // Build hierarchy: step → sections → field counts
-  const stepsData = useMemo(() => {
+  const stepsData = useMemo<any>(() => {
     const map = new Map()
     columns.forEach(col => {
       const sn   = col.section_name || ''
@@ -619,7 +619,7 @@ function LibraryPickerModal({ fieldLibrary, existingColumns, onAdd, onClose }) {
 // ─── Main TableEditor ──────────────────────────────────────────────────────────
 
 export default function TableEditor() {
-  const { tableCode } = useParams()
+  const { tableCode } = useParams() as any
   const isNew = !tableCode || tableCode === 'new'
   const navigate = useNavigate()
   const location = useLocation()
@@ -656,13 +656,13 @@ export default function TableEditor() {
     return { ...EMPTY_TABLE, module_code: presetModule }
   })
   const [metaOpen, setMetaOpen] = useState(isNew || !!presetData)
-  const [columns, setColumns]   = useState([])
-  const [editingCol, setEditingCol] = useState(null)   // null=closed, false=new, obj=edit
+  const [columns, setColumns]   = useState<any[]>([])
+  const [editingCol, setEditingCol] = useState<any>(null)   // null=closed, false=new, obj=edit
   const [showLibraryPicker, setShowLibraryPicker] = useState(false)
   const [showGridSettings, setShowGridSettings] = useState(false)
   const [showCollectionsModal, setShowCollectionsModal] = useState(false)
   const [linkColsOpen, setLinkColsOpen] = useState(false)
-  const [srcColSel, setSrcColSel]         = useState(() => {
+  const [srcColSel, setSrcColSel]         = useState<any>(() => {
     // Pre-populate from modal selections so user can see what they picked
     const cols = presetData?._cols_to_import || []
     if (!cols.length) return {}
@@ -672,8 +672,8 @@ export default function TableEditor() {
       return acc
     }, {})
   })
-  const [importingFrom, setImportingFrom] = useState(null)
-  const [expandedTables, setExpandedTables] = useState(() => {
+  const [importingFrom, setImportingFrom] = useState<any>(null)
+  const [expandedTables, setExpandedTables] = useState<any>(() => {
     // Auto-expand tables that had columns selected in modal
     const cols = presetData?._cols_to_import || []
     return new Set(cols.map(c => c.table_name))
@@ -681,11 +681,11 @@ export default function TableEditor() {
   const toggleTable = name => setExpandedTables(prev => { const n = new Set(prev); n.has(name) ? n.delete(name) : n.add(name); return n })
   const [showSqlPreview, setShowSqlPreview] = useState(false)
   const [sqlPreview, setSqlPreview]         = useState('')
-  const [genResult, setGenResult] = useState(null)
+  const [genResult, setGenResult] = useState<any>(null)
   const [generating, setGenerating] = useState(false)
   const [tableSaved, setTableSaved] = useState(false)
   const [activeColTab, setActiveColTab]   = useState('HEAD')  // 'HEAD' | 'LINES'
-  const [linesColumns, setLinesColumns]   = useState([])
+  const [linesColumns, setLinesColumns]   = useState<any[]>([])
   // Use getAllModules so Table Designer always shows every module (even with 0 forms)
   const { data: modules = [] } = useQuery({ queryKey: ['modules-all'], queryFn: adminApi.getAllModules })
 
@@ -713,7 +713,7 @@ export default function TableEditor() {
   // Built from child_collections so each collection gets its own column tab; falls back to the
   // classic single lines table when child_collections is empty.
   const COLLECTION_TABS = (() => {
-    const out = []
+    const out: any[] = []
     ;(tableForm.child_collections || []).forEach(ch => {
       if (ch.table) out.push({ code: ch.code || ch.table, tc: ch.table, label: ch.label || ch.table,
         kind: ch.render === 'tab' ? 'Tab' : 'Line grid' })
@@ -761,7 +761,7 @@ export default function TableEditor() {
     staleTime: 30_000,
   })
 
-  const moduleFilteredTables = useMemo(() => {
+  const moduleFilteredTables = useMemo<any>(() => {
     if (!tableForm.module_code || !allSourceTables.length) return allSourceTables
     const prefix   = `tb_${tableForm.module_code.toLowerCase()}_`
     const exact    = `tb_${tableForm.module_code.toLowerCase()}`
@@ -792,7 +792,7 @@ export default function TableEditor() {
   // ── Workflow setup (header control) ─────────────────────────────────────────
   const [showWfModal, setShowWfModal] = useState(false)
   const [wfCode, setWfCode]           = useState('')
-  const [wfSel, setWfSel]             = useState([])   // selected stage codes
+  const [wfSel, setWfSel]             = useState<any[]>([])   // selected stage codes
   const [wfSaving, setWfSaving]       = useState(false)
 
   const { data: wfList = [] } = useQuery({
@@ -807,7 +807,7 @@ export default function TableEditor() {
     enabled:  showWfModal && !!wfCode,
     staleTime: 60_000,
   })
-  const wfActiveStages = useMemo(() => wfStagesAll.filter(s => s.in_workflow), [wfStagesAll])
+  const wfActiveStages = useMemo<any>(() => wfStagesAll.filter(s => s.in_workflow), [wfStagesAll])
   const { data: wfAllRoles = [] } = useQuery({
     queryKey: ['wf-all-roles'],
     queryFn:  workflowAdminApi.listAllRoles,
@@ -1082,7 +1082,7 @@ export default function TableEditor() {
 
   // Bulk add from library — add sequentially to the active tab's table
   const handleBulkAddFromLibrary = async (libraryFields) => {
-    const added = []
+    const added: any[] = []
     const maxExistingIdx = activeColumns.reduce((m, c) => Math.max(m, c.order_index ?? 0), -1)
     for (const f of libraryFields) {
       try {
@@ -1867,7 +1867,7 @@ export default function TableEditor() {
                         className="input flex-1 font-mono text-sm"
                         value={key}
                         onChange={e => {
-                          const ff = {}
+                          const ff: any = {}
                           Object.entries(tableForm.fixed_filters || {}).forEach(([k, v], i) => {
                             ff[i === idx ? e.target.value : k] = v
                           })

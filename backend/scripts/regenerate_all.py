@@ -17,6 +17,15 @@ Usage (from backend/, with the venv + DATABASE_URL of the target environment):
 Then rebuild the frontend:  cd ../frontend && npm ci && npm run build
 """
 import asyncio
+import os
+import sys
+
+# Make this runnable from any directory: put backend/ on sys.path (so `app`
+# imports) and chdir into it (so the app's .env / relative paths resolve).
+_BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, _BACKEND_DIR)
+os.chdir(_BACKEND_DIR)
+
 from sqlalchemy import select
 from app.core.database import AsyncSessionLocal
 from app.generator.engine import generate_table, FRONTEND_DIR

@@ -43,4 +43,6 @@ Thumbs.db
 .vscode/
 *.swp
 *.swo
-frontend/src/generated/routes.jsx
+# Generated forms are per-database build artifacts — never commit them.
+# Each environment regenerates from its own DB: python backend/scripts/regenerate_all.py
+frontend/src/generated/

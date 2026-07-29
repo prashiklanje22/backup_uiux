@@ -22,18 +22,18 @@ import BudgetSurrenderListPage from './pages/BudgetSurrenderListPage'
 import BudgetSurrenderFormPage from './pages/BudgetSurrenderFormPage'
 import BudgetSupplementaryListPage from './pages/BudgetSupplementaryListPage'
 import BudgetSupplementaryFormPage from './pages/BudgetSupplementaryFormPage'
-import SanctionReleaseScheduleListPage from './pages/SanctionReleaseScheduleListPage'
-import SanctionReleaseScheduleFormPage from './pages/SanctionReleaseScheduleFormPage'
-import SanctionApprovalNoteListPage from './pages/SanctionApprovalNoteListPage'
-import SanctionApprovalNoteFormPage from './pages/SanctionApprovalNoteFormPage'
-import SanctionRevisionListPage from './pages/SanctionRevisionListPage'
-import SanctionRevisionFormPage from './pages/SanctionRevisionFormPage'
-import SanctionRequestListPage from './pages/SanctionRequestListPage'
-import SanctionRequestFormPage from './pages/SanctionRequestFormPage'
-import SanctionCancellationListPage from './pages/SanctionCancellationListPage'
-import SanctionCancellationFormPage from './pages/SanctionCancellationFormPage'
 import SanctionOrderListPage from './pages/SanctionOrderListPage'
 import SanctionOrderFormPage from './pages/SanctionOrderFormPage'
+import SanctionReleaseScheduleListPage from './pages/SanctionReleaseScheduleListPage'
+import SanctionReleaseScheduleFormPage from './pages/SanctionReleaseScheduleFormPage'
+import SanctionRequestListPage from './pages/SanctionRequestListPage'
+import SanctionRequestFormPage from './pages/SanctionRequestFormPage'
+import SanctionRevisionListPage from './pages/SanctionRevisionListPage'
+import SanctionRevisionFormPage from './pages/SanctionRevisionFormPage'
+import SanctionCancellationListPage from './pages/SanctionCancellationListPage'
+import SanctionCancellationFormPage from './pages/SanctionCancellationFormPage'
+import SanctionApprovalNoteListPage from './pages/SanctionApprovalNoteListPage'
+import SanctionApprovalNoteFormPage from './pages/SanctionApprovalNoteFormPage'
 
 export const GENERATED_ROUTES = [
   {
@@ -137,6 +137,16 @@ export const GENERATED_ROUTES = [
     FormPage: BudgetSupplementaryFormPage,
   },
   {
+    table_code:    'sanction_order',
+    display_name:  'Sanction Order',
+    module_code:   'SANCTION',
+    list_path:     '/forms/sanction-order',
+    form_base_path: '/forms/sanction-order',
+    save_button_position: 'BOTTOM',
+    ListPage: SanctionOrderListPage,
+    FormPage: SanctionOrderFormPage,
+  },
+  {
     table_code:    'sanction_release_schedule',
     display_name:  'Sanction Release Schedule',
     module_code:   'SANCTION',
@@ -145,26 +155,6 @@ export const GENERATED_ROUTES = [
     save_button_position: 'BOTTOM',
     ListPage: SanctionReleaseScheduleListPage,
     FormPage: SanctionReleaseScheduleFormPage,
-  },
-  {
-    table_code:    'sanction_approval_note',
-    display_name:  'Sanction Approval Note',
-    module_code:   'SANCTION',
-    list_path:     '/forms/sanction-approval-note',
-    form_base_path: '/forms/sanction-approval-note',
-    save_button_position: 'BOTTOM',
-    ListPage: SanctionApprovalNoteListPage,
-    FormPage: SanctionApprovalNoteFormPage,
-  },
-  {
-    table_code:    'sanction_revision',
-    display_name:  'Sanction Revision',
-    module_code:   'SANCTION',
-    list_path:     '/forms/sanction-revision',
-    form_base_path: '/forms/sanction-revision',
-    save_button_position: 'BOTTOM',
-    ListPage: SanctionRevisionListPage,
-    FormPage: SanctionRevisionFormPage,
   },
   {
     table_code:    'sanction_request',
@@ -177,6 +167,16 @@ export const GENERATED_ROUTES = [
     FormPage: SanctionRequestFormPage,
   },
   {
+    table_code:    'sanction_revision',
+    display_name:  'Sanction Revision',
+    module_code:   'SANCTION',
+    list_path:     '/forms/sanction-revision',
+    form_base_path: '/forms/sanction-revision',
+    save_button_position: 'BOTTOM',
+    ListPage: SanctionRevisionListPage,
+    FormPage: SanctionRevisionFormPage,
+  },
+  {
     table_code:    'sanction_cancellation',
     display_name:  'Sanction Cancellation',
     module_code:   'SANCTION',
@@ -187,13 +187,13 @@ export const GENERATED_ROUTES = [
     FormPage: SanctionCancellationFormPage,
   },
   {
-    table_code:    'sanction_order',
-    display_name:  'Sanction Order',
+    table_code:    'sanction_approval_note',
+    display_name:  'Sanction Approval Note',
     module_code:   'SANCTION',
-    list_path:     '/forms/sanction-order',
-    form_base_path: '/forms/sanction-order',
+    list_path:     '/forms/sanction-approval-note',
+    form_base_path: '/forms/sanction-approval-note',
     save_button_position: 'BOTTOM',
-    ListPage: SanctionOrderListPage,
-    FormPage: SanctionOrderFormPage,
+    ListPage: SanctionApprovalNoteListPage,
+    FormPage: SanctionApprovalNoteFormPage,
   },
 ]

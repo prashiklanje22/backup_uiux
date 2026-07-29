@@ -362,3 +362,73 @@ async def run_migrations():
     async with engine.begin() as conn:
         for sql in migrations:
             await conn.execute(__import__('sqlalchemy').text(sql))
+
+    # ── Generic auto-sync: add any model column the DB is missing ─────────────
+    # The hand-maintained list above will always lag the ORM models (a column
+    # gets added to a model but no ALTER is written here → UndefinedColumnError
+    # at runtime, e.g. list_show_export). This reflects every mapped table and
+    # issues `ADD COLUMN IF NOT EXISTS` for each model column, with its compiled
+    # type and server_default. It only ADDS columns (never drops/alters), is
+    # idempotent, and each statement is isolated so one failure can't block the
+    # rest. This makes the static list a convenience, not a correctness
+    # requirement.
+    await _sync_model_columns()
+
+
+async def _sync_model_columns():
+    """Add any column present on an ORM model but missing from its DB table.
+
+    Additive and idempotent — never drops or alters existing columns. Runs after
+    the static migration list so it catches model columns that lack an explicit
+    ALTER. Columns are added nullable (no NOT NULL) so they never fail on tables
+    that already hold rows; a server_default is applied when the model declares one.
+    """
+    import logging
+    import re
+    from sqlalchemy import text
+    from sqlalchemy.dialects import postgresql
+    from sqlalchemy.schema import CreateColumn
+    from app.models.base import Base
+    # Import model modules so every table is registered on Base.metadata.
+    import app.models.config_models  # noqa: F401
+    import app.models.auth_models    # noqa: F401
+    try:
+        import app.models.org_models  # noqa: F401
+    except Exception:  # noqa: BLE001
+        pass
+
+    log = logging.getLogger(__name__)
+    pg = postgresql.dialect()
+    async with engine.begin() as conn:
+        existing = {}
+        rows = await conn.execute(text(
+            "SELECT table_name, column_name FROM information_schema.columns "
+            "WHERE table_schema = 'public'"
+        ))
+        for tname, cname in rows.all():
+            existing.setdefault(tname, set()).add(cname)
+
+        # metadata.tables (not sorted_tables) — order is irrelevant for ADD COLUMN
+        # and this avoids the FK-cycle sort warning.
+        for table in Base.metadata.tables.values():
+            have = existing.get(table.name)
+            if have is None:
+                continue  # table doesn't exist yet — create_all handles it
+            for col in table.columns:
+                if col.name in have:
+                    continue
+                try:
+                    # CreateColumn compiles name + type + DEFAULT (properly quoted).
+                    ddl = str(CreateColumn(col).compile(dialect=pg)).strip()
+                except Exception:  # noqa: BLE001 — exotic/unsupported column, skip
+                    continue
+                # Add nullable regardless of the model's NOT NULL: a NOT NULL column
+                # with no default would fail on a table that already holds rows.
+                ddl = re.sub(r"\s+NOT\s+NULL\b", "", ddl, flags=re.IGNORECASE)
+                stmt = f'ALTER TABLE "{table.name}" ADD COLUMN IF NOT EXISTS {ddl}'
+                try:
+                    await conn.execute(text(stmt))
+                    log.info("auto-sync: added %s.%s", table.name, col.name)
+                except Exception as e:  # noqa: BLE001
+                    log.warning("auto-sync: could not add %s.%s: %s",
+                                table.name, col.name, e)

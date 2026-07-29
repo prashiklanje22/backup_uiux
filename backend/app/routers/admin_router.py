@@ -133,6 +133,12 @@ class ColumnCreate(BaseModel):
     list_wrap:           bool            = True   # wrap long cell text in the list
     bool_true_label:     Optional[str]   = None   # BOOLEAN col: text shown when true
     bool_false_label:    Optional[str]   = None   # BOOLEAN col: text shown when false
+    # ── Masking ──────────────────────────────────────────────────────────────
+    mask_type:           Optional[str]   = None   # PAN|AADHAAR|GSTIN|IFSC|MOBILE|PINCODE|ACCOUNT|CUSTOM|NONE
+    mask_pattern:        Optional[str]   = None   # token pattern for CUSTOM (9=digit, A=letter, *=alnum)
+    data_mask_mode:      Optional[str]   = None   # NONE|LAST|FIRST|MIDDLE|FULL — privacy mask on list + detail
+    data_mask_visible:   Optional[int]   = None   # chars kept visible
+    data_mask_char:      Optional[str]   = None   # fill char (default •)
 
 
 # ─── Lookup endpoints ──────────────────────────────────────────────────────────
@@ -1169,6 +1175,11 @@ def _col_to_dict(c: CfgGenColumn) -> dict:
         "list_wrap":         getattr(c, 'list_wrap', True) if getattr(c, 'list_wrap', True) is not None else True,
         "bool_true_label":   getattr(c, 'bool_true_label', None) or None,
         "bool_false_label":  getattr(c, 'bool_false_label', None) or None,
+        "mask_type":         getattr(c, 'mask_type', None) or None,
+        "mask_pattern":      getattr(c, 'mask_pattern', None) or None,
+        "data_mask_mode":    getattr(c, 'data_mask_mode', None) or None,
+        "data_mask_visible": getattr(c, 'data_mask_visible', None),
+        "data_mask_char":    getattr(c, 'data_mask_char', None) or None,
         "created_at":        c.created_at.isoformat() if c.created_at else None,
     }
 

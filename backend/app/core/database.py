@@ -217,6 +217,12 @@ async def run_migrations():
         "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS is_readonly BOOLEAN DEFAULT FALSE",
         "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS char_case VARCHAR(10) DEFAULT NULL",
         "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS lov_mapping JSONB DEFAULT NULL",
+        # ── Masking (input format + privacy display) ──────────────────────────
+        "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS mask_type VARCHAR(16) DEFAULT NULL",
+        "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS mask_pattern VARCHAR(60) DEFAULT NULL",
+        "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS data_mask_mode VARCHAR(10) DEFAULT NULL",
+        "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS data_mask_visible INTEGER DEFAULT NULL",
+        "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS data_mask_char VARCHAR(4) DEFAULT NULL",
         # ── Composite / grouped sub-field ─────────────────────────────────────
         "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS group_code VARCHAR(50) DEFAULT NULL",
         "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS group_label VARCHAR(200) DEFAULT NULL",

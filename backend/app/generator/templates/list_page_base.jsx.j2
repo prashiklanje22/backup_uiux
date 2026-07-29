@@ -8,6 +8,7 @@ import { Plus, RefreshCw, Search, FileX, ChevronUp, ChevronDown, ChevronsUpDown,
 {% if table.list_show_export %}import * as XLSX from 'xlsx'
 {% endif %}import { {{ camel_name }}Api } from '../services/{{ camel_name }}Api'
 import LookupLabel from '../../engines/LookupLabel'
+import { applyDisplayMask } from '../../engines/masking'
 import client from '../../core/api/client'
 import { GENERATED_ROUTES } from '../routes'
 
@@ -397,7 +398,9 @@ export function {{ class_name }}ListPageBase({ extraFilters, extraActions, extra
 {% endif %}
 {% for col in list_columns %}
                     <td className="px-4 {{ row_py }} text-sm text-slate-700{{ ' whitespace-nowrap' if not (table.list_wrap and col.list_wrap) else '' }}">
-{% if col.ref_type == 'MASTER' and col.ref_target %}
+{% if col.data_mask_mode %}
+                      {row.{{ col.column_code }} != null && row.{{ col.column_code }} !== '' ? <span className="font-mono">{applyDisplayMask(String(row.{{ col.column_code }}), '{{ col.data_mask_mode }}', {{ col.data_mask_visible or 4 }}, {{ (col.data_mask_char or '•') | tojson }})}</span> : <span className="text-slate-300">—</span>}
+{% elif col.ref_type == 'MASTER' and col.ref_target %}
                       <LookupLabel refType="MASTER" refTarget="{{ col.ref_target }}" id={row.{{ col.column_code }}}{{ ' displayFields="' + col.ref_display + '"' if col.ref_display else '' }} />
 {% elif col.ref_type == 'FORM' and col.ref_target %}
                       <LookupLabel refType="FORM" refTarget="{{ col.ref_target }}" id={row.{{ col.column_code }}} />

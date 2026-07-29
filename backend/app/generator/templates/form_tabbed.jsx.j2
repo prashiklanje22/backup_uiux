@@ -45,6 +45,11 @@ const FIELD_CONFIG = {
     isMultiSelect:    {{ 'true' if col.is_multi_select else 'false' }},
     lookupLimit:      {{ col.lookup_limit if col.lookup_limit else 'null' }},
     uiWidget:         {{ ("'" + col.ui_widget + "'") if col.ui_widget else 'null' }},
+    maskType:         {{ ("'" + col.mask_type + "'") if col.mask_type else 'null' }},
+    maskPattern:      {{ col.mask_pattern | tojson if col.mask_pattern else 'null' }},
+    dataMaskMode:     {{ ("'" + col.data_mask_mode + "'") if col.data_mask_mode else 'null' }},
+    dataMaskVisible:  {{ col.data_mask_visible if col.data_mask_visible is not none else 'null' }},
+    dataMaskChar:     {{ col.data_mask_char | tojson if col.data_mask_char else 'null' }},
     codeSnippet:      {{ col.code_snippet | tojson if col.code_snippet else 'null' }},
   },
 {% endfor %}

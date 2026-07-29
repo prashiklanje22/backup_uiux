@@ -146,6 +146,12 @@ def build_column_context(col: CfgGenColumn) -> dict:
         "field_icon":        getattr(col, 'field_icon', None) or None,
         "default_value":     getattr(col, 'default_value', None) or None,
         "ui_widget":         getattr(col, 'ui_widget', None) or None,
+        # Masking (input format + privacy display)
+        "mask_type":         getattr(col, 'mask_type', None) or None,
+        "mask_pattern":      getattr(col, 'mask_pattern', None) or None,
+        "data_mask_mode":    getattr(col, 'data_mask_mode', None) or None,
+        "data_mask_visible": getattr(col, 'data_mask_visible', None),
+        "data_mask_char":    getattr(col, 'data_mask_char', None) or None,
     }
 
 

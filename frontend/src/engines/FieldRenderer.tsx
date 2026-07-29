@@ -4,6 +4,7 @@ import MultiSelectDropdown from './MultiSelectDropdown'
 import LovGridDropdown from './LovGridDropdown'
 import client from '../core/api/client'
 import { useAuth } from '../core/auth/AuthContext'
+import { maskPatternFor, formatByPattern, stripToRaw, applyDisplayMask } from './masking'
 
 /**
  * FieldRenderer — renders any form field based on its config object.
@@ -88,6 +89,18 @@ export default function FieldRenderer({
   const caseStyle = charCase === 'upper' ? { textTransform: 'uppercase' }
                   : charCase === 'lower' ? { textTransform: 'lowercase' }
                   : {}
+
+  // Input mask — formats the text field as you type; the RAW value is stored.
+  const maskPat = maskPatternFor(config.maskType, config.maskPattern)
+  const maskDisplay = (v) => (maskPat ? formatByPattern(v, maskPat) : (v ?? ''))
+  // strip formatting → raw, then apply case constraint (store raw)
+  const applyInput = (v) => applyCase(maskPat ? stripToRaw(v) : v)
+  // Privacy mask on read-only/detail display (never while editing an enabled field)
+  const privacyMode = config.dataMaskMode
+  const showMasked  = disabled && privacyMode && privacyMode !== 'NONE'
+  const textValue = showMasked
+    ? applyDisplayMask(value, privacyMode, config.dataMaskVisible, config.dataMaskChar)
+    : (maskPat ? maskDisplay(value) : (value ?? ''))
 
   // ── MASTER reference → searchable dropdown ────────────────────────────────
   if (refType === 'MASTER' && refTarget) {
@@ -691,11 +704,12 @@ export default function FieldRenderer({
     <FieldWrap config={config} error={error} disabled={disabled}>
       <input
         type="text"
-        value={value ?? ''}
-        onChange={e => onChange(applyCase(e.target.value))}
+        value={textValue}
+        onChange={e => onChange(applyInput(e.target.value))}
+        readOnly={showMasked}
         disabled={disabled}
         className="input"
-        placeholder={config.label}
+        placeholder={maskPat ? (config.maskPlaceholder || config.label) : config.label}
         style={caseStyle}
       />
     </FieldWrap>

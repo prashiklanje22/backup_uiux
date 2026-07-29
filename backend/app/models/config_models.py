@@ -132,6 +132,17 @@ class CfgGenColumn(Base):
     is_encrypted: Mapped[bool] = mapped_column(Boolean, default=False)
     is_readonly:  Mapped[bool] = mapped_column(Boolean, default=False)
     char_case:    Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    # ── Masking ──────────────────────────────────────────────────────────────
+    # Input mask (format-on-entry): mask_type is a preset (PAN/AADHAAR/GSTIN/IFSC/
+    # MOBILE/PINCODE/ACCOUNT/CUSTOM/NONE); mask_pattern holds the token pattern for
+    # CUSTOM (9=digit, A=letter, *=alnum). Raw (unformatted) value is stored.
+    mask_type:    Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
+    mask_pattern: Mapped[Optional[str]] = mapped_column(String(60), nullable=True)
+    # Privacy mask (hide value on list + detail): mode NONE|LAST|FIRST|MIDDLE|FULL,
+    # data_mask_visible = number of characters kept visible, data_mask_char = fill char.
+    data_mask_mode:    Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    data_mask_visible: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    data_mask_char:    Mapped[Optional[str]] = mapped_column(String(4), nullable=True)
     lov_mapping:  Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
     # ── Composite / grouped sub-field config ─────────────────────────────────────
     group_code:  Mapped[Optional[str]] = mapped_column(String(50),  nullable=True)  # columns sharing a code render side-by-side

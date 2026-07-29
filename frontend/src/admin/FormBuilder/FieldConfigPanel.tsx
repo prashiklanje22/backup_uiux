@@ -13,17 +13,19 @@ import { toast } from 'sonner'
 import {
   Settings2, Save, Loader2, Plus, Trash2, X, Wand2,
   AlignLeft, Columns, Database, Link2, List, Globe,
-  ShieldCheck, GitBranch, Code2, Calendar, Edit2, Check, Lock,
+  ShieldCheck, GitBranch, Code2, Calendar, Edit2, Check, Lock, EyeOff,
 } from 'lucide-react'
 import client from '../../core/api/client'
 import { adminApi } from '../../core/api/adminApi'
 import { resolveDate } from '../../engines/useFormValidation'
 import CodeGroupPicker from '../shared/CodeGroupPicker'
+import { MASK_TYPE_OPTIONS, MASK_PRESETS, DATA_MASK_MODES, applyInputMask, applyDisplayMask } from '../../engines/masking'
 
 const TABS = [
   { id: 'display',   label: 'Display',    icon: AlignLeft },
   { id: 'source',    label: 'Source',     icon: Database },
   { id: 'validation',label: 'Validation', icon: ShieldCheck },
+  { id: 'masking',   label: 'Masking',    icon: EyeOff },
   { id: 'deps',      label: 'Depends',    icon: GitBranch },
   { id: 'code',      label: 'Code',       icon: Code2 },
 ]
@@ -1873,6 +1875,102 @@ function DependenciesTab({ col, tableCode, allColumns }) {
 
 // ─── Tab 5: Code Snippet ─────────────────────────────────────────────────────
 
+// ─── Tab: Masking (input format + privacy display) ──────────────────────────
+function MaskingTab({ col, onSave, isSaving }: any) {
+  const [maskType, setMaskType]   = useState(col.mask_type || 'NONE')
+  const [maskPattern, setPattern] = useState(col.mask_pattern || '')
+  const [dmMode, setDmMode]       = useState(col.data_mask_mode || 'NONE')
+  const [dmVisible, setDmVisible] = useState(col.data_mask_visible ?? 4)
+  const [dmChar, setDmChar]       = useState(col.data_mask_char || '•')
+
+  useEffect(() => {
+    setMaskType(col.mask_type || 'NONE'); setPattern(col.mask_pattern || '')
+    setDmMode(col.data_mask_mode || 'NONE'); setDmVisible(col.data_mask_visible ?? 4)
+    setDmChar(col.data_mask_char || '•')
+  }, [col.id])
+
+  const dirty =
+    maskType !== (col.mask_type || 'NONE') ||
+    maskPattern !== (col.mask_pattern || '') ||
+    dmMode !== (col.data_mask_mode || 'NONE') ||
+    (dmVisible ?? 4) !== (col.data_mask_visible ?? 4) ||
+    (dmChar || '•') !== (col.data_mask_char || '•')
+
+  // Live previews
+  const inSample  = maskType === 'CUSTOM' ? 'ABCDE1234F567' : (MASK_PRESETS[maskType]?.hint || 'ABCDE1234F')
+  const inPreview = applyInputMask(inSample, maskType, maskPattern).display || '—'
+  const dmPreview = applyDisplayMask('ABCDE1234F', dmMode, dmVisible, dmChar)
+
+  const save = async () => {
+    await onSave({
+      mask_type:         maskType === 'NONE' ? null : maskType,
+      mask_pattern:      maskType === 'CUSTOM' ? (maskPattern.trim() || null) : null,
+      data_mask_mode:    dmMode === 'NONE' ? null : dmMode,
+      data_mask_visible: (dmMode === 'NONE' || dmMode === 'FULL') ? null : Number(dmVisible),
+      data_mask_char:    dmMode === 'NONE' ? null : (dmChar || '•'),
+    })
+    toast.success('Masking saved')
+  }
+
+  const Lbl = ({ children }: any) => (
+    <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">{children}</label>
+  )
+
+  return (
+    <div className="space-y-5">
+      {/* ── Input mask ── */}
+      <div className="rounded-lg border border-slate-200 p-3 space-y-3">
+        <p className="text-xs font-semibold text-slate-700 flex items-center gap-1.5"><Wand2 className="h-3.5 w-3.5 text-indigo-500" /> Input mask <span className="font-normal text-slate-400">— formats entry; raw value is stored</span></p>
+        <div>
+          <Lbl>Format</Lbl>
+          <SearchableSelect value={maskType} onChange={setMaskType} options={MASK_TYPE_OPTIONS} placeholder="No input mask" />
+        </div>
+        {maskType === 'CUSTOM' && (
+          <div>
+            <Lbl>Custom pattern</Lbl>
+            <input className="input font-mono" value={maskPattern} onChange={e => setPattern(e.target.value)} placeholder="e.g. 99-AAAA-9999" />
+            <p className="text-[11px] text-slate-400 mt-1"><code>9</code> = digit, <code>A</code> = letter, <code>*</code> = letter/digit; any other character is a literal separator.</p>
+          </div>
+        )}
+        {maskType !== 'NONE' && (
+          <div className="text-xs text-slate-500">Preview: <span className="font-mono font-semibold text-slate-800">{inPreview}</span></div>
+        )}
+      </div>
+
+      {/* ── Privacy mask ── */}
+      <div className="rounded-lg border border-slate-200 p-3 space-y-3">
+        <p className="text-xs font-semibold text-slate-700 flex items-center gap-1.5"><EyeOff className="h-3.5 w-3.5 text-amber-500" /> Privacy mask <span className="font-normal text-slate-400">— hides value on list &amp; detail</span></p>
+        <div>
+          <Lbl>Mode</Lbl>
+          <SearchableSelect value={dmMode} onChange={setDmMode} options={DATA_MASK_MODES} placeholder="Not masked" />
+        </div>
+        {dmMode !== 'NONE' && dmMode !== 'FULL' && (
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Lbl>Visible characters</Lbl>
+              <input type="number" min={1} max={20} className="input" value={dmVisible} onChange={e => setDmVisible(Number(e.target.value))} />
+            </div>
+            <div>
+              <Lbl>Mask character</Lbl>
+              <input maxLength={1} className="input text-center" value={dmChar} onChange={e => setDmChar(e.target.value || '•')} />
+            </div>
+          </div>
+        )}
+        {dmMode !== 'NONE' && (
+          <div className="text-xs text-slate-500">Preview: <span className="font-mono font-semibold text-slate-800">{dmPreview}</span></div>
+        )}
+      </div>
+
+      <button onClick={save} disabled={!dirty || isSaving}
+        className="w-full btn-primary flex items-center justify-center gap-2 text-sm disabled:opacity-40">
+        {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+        Save Masking
+      </button>
+    </div>
+  )
+}
+
+
 function CodeTab({ col, onSave, isSaving }) {
   const [snippet, setSnippet] = useState(col.code_snippet || '')
   const dirty = snippet !== (col.code_snippet || '')
@@ -2068,6 +2166,9 @@ export default function FieldConfigPanel({ col, tableCode, allColumns, onSave, i
         )}
         {activeTab === 'validation' && (
           <ValidationTab col={col} tableCode={tableCode} />
+        )}
+        {activeTab === 'masking' && (
+          <MaskingTab col={col} onSave={onSave} isSaving={isSaving} />
         )}
         {activeTab === 'deps' && (
           <DependenciesTab col={col} tableCode={tableCode} allColumns={allColumns} />

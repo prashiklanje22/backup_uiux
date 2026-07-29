@@ -57,6 +57,11 @@ const FIELD_CONFIG = {
     fieldIcon:        {{ ('\''+col.field_icon+'\'') if col.field_icon else 'null' }},
     defaultValue:     {{ col.default_value | tojson if col.default_value else 'null' }},
     uiWidget:         {{ ("'" + col.ui_widget + "'") if col.ui_widget else 'null' }},
+    maskType:         {{ ("'" + col.mask_type + "'") if col.mask_type else 'null' }},
+    maskPattern:      {{ col.mask_pattern | tojson if col.mask_pattern else 'null' }},
+    dataMaskMode:     {{ ("'" + col.data_mask_mode + "'") if col.data_mask_mode else 'null' }},
+    dataMaskVisible:  {{ col.data_mask_visible if col.data_mask_visible is not none else 'null' }},
+    dataMaskChar:     {{ col.data_mask_char | tojson if col.data_mask_char else 'null' }},
   },
 {% endfor %}
 }

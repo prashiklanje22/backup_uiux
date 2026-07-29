@@ -35,6 +35,11 @@ const FIELD_CONFIG = {
     colSpan:          {{ col.col_span or 1 }},
     codeSnippet:      {{ col.code_snippet | tojson if col.code_snippet else 'null' }},
     placeholder:      {{ ('\''+col.placeholder+'\'') if col.placeholder and col.placeholder != 'None' else 'null' }},
+    maskType:         {{ ("'" + col.mask_type + "'") if col.mask_type else 'null' }},
+    maskPattern:      {{ col.mask_pattern | tojson if col.mask_pattern else 'null' }},
+    dataMaskMode:     {{ ("'" + col.data_mask_mode + "'") if col.data_mask_mode else 'null' }},
+    dataMaskVisible:  {{ col.data_mask_visible if col.data_mask_visible is not none else 'null' }},
+    dataMaskChar:     {{ col.data_mask_char | tojson if col.data_mask_char else 'null' }},
   },
 {% endfor %}
 }

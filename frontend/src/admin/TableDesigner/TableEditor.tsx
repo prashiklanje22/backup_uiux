@@ -35,6 +35,17 @@ const EMPTY_TABLE = {
   step_save_mode: 'FINAL',
 }
 
+// Form-type catalog — shared by the picker grid and the collapsed-header label lookup
+const FORM_TYPES = [
+  { val: 'SINGLE',      emoji: '📋', label: 'Master Form',          desc: 'All fields on one page, grouped by section' },
+  { val: 'HEAD_LINES',  emoji: '📊', label: 'Master-Detail + Grid', desc: 'Header fields + dynamic line items grid' },
+  { val: 'WIZARD',      emoji: '🚂', label: 'Train Form (Wizard)',   desc: 'Multi-step form — sections become sequential steps' },
+  { val: 'TABBED',      emoji: '🗂️', label: 'Tab Form',             desc: 'Sections shown as horizontal tabs' },
+  { val: 'SHUTTLE',     emoji: '🔀', label: 'Shuttle Form',          desc: 'Two-panel pick-list selection form' },
+  { val: 'FILTER_GRID', emoji: '🔍', label: 'Filter Grid',           desc: 'Search filters + results grid, no save form' },
+  { val: 'BATCH_GRID',  emoji: '🧾', label: 'Batch + Lines Grid',    desc: 'One batch (head) + many lines in a single self-referencing table' },
+]
+
 // ─── Stage → Role editor (global cfg_stage_role, shared with the Stage Roles menu) ──
 
 function StageRoleEditor({ stageCode, stageName, stageColor, allRoles }) {
@@ -662,6 +673,12 @@ export default function TableEditor() {
   const [showGridSettings, setShowGridSettings] = useState(false)
   const [showCollectionsModal, setShowCollectionsModal] = useState(false)
   const [linkColsOpen, setLinkColsOpen] = useState(false)
+  // Collapsible advanced sections in Form Definition — Source Tables opens on new
+  // forms (picking tables is part of setup) and stays collapsed on edit to reduce clutter.
+  const [sourceOpen, setSourceOpen]   = useState(isNew)
+  const [variantOpen, setVariantOpen] = useState(false)
+  // Form Type picker: expanded on new (must choose), collapsed on edit (locked; shows chosen type)
+  const [formTypeOpen, setFormTypeOpen] = useState(isNew)
   const [srcColSel, setSrcColSel]         = useState<any>(() => {
     // Pre-populate from modal selections so user can see what they picked
     const cols = presetData?._cols_to_import || []
@@ -1268,27 +1285,36 @@ export default function TableEditor() {
         </button>
 
         {(isNew || metaOpen) && (<>
+        {/* Sections use flex order-* so the visual flow is: Basics → Type → Layout →
+            Source → Transaction → Variant, without moving the large JSX blocks. */}
+        <div className="flex flex-col">
 
-        {/* Form Type selector — FIRST, locked on edit */}
-        <div className={`mb-4 p-4 rounded-lg border ${!isNew ? 'bg-slate-50 border-slate-200' : 'bg-slate-50 border-slate-200'}`}>
-          <div className="flex items-center justify-between mb-2">
-            <label className="label mb-0">Form Type {isNew && <span className="text-red-500 ml-0.5">*</span>}</label>
+        {/* Form Type selector */}
+        <div className="order-3 mb-4 p-4 rounded-lg border bg-slate-50 border-slate-200">
+          <div className={`flex items-center justify-between ${formTypeOpen ? 'mb-3' : ''}`}>
+            <button type="button" onClick={() => setFormTypeOpen(o => !o)} className="flex items-center gap-2 text-left min-w-0">
+              <ChevronRight className={`h-3.5 w-3.5 text-amber-500 flex-shrink-0 transition-transform ${formTypeOpen ? 'rotate-90' : ''}`} />
+              <LayoutGrid className="h-4 w-4 text-amber-500 flex-shrink-0" />
+              <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">Form Type {isNew && <span className="text-red-500">*</span>}</h3>
+              {/* Collapsed: show the selected type on the bar */}
+              {!formTypeOpen && (() => {
+                const sel = FORM_TYPES.find(o => o.val === tableForm.form_type)
+                return (
+                  <span className="ml-2 inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 truncate">
+                    <span>{sel?.emoji}</span>{sel?.label || tableForm.form_type || '— none —'}
+                  </span>
+                )
+              })()}
+            </button>
             {(!isNew || !!presetData) && (
-              <span className="flex items-center gap-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wide bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full">
+              <span className="flex items-center gap-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wide bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full flex-shrink-0">
                 🔒 Locked after creation
               </span>
             )}
           </div>
+          {formTypeOpen && (<>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            {[
-              { val: 'SINGLE',      emoji: '📋', label: 'Master Form',          desc: 'All fields on one page, grouped by section' },
-              { val: 'HEAD_LINES',  emoji: '📊', label: 'Master-Detail + Grid', desc: 'Header fields + dynamic line items grid' },
-              { val: 'WIZARD',      emoji: '🚂', label: 'Train Form (Wizard)',   desc: 'Multi-step form — sections become sequential steps' },
-              { val: 'TABBED',      emoji: '🗂️', label: 'Tab Form',             desc: 'Sections shown as horizontal tabs' },
-              { val: 'SHUTTLE',     emoji: '🔀', label: 'Shuttle Form',          desc: 'Two-panel pick-list selection form' },
-              { val: 'FILTER_GRID', emoji: '🔍', label: 'Filter Grid',           desc: 'Search filters + results grid, no save form' },
-              { val: 'BATCH_GRID',  emoji: '🧾', label: 'Batch + Lines Grid',    desc: 'One batch (head) + many lines in a single self-referencing table' },
-            ].map(opt => {
+            {FORM_TYPES.map(opt => {
               const active  = tableForm.form_type === opt.val
               const locked  = !isNew || !!presetData
               return (
@@ -1324,73 +1350,82 @@ export default function TableEditor() {
               Form type cannot be changed after creation — re-generate the form to apply a new layout.
             </p>
           )}
+          </>)}
+        </div>
+        {/* ── end Form Type card ── */}
 
-          {/* Steps / Tabs Manager — shown inside Form Definition for WIZARD/TABBED */}
-          {(tableForm.form_type === 'WIZARD' || tableForm.form_type === 'TABBED') && tableSaved && (
-            <div className="mt-4 text-xs text-indigo-500 bg-indigo-50 border border-indigo-200 rounded-lg px-3 py-2">
-              Manage wizard steps in the <strong>Form Builder</strong> (click the Layout button above).
+        {/* Primary line is defined through Collections (first line-grid) — no separate picker.
+            lines_table_code is auto-derived on save. */}
+
+        {/* ── Layout & Collections — configuration for the selected form type ── */}
+        {(tableForm.form_type === 'WIZARD' || tableForm.form_type === 'TABBED' ||
+          tableForm.form_type === 'HEAD_LINES' || tableForm.form_type === 'FILTER_GRID') && (
+          <div className="order-4 mb-4 p-4 rounded-lg border bg-white border-slate-200">
+            <div className="flex items-center gap-2 mb-3">
+              <Layers className="h-4 w-4 text-indigo-500" />
+              <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">Layout &amp; Collections</h3>
             </div>
-          )}
 
-          {/* Step Save Mode — WIZARD/TABBED only */}
-          {(tableForm.form_type === 'WIZARD' || tableForm.form_type === 'TABBED') && (
-            <div className="mt-4">
-              <label className="label">
-                {tableForm.form_type === 'WIZARD' ? 'Step' : 'Tab'} Save Mode
-              </label>
-              <select
-                className="input"
-                value={tableForm.step_save_mode || 'FINAL'}
-                onChange={e => setT('step_save_mode', e.target.value)}
-              >
-                <option value="FINAL">Save on final Save button only</option>
-                <option value="STEP">Save on each {tableForm.form_type === 'WIZARD' ? 'step Next click' : 'tab (Save & Next Tab button)'}</option>
-              </select>
-              <p className="text-xs text-slate-400 mt-1">
-                {tableForm.step_save_mode === 'STEP'
-                  ? tableForm.form_type === 'WIZARD'
-                    ? 'Each "Next" click saves the current step\'s data immediately.'
-                    : 'Each tab shows a "Save & Next Tab" button. Final tab shows "Save All".'
-                  : 'All data is held in memory and saved in one shot on the final Save button.'}
-              </p>
-            </div>
-          )}
+            {/* Steps / Tabs Manager — WIZARD/TABBED */}
+            {(tableForm.form_type === 'WIZARD' || tableForm.form_type === 'TABBED') && tableSaved && (
+              <div className="text-xs text-indigo-500 bg-indigo-50 border border-indigo-200 rounded-lg px-3 py-2">
+                Manage wizard steps in the <strong>Form Builder</strong> (click the Layout button above).
+              </div>
+            )}
 
-          {/* Primary line is defined through Collections (first line-grid) — no separate picker.
-              lines_table_code is auto-derived on save. */}
+            {/* Step Save Mode — WIZARD/TABBED only */}
+            {(tableForm.form_type === 'WIZARD' || tableForm.form_type === 'TABBED') && (
+              <div className="mt-4">
+                <label className="label">
+                  {tableForm.form_type === 'WIZARD' ? 'Step' : 'Tab'} Save Mode
+                </label>
+                <select
+                  className="input"
+                  value={tableForm.step_save_mode || 'FINAL'}
+                  onChange={e => setT('step_save_mode', e.target.value)}
+                >
+                  <option value="FINAL">Save on final Save button only</option>
+                  <option value="STEP">Save on each {tableForm.form_type === 'WIZARD' ? 'step Next click' : 'tab (Save & Next Tab button)'}</option>
+                </select>
+                <p className="text-xs text-slate-400 mt-1">
+                  {tableForm.step_save_mode === 'STEP'
+                    ? tableForm.form_type === 'WIZARD'
+                      ? 'Each "Next" click saves the current step\'s data immediately.'
+                      : 'Each tab shows a "Save & Next Tab" button. Final tab shows "Save All".'
+                    : 'All data is held in memory and saved in one shot on the final Save button.'}
+                </p>
+              </div>
+            )}
 
-          {/* ── Collections (line items, sub-tables, document tabs) ───── */}
-          {tableForm.form_type === 'HEAD_LINES' && (
-            <div className="mt-4 rounded-xl border border-slate-200 bg-white p-4">
+            {/* ── Collections (line items, sub-tables, document tabs) ───── */}
+            {tableForm.form_type === 'HEAD_LINES' && (
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <label className="label !mb-0">Collections</label>
                   <p className="text-xs text-slate-400 mt-0.5">
                     Line items, per-line sub-tables and document tabs. Edit each collection's fields in its own <strong>column tab</strong> below.
                   </p>
+                  <div className="flex flex-wrap gap-2 mt-3">
+                    {_children.length === 0 ? (
+                      <span className="text-xs text-slate-400 italic">Using the default single line-items grid. Click “Manage Collections” to add a Documents tab or per-line sub-tables.</span>
+                    ) : _children.map((ch, i) => (
+                      <span key={i} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-medium">
+                        <span className="text-slate-400">{ch.render === 'tab' ? 'Tab' : 'Grid'}</span>
+                        {ch.label || ch.table || 'Untitled'}
+                        {(ch.sub_tables || []).length > 0 && <span className="text-slate-400">· {(ch.sub_tables || []).length} sub-table</span>}
+                      </span>
+                    ))}
+                  </div>
                 </div>
                 <button type="button" onClick={() => setShowCollectionsModal(true)}
                   className="flex items-center gap-1.5 px-3 py-2 text-sm font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100 whitespace-nowrap">
                   <SlidersHorizontal className="h-4 w-4" /> Manage Collections
                 </button>
               </div>
-              <div className="flex flex-wrap gap-2 mt-3">
-                {_children.length === 0 ? (
-                  <span className="text-xs text-slate-400 italic">Using the single Lines Table above. Click “Manage Collections” to add a Documents tab or per-line sub-tables.</span>
-                ) : _children.map((ch, i) => (
-                  <span key={i} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-medium">
-                    <span className="text-slate-400">{ch.render === 'tab' ? 'Tab' : 'Grid'}</span>
-                    {ch.label || ch.table || 'Untitled'}
-                    {(ch.sub_tables || []).length > 0 && <span className="text-slate-400">· {(ch.sub_tables || []).length} sub-table</span>}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
+            )}
 
-          {/* ── Filter Grid — open settings popup ────────────────────── */}
-          {tableForm.form_type === 'FILTER_GRID' && (
-            <div className="mt-4">
+            {/* ── Filter Grid — open settings popup ────────────────────── */}
+            {tableForm.form_type === 'FILTER_GRID' && (
               <button type="button" onClick={() => setShowGridSettings(true)}
                 className="flex items-center gap-2 px-4 py-2.5 rounded-xl border-2 border-pink-300 bg-pink-50 text-pink-700 text-sm font-semibold hover:bg-pink-100 transition-colors w-full">
                 <SlidersHorizontal className="h-4 w-4" />
@@ -1399,9 +1434,9 @@ export default function TableEditor() {
                   {tableForm.grid_query_mode} · {tableForm.grid_apply_mode} · {tableForm.grid_page_size} rows/page
                 </span>
               </button>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        )}
 
         {/* ── Filter Grid Settings Modal ───────────────────────────────────── */}
         {showCollectionsModal && (
@@ -1680,7 +1715,7 @@ export default function TableEditor() {
         )}
 
         {/* ── Transaction Settings ─────────────────────────────────── */}
-        <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg">
+        <div className="order-6 mb-4 p-4 bg-amber-50 border border-amber-200 rounded-lg">
           <label className="flex items-center gap-2.5 cursor-pointer select-none mb-1">
             <input
               type="checkbox"
@@ -1717,7 +1752,10 @@ export default function TableEditor() {
                     ? docSeriesList.filter(s => s.trans_type_code === selectedTCode.trans_type_code)
                     : docSeriesList
                   const seriesLabel = (s) =>
-                    s.series_name || `${s.prefix}${s.separator}… (${s.trans_type_code || 'any'})`
+                    s.series_name
+                    || (s.form_code
+                        ? `${String(s.form_code).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())} (${s.prefix})`
+                        : `${s.prefix}${s.separator}… (${s.trans_type_code || 'any'})`)
                   const opts = [
                     { value: '', label: '— Select Series —' },
                     ...filtered.map(s => ({ value: String(s.id), label: seriesLabel(s), hint: s.prefix })),
@@ -1745,47 +1783,58 @@ export default function TableEditor() {
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className="label">Form Code *</label>
-            <input
-              className="input"
-              value={tableForm.table_code}
-              onChange={e => setT('table_code', e.target.value.toLowerCase().replace(/\s+/g, '_').replace(/-/g, '_'))}
-              placeholder="e.g. budget_allocation"
-              disabled={!isNew || !!presetData}
-            />
-            {(!isNew || !!presetData) && <p className="text-xs text-slate-400 mt-0.5">DB table: form_{tableForm.table_code}</p>}
+        {/* ── Basic Details ── */}
+        <div className="order-1 mb-4 p-4 rounded-lg border bg-white border-slate-200">
+          <div className="flex items-center gap-2 mb-3">
+            <BookOpen className="h-4 w-4 text-slate-500" />
+            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">Basic Details</h3>
           </div>
-          <div>
-            <label className="label">Display Name *</label>
-            <input className="input" value={tableForm.display_name} onChange={e => setT('display_name', e.target.value)} placeholder="e.g. Budget Allocation" />
-          </div>
-          <div>
-            <label className="label">Form Name</label>
-            <input className="input" value={tableForm.table_name} onChange={e => setT('table_name', e.target.value)} placeholder="Same as display name" />
-          </div>
-          <div>
-            <label className="label">Module *</label>
-            <select className="input" value={tableForm.module_code} onChange={e => setT('module_code', e.target.value)}>
-              <option value="">— Select Module —</option>
-              {modules.map((m, i) => {
-                const code = m.module_code || m.code
-                const name = m.module_name || m.name || code
-                return <option key={code || i} value={code}>{name}</option>
-              })}
-            </select>
-          </div>
-          <div>
-            <label className="label">Icon (emoji)</label>
-            <input className="input" value={tableForm.icon} onChange={e => setT('icon', e.target.value)} placeholder="💰" />
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="label">Form Code *</label>
+              <input
+                className="input"
+                value={tableForm.table_code}
+                onChange={e => setT('table_code', e.target.value.toLowerCase().replace(/\s+/g, '_').replace(/-/g, '_'))}
+                placeholder="e.g. budget_allocation"
+                disabled={!isNew || !!presetData}
+              />
+              {(!isNew || !!presetData) && <p className="text-xs text-slate-400 mt-0.5">DB table: form_{tableForm.table_code}</p>}
+            </div>
+            <div>
+              <label className="label">Display Name *</label>
+              <input className="input" value={tableForm.display_name} onChange={e => setT('display_name', e.target.value)} placeholder="e.g. Budget Allocation" />
+            </div>
+            <div>
+              <label className="label">Form Name</label>
+              <input className="input" value={tableForm.table_name} onChange={e => setT('table_name', e.target.value)} placeholder="Same as display name" />
+            </div>
+            <div>
+              <label className="label">Module *</label>
+              <select className="input" value={tableForm.module_code} onChange={e => setT('module_code', e.target.value)}>
+                <option value="">— Select Module —</option>
+                {modules.map((m, i) => {
+                  const code = m.module_code || m.code
+                  const name = m.module_name || m.name || code
+                  return <option key={code || i} value={code}>{name}</option>
+                })}
+              </select>
+            </div>
+            <div>
+              <label className="label">Icon (emoji)</label>
+              <input className="input" value={tableForm.icon} onChange={e => setT('icon', e.target.value)} placeholder="💰" />
+            </div>
           </div>
         </div>
 
         {/* ── Form Variant ─────────────────────────────────────────── */}
-        <div className="mt-4 p-4 bg-slate-50 border border-slate-200 rounded-lg">
-          <div className="flex items-center justify-between mb-1">
-            <label className="label mb-0">Form Variant</label>
+        <div className="order-7 mb-4 p-4 bg-slate-50 border border-slate-200 rounded-lg">
+          <div className="flex items-center justify-between">
+            <button type="button" onClick={() => setVariantOpen(o => !o)} className="flex items-center gap-2 text-left">
+              <ChevronRight className={`h-3.5 w-3.5 text-slate-400 transition-transform ${variantOpen ? 'rotate-90' : ''}`} />
+              <Layers className="h-4 w-4 text-slate-400" />
+              <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">Form Variant</h3>
+            </button>
             <label className="flex items-center gap-2 cursor-pointer select-none">
               <input
                 type="checkbox"
@@ -1797,18 +1846,21 @@ export default function TableEditor() {
                     // pick first available table that is not this one
                     const first = allTables.find(t => t.table_code !== (tableCode || tableForm.table_code))
                     setT('base_table_code', first?.table_code || '')
+                    setVariantOpen(true)
                   }
                 }}
               />
               <span className="text-sm text-slate-600">This form is a variant of another form</span>
             </label>
           </div>
-          <p className="text-xs text-slate-400 mb-3">
+          {variantOpen && (
+          <p className="text-xs text-slate-400 mb-3 mt-2">
             Multiple forms can share the same database table. Each variant auto-filters and auto-sets
             a fixed column value (e.g. <span className="font-mono">transaction_type = RECEIPT</span>).
           </p>
+          )}
 
-          {tableForm.base_table_code && (
+          {variantOpen && tableForm.base_table_code && (
             <div className="space-y-4">
               {/* Base form selector */}
               <div>
@@ -1913,7 +1965,7 @@ export default function TableEditor() {
 
         {/* Common fields auto-add notice */}
         {isNew && !tableForm.base_table_code && commonFields.length > 0 && (
-          <div className="mt-4 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+          <div className="order-2 mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg">
             <p className="text-xs font-semibold text-amber-800 mb-1.5">⭐ {commonFields.length} Common Fields will be auto-added on Create:</p>
             <div className="flex flex-wrap gap-1.5">
               {commonFields.map(f => (
@@ -1928,9 +1980,13 @@ export default function TableEditor() {
 
         {/* Source Tables — only selected tables, collapsible */}
         {tableForm.source_type === 'TABLE' && (
-          <div className="mt-4 p-4 bg-purple-50 border border-purple-200 rounded-lg">
-            <div className="flex items-center justify-between mb-3">
-              <label className="label mb-0 text-purple-800">Source Tables</label>
+          <div className="order-5 mb-4 p-4 bg-purple-50 border border-purple-200 rounded-lg">
+            <button type="button" onClick={() => setSourceOpen(o => !o)} className={`w-full flex items-center justify-between text-left ${sourceOpen ? 'mb-3' : ''}`}>
+              <div className="flex items-center gap-2">
+                <ChevronRight className={`h-3.5 w-3.5 text-purple-500 flex-shrink-0 transition-transform ${sourceOpen ? 'rotate-90' : ''}`} />
+                <Layers className="h-4 w-4 text-purple-500" />
+                <h3 className="text-xs font-bold text-purple-800 uppercase tracking-wider">Source Tables</h3>
+              </div>
               <div className="flex items-center gap-2">
                 {(tableForm.form_type === 'SHUTTLE' || tableForm.form_type === 'FILTER_GRID') && (
                   <span className="text-[10px] text-amber-600 font-medium">max 1 table</span>
@@ -1948,7 +2004,8 @@ export default function TableEditor() {
                   {(tableForm.source_tables || []).length} table{(tableForm.source_tables || []).length !== 1 ? 's' : ''} selected
                 </span>
               </div>
-            </div>
+            </button>
+            {sourceOpen && (<>
             {/* Collection tables (line / sub / documents) — read-only; managed via Manage Collections */}
             {tableForm.form_type === 'HEAD_LINES' && _children.length > 0 && (
               <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -2142,13 +2199,14 @@ export default function TableEditor() {
                 })}
               </div>
             )}
+            </>)}
           </div>
         )}
 
         {/* Link Columns → Lines — only for HEAD_LINES; uses the lines table already
             chosen in Source Tables. Copies the picked head field values onto every line. */}
         {tableForm.form_type === 'HEAD_LINES' && (
-          <div className="mt-4 p-4 bg-teal-50 border border-teal-200 rounded-lg">
+          <div className="order-5 mb-4 p-4 bg-teal-50 border border-teal-200 rounded-lg">
             <button type="button" onClick={() => setLinkColsOpen(o => !o)} className="w-full flex items-center justify-between gap-3 text-left">
               <div>
                 <label className="label mb-0 text-teal-800 cursor-pointer">Link Columns → Lines</label>
@@ -2195,7 +2253,7 @@ export default function TableEditor() {
 
         {/* ── Batch Grid Setup — editable after creation (head/line, section, filter, matrix) ── */}
         {tableForm.form_type === 'BATCH_GRID' && (
-          <div className="mt-4 p-4 bg-amber-50 border border-amber-200 rounded-lg space-y-4">
+          <div className="order-4 mb-4 p-4 bg-amber-50 border border-amber-200 rounded-lg space-y-4">
             <button type="button" onClick={() => setBgOpen(o => !o)} className="w-full flex items-start justify-between gap-3 text-left">
               <div>
                 <span className="label mb-0 text-amber-800">Batch Grid Setup</span>
@@ -2363,6 +2421,9 @@ export default function TableEditor() {
             </>)}
           </div>
         )}
+
+        </div>
+        {/* ── end Form Definition sections wrapper ── */}
 
         <div className="mt-4 flex justify-end">
           <button onClick={handleSaveTable} disabled={tableMutation.isPending} className="btn-primary flex items-center gap-1.5">

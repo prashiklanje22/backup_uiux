@@ -192,6 +192,11 @@ class DocSeries(Base):
     target_column:        Mapped[Optional[str]]   = mapped_column(String(50),  nullable=True)
     is_locked:            Mapped[bool]            = mapped_column(Boolean,     nullable=False, default=False)
     is_active:            Mapped[bool]            = mapped_column(Boolean,     nullable=False, default=True)
+    # Deactivation model: ACTIVE (generates) | WINDING_DOWN (soft — generates until the
+    # captured period closes, then auto-flips to INACTIVE) | INACTIVE (hard — stops now).
+    # is_active is kept as a derived mirror (True unless INACTIVE) for backward-compat queries.
+    series_status:        Mapped[str]             = mapped_column(String(20),  nullable=False, default='ACTIVE', server_default='ACTIVE')
+    wind_down_period_key: Mapped[Optional[str]]   = mapped_column(String(80),  nullable=True)   # period key captured when soft-deactivated
     created_at:           Mapped[DateTime]        = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at:           Mapped[DateTime]        = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 

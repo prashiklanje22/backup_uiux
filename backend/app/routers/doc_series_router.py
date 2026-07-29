@@ -20,7 +20,7 @@ router = APIRouter(prefix="/doc-series", tags=["Document Series"])
 
 class DocSeriesIn(BaseModel):
     tenant_id:            Optional[int]  = None   # admin can assign to a specific tenant
-    series_name:          Optional[str]  = None
+    series_name:          str                       # mandatory — shown in Form Designer picker
     trans_type_code:      Optional[str]  = None
     form_code:            Optional[str]  = None
     prefix:               str
@@ -40,6 +40,7 @@ class DocSeriesIn(BaseModel):
     scope_branch_id:      Optional[int]  = None
     target_column:        Optional[str]  = None
     is_active:            bool           = True
+    series_status:        Optional[str]  = None   # ACTIVE | WINDING_DOWN | INACTIVE (governs is_active when set)
 
     @field_validator("prefix")
     @classmethod
@@ -49,6 +50,14 @@ class DocSeriesIn(BaseModel):
             raise ValueError("Prefix is required")
         if len(v) > 3:
             raise ValueError("Prefix must be at most 3 characters")
+        return v
+
+    @field_validator("series_name")
+    @classmethod
+    def _series_name_required(cls, v: str) -> str:
+        v = (v or "").strip()
+        if not v:
+            raise ValueError("Series Name is required")
         return v
 
 
@@ -79,6 +88,8 @@ def _series_row(s: DocSeries, max_used: int | None = None) -> dict:
         "target_column":        s.target_column,
         "is_locked":            s.is_locked,
         "is_active":            s.is_active,
+        "series_status":        getattr(s, "series_status", None) or ("ACTIVE" if s.is_active else "INACTIVE"),
+        "wind_down_period_key": getattr(s, "wind_down_period_key", None),
         "max_used":             max_used,
         "created_at":           s.created_at.isoformat() if s.created_at else None,
         "updated_at":           s.updated_at.isoformat() if s.updated_at else None,
@@ -132,6 +143,31 @@ async def list_series(
     return [_series_row(s, max_used_map.get(s.id)) for s in series_list]
 
 
+# ─── Status normalisation (hard / soft deactivation) ────────────────────────
+
+def _normalize_status(series_status, is_active, reset_period, fy_start_month, reset_day):
+    """Resolve the incoming status into (series_status, is_active, wind_down_period_key).
+
+    ACTIVE → generates. WINDING_DOWN (soft) → captures the current period key so the
+    engine keeps issuing numbers until that period closes, then auto-flips to INACTIVE.
+    INACTIVE (hard) → stops now. A WINDING_DOWN request on a NEVER-reset series has no
+    period boundary to finish, so it collapses to INACTIVE immediately.
+    """
+    from datetime import date
+    from app.services.doc_series_service import _compute_period_key
+
+    status = (series_status or ("ACTIVE" if is_active else "INACTIVE")).upper()
+    if status not in ("ACTIVE", "WINDING_DOWN", "INACTIVE"):
+        status = "ACTIVE"
+    wd_key = None
+    if status == "WINDING_DOWN":
+        if reset_period and reset_period != "NEVER":
+            wd_key = _compute_period_key(reset_period, fy_start_month or 4, date.today(), reset_day or 1)
+        else:
+            status = "INACTIVE"   # nothing to wind down
+    return status, (status != "INACTIVE"), wd_key
+
+
 # ─── Create ───────────────────────────────────────────────────────────────────
 
 @router.post("", status_code=201)
@@ -145,6 +181,11 @@ async def create_series(
     effective_tenant = body.tenant_id if _cu.is_superuser and body.tenant_id else _cu.tenant_id
     data = body.model_dump()
     data.pop("tenant_id")   # remove from kwargs — we set it explicitly
+    status, active, wd_key = _normalize_status(
+        body.series_status, body.is_active, body.reset_period, body.fy_start_month, body.reset_day)
+    data["series_status"]        = status
+    data["is_active"]            = active
+    data["wind_down_period_key"] = wd_key
     s = DocSeries(tenant_id=effective_tenant, **data)
     db.add(s)
     await db.commit()
@@ -182,13 +223,23 @@ async def update_series(
 
     if s.is_locked:
         # Locked series (numbers already issued): only cosmetic fields may change —
-        # Series Name and the Active toggle. Numbering fields stay frozen so
-        # already-generated numbers remain consistent.
+        # Series Name and the status (Active / Winding down / Inactive). Numbering
+        # fields stay frozen so already-generated numbers remain consistent, so the
+        # wind-down period is computed from the series' own frozen reset config.
         s.series_name = body.series_name
-        s.is_active   = body.is_active
+        status, active, wd_key = _normalize_status(
+            body.series_status, body.is_active, s.reset_period, s.fy_start_month, s.reset_day)
+        s.series_status        = status
+        s.is_active            = active
+        s.wind_down_period_key = wd_key
     else:
         for k, v in body.model_dump().items():
             setattr(s, k, v)
+        status, active, wd_key = _normalize_status(
+            body.series_status, body.is_active, s.reset_period, s.fy_start_month, s.reset_day)
+        s.series_status        = status
+        s.is_active            = active
+        s.wind_down_period_key = wd_key
 
     await db.commit()
     await db.refresh(s)

@@ -358,6 +358,12 @@ async def run_migrations():
         "ALTER TABLE cfg_form_rules ADD COLUMN IF NOT EXISTS action_type VARCHAR(20) NOT NULL DEFAULT 'SQL'",
         "ALTER TABLE cfg_form_rules ADD COLUMN IF NOT EXISTS notif_event_code VARCHAR(100)",
         "ALTER TABLE cfg_workflow_transitions ADD COLUMN IF NOT EXISTS hook_event_code VARCHAR(100)",
+        # ── Doc series soft/hard deactivation ────────────────────────────────
+        "ALTER TABLE doc_series ADD COLUMN IF NOT EXISTS series_status VARCHAR(20) DEFAULT 'ACTIVE'",
+        "ALTER TABLE doc_series ADD COLUMN IF NOT EXISTS wind_down_period_key VARCHAR(80)",
+        # Backfill status from the legacy is_active flag (one-time; stays idempotent
+        # because an already-INACTIVE row no longer matches series_status='ACTIVE').
+        "UPDATE doc_series SET series_status='INACTIVE' WHERE is_active = false AND series_status = 'ACTIVE'",
     ]
     async with engine.begin() as conn:
         for sql in migrations:

@@ -367,7 +367,10 @@ async def apply_record_number(db: AsyncSession, record, form_code: str, user) ->
     branch_id  = getattr(user, "branch_id", None)
 
     # 1) Explicit link set in Form Designer (cfg_gen_tables.doc_series_id) wins —
-    #    this is the series the admin picked for this exact form.
+    #    this is the series the admin picked for this exact form. We resolve it by
+    #    id regardless of status so the status gate below can decide; the scope
+    #    fallback in step 2 still filters is_active (an inactive series is never
+    #    auto-picked).
     series = None
     try:
         dsid = (await db.execute(
@@ -376,7 +379,7 @@ async def apply_record_number(db: AsyncSession, record, form_code: str, user) ->
         )).scalar()
         if dsid:
             series = (await db.execute(
-                select(DocSeries).where(DocSeries.id == dsid, DocSeries.is_active.is_(True))
+                select(DocSeries).where(DocSeries.id == dsid)
             )).scalars().first()
     except Exception:
         series = None
@@ -387,12 +390,39 @@ async def apply_record_number(db: AsyncSession, record, form_code: str, user) ->
     if not series:
         return False
 
+    today      = _date.today()
+
+    # ── Deactivation gate (hard vs soft) ──────────────────────────────────────
+    # INACTIVE (hard) → stop now. WINDING_DOWN (soft) → keep issuing numbers only
+    # while today still falls in the period captured when the series was wound down;
+    # once that period closes (or the series has no period at all), auto-flip it to
+    # INACTIVE and stop. ACTIVE → normal.
+    status = getattr(series, "series_status", None) or ("ACTIVE" if series.is_active else "INACTIVE")
+    if status == "INACTIVE":
+        return False
+    if status == "WINDING_DOWN":
+        wd_key = getattr(series, "wind_down_period_key", None)
+        today_key = _compute_period_key(
+            series.reset_period, series.fy_start_month, today, getattr(series, "reset_day", 1)
+        )
+        # NEVER has no period boundary, so soft == stop now; otherwise expire once
+        # the captured period has rolled over.
+        if series.reset_period == "NEVER" or not wd_key or today_key != wd_key:
+            from sqlalchemy import update as _update
+            await db.execute(
+                _update(DocSeries).where(DocSeries.id == series.id)
+                .values(series_status="INACTIVE", is_active=False)
+            )
+            await db.commit()
+            invalidate_series_cache(series.form_code)
+            return False
+        # else: still within the wind-down period → generate normally below.
+
     # Target column: admin's choice, else the default record_number column (if present)
     target_column = series.target_column or DEFAULT_TARGET_COLUMN
     if not hasattr(record, target_column):
         return False
 
-    today      = _date.today()
     # Resolve the custom-field value FIRST (FK → code, or raw). It drives BOTH
     # the per-value counter bucket and the embedded number segment, so each
     # distinct value (e.g. each office) gets its own running number from 1.

@@ -82,6 +82,7 @@ const EMPTY = {
   scope_branch_id: '',
   target_column: '',
   is_active: true,
+  series_status: 'ACTIVE',
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -414,9 +415,20 @@ export default function DocumentSeries() {
                             : <span className="flex items-center gap-1 text-[10px] text-slate-400">
                                 <Unlock className="h-2.5 w-2.5" />
                               </span>}
-                          <span className={`text-[10px] font-semibold border px-1.5 py-0.5 rounded-full whitespace-nowrap ${row.is_active ? 'text-emerald-700 bg-emerald-50 border-emerald-200' : 'text-slate-500 bg-slate-100 border-slate-200'}`}>
-                            {row.is_active ? 'Active' : 'Inactive'}
-                          </span>
+                          {(() => {
+                            const st = row.series_status || (row.is_active ? 'ACTIVE' : 'INACTIVE')
+                            const cfg = st === 'WINDING_DOWN'
+                              ? { label: 'Winding down', cls: 'text-amber-700 bg-amber-50 border-amber-200' }
+                              : st === 'INACTIVE'
+                                ? { label: 'Inactive', cls: 'text-slate-500 bg-slate-100 border-slate-200' }
+                                : { label: 'Active', cls: 'text-emerald-700 bg-emerald-50 border-emerald-200' }
+                            return (
+                              <span title={st === 'WINDING_DOWN' ? 'Soft — generates until the current period ends, then stops' : undefined}
+                                className={`text-[10px] font-semibold border px-1.5 py-0.5 rounded-full whitespace-nowrap ${cfg.cls}`}>
+                                {cfg.label}
+                              </span>
+                            )
+                          })()}
                         </div>
                       </td>
 
@@ -648,6 +660,7 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
         scope_branch_id:      editing.scope_branch_id || '',
         target_column:        editing.target_column || '',
         is_active:            editing.is_active,
+        series_status:        editing.series_status || (editing.is_active ? 'ACTIVE' : 'INACTIVE'),
       })
       // Preselect the module filter to the editing form's module
       const ef = (forms || []).find(f => f.form_code === editing.form_code)
@@ -660,8 +673,8 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
   }, [editing, forms])
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
-  // Locked series: only cosmetic fields stay editable (Series Name + Active)
-  const disabled = (field) => isLocked && !['is_active', 'series_name'].includes(field)
+  // Locked series: only cosmetic fields stay editable (Series Name + Status)
+  const disabled = (field) => isLocked && !['is_active', 'series_status', 'series_name'].includes(field)
 
   const saveMut = useMutation({
     mutationFn: (payload: any) => isEdit
@@ -678,13 +691,14 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
     setErr('')
     if (isSuperAdmin && !isEdit && !form.tenant_id) return setErr('Please select a tenant')
     if (!form.form_code) return setErr('Please select a form')
+    if (!form.series_name?.trim()) return setErr('Series Name is required')
     if (!form.prefix.trim()) return setErr('Prefix is required')
     if (form.prefix.trim().length > 3) return setErr('Prefix must be at most 3 characters')
     if (!form.reset_period) return setErr('Reset period is required')
     saveMut.mutate({
       ...form,
       form_code:             form.form_code,
-      series_name:           form.series_name?.trim() || null,
+      series_name:           form.series_name.trim(),
       prefix:                form.prefix.trim(),
       target_column:         form.target_column || null,
       custom_field_code:     form.custom_field_code || null,
@@ -719,7 +733,7 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
               </h2>
               {isLocked && (
                 <p className="text-[11px] text-amber-600 font-medium mt-0.5">
-                  This series is in use — only Active status can be changed
+                  This series is in use — only Series Name and Status can be changed
                 </p>
               )}
             </div>
@@ -754,7 +768,7 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
           {isLocked && (
             <div className="flex items-center gap-2 px-4 py-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-700">
               <Shield className="h-3.5 w-3.5 flex-shrink-0" />
-              Series is locked after first use. Only <strong>Series Name</strong> and the <strong>Active</strong> toggle can be changed.
+              Series is locked after first use. Only <strong>Series Name</strong> and <strong>Status</strong> can be changed.
             </div>
           )}
 
@@ -826,22 +840,36 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
               />
             </div>
 
-            <div className="flex items-end pb-1">
-              <label className="flex items-center gap-3 cursor-pointer select-none">
-                <div
-                  onClick={() => !disabled('is_active') && set('is_active', !form.is_active)}
-                  className={`relative h-6 w-11 rounded-full transition-colors duration-200 cursor-pointer ${form.is_active ? 'bg-emerald-500' : 'bg-slate-300'}`}
-                >
-                  <span className={`absolute top-0.5 left-0.5 h-5 w-5 bg-white rounded-full shadow transition-transform duration-200 ${form.is_active ? 'translate-x-5' : 'translate-x-0'}`} />
-                </div>
-                <span className="text-sm font-semibold text-slate-700">Active</span>
+            <div>
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                Status
               </label>
+              <SearchableSelect
+                value={form.series_status || (form.is_active ? 'ACTIVE' : 'INACTIVE')}
+                onChange={v => set('series_status', v)}
+                options={[
+                  { value: 'ACTIVE',        label: 'Active — generating' },
+                  { value: 'WINDING_DOWN',  label: 'Winding down — finish current period, then stop' },
+                  { value: 'INACTIVE',      label: 'Inactive — stop now' },
+                ]}
+                placeholder="Status"
+                disabled={disabled('series_status')}
+              />
+              <p className="text-[11px] text-slate-400 mt-1">
+                {form.series_status === 'WINDING_DOWN'
+                  ? (form.reset_period === 'NEVER'
+                      ? 'No reset period — winding down stops immediately (same as Inactive).'
+                      : 'Keeps issuing numbers until the current period ends, then auto-deactivates.')
+                  : form.series_status === 'INACTIVE'
+                    ? 'Stops issuing numbers on the next save.'
+                    : 'Series is issuing numbers normally.'}
+              </p>
             </div>
 
             {/* Series Name */}
             <div className="col-span-2">
               <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
-                Series Name
+                Series Name <span className="text-rose-500">*</span>
               </label>
               <input
                 type="text"

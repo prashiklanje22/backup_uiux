@@ -160,6 +160,9 @@ async def seed_initial_data():
             "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS list_show_ref BOOLEAN DEFAULT TRUE",
             "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS list_show_status BOOLEAN DEFAULT TRUE",
             "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS list_show_date BOOLEAN DEFAULT TRUE",
+            "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS list_page_size INTEGER",
+            "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS list_show_sr_no BOOLEAN",
+            "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS list_show_export BOOLEAN DEFAULT FALSE",
             # ── Integration Manager (new schema) — idempotent column additions ──
             "ALTER TABLE cfg_integrations ADD COLUMN IF NOT EXISTS name VARCHAR(100)",
             "ALTER TABLE cfg_integrations ADD COLUMN IF NOT EXISTS display_name VARCHAR(200)",

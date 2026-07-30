@@ -55,6 +55,14 @@ class Settings(BaseSettings):
     # auto = try WeasyPrint, fall back to xhtml2pdf (dev-safe on Windows)
     PDF_ENGINE: str = "auto"              # auto | weasyprint | xhtml2pdf
 
+    # ── Observability (OpenTelemetry via vg_telemetry) ─────────────────────────
+    OTEL_ENABLED:  bool = False                       # master switch
+    OTEL_SERVICE_NAME: str = "gfp"
+    OTEL_EXPORTER_OTLP_ENDPOINT: str = "http://localhost:4317"   # collector / Jaeger
+    OTEL_ENVIRONMENT: str = "dev"                      # deployment.environment tag
+    OTEL_CONSOLE:  bool = False                        # print spans to stdout (local test)
+    OTEL_OTLP:     bool = True                         # ship to the endpoint
+
     class Config:
         env_file = ".env"
         extra = "ignore"

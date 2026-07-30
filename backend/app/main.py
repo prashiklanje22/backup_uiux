@@ -12,6 +12,26 @@ import app.hooks  # noqa: F401 — loads all form save hooks
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Observability — OpenTelemetry via vg_telemetry (all config from .env → settings).
+    # Guarded: if the package isn't installed (e.g. a server without it) or anything
+    # fails, the app starts normally without telemetry.
+    try:
+        from vg_telemetry import init_telemetry
+        from app.core.database import engine as _otel_engine
+        init_telemetry(
+            app,
+            service_name=settings.OTEL_SERVICE_NAME,
+            engine=_otel_engine,
+            enabled=settings.OTEL_ENABLED,
+            endpoint=settings.OTEL_EXPORTER_OTLP_ENDPOINT,
+            console=settings.OTEL_CONSOLE,
+            otlp=settings.OTEL_OTLP,
+            environment=settings.OTEL_ENVIRONMENT,
+        )
+    except Exception as _e:  # noqa: BLE001
+        import logging
+        logging.getLogger(__name__).warning("Telemetry init skipped: %s", _e)
+
     # Create all tables on startup
     await create_tables()
     # Seed initial data

@@ -38,6 +38,8 @@ const LINE_CFG = [
 ]
 const _CFG_BY_CODE = Object.fromEntries([...HEAD_CFG, ...LINE_CFG].map(c => [c.code, c]))
 const _spanStyle = (n) => ({ gridColumn: `span ${Math.min(n || 1, 4)} / span ${Math.min(n || 1, 4)}` })
+// Responsive: full width on mobile, honour colSpan on md+ (literal classes for JIT).
+const _spanCls = (n) => ['', 'md:col-span-1', 'md:col-span-2', 'md:col-span-3', 'md:col-span-4'][Math.min(n || 1, 4)]
 const SHOW_HEAD_ON_LINE = {{ 'true' if batch_show_head_on_line else 'false' }}
 const SHOW_BULK_ADD = {{ 'true' if batch_show_bulk_add else 'false' }}
 const SHOW_STATUS_FILTER = {{ 'true' if batch_show_status_filter else 'false' }}
@@ -253,9 +255,9 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
           {HEAD_SECTIONS.map(sec => (
             <div key={sec}>
               <h3 className="text-sm font-semibold text-slate-700 mb-4 pb-2 border-b border-slate-100">{sec}</h3>
-              <div style={% raw %}{{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '1.25rem' }}{% endraw %}>
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
                 {HEAD_CFG.filter(c => (c.section || 'Details') === sec).map(cfg => (
-                  <div key={cfg.code} style={_spanStyle(cfg.colSpan)}>
+                  <div key={cfg.code} className={_spanCls(cfg.colSpan)}>
                     <FieldRenderer config={cfg}
                       value={headForm[cfg.code] ?? null}
                       onChange={v => setH(cfg.code, v)}
@@ -392,11 +394,11 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
                 </div>
               </div>
             )}
-            <div className="px-6 py-4 overflow-y-auto" style={% raw %}{{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '1rem' }}{% endraw %}>
+            <div className="px-6 py-4 overflow-y-auto grid grid-cols-1 md:grid-cols-4 gap-4">
               {LINE_CFG.map(cfg => {
                 const _ro = _SEED_TARGET_COLS.includes(cfg.code) || !!cfg.readonly
                 return (
-                  <div key={cfg.code} style={_spanStyle(cfg.colSpan)}>
+                  <div key={cfg.code} className={_spanCls(cfg.colSpan)}>
                     <FieldRenderer config={_ro ? { ...cfg, readonly: true } : cfg} value={lineDraft[cfg.code] ?? null} onChange={v => setLineDraft(d => ({ ...d, [cfg.code]: v }))} formValues={lineDraft} disabled={_ro} />
                   </div>
                 )
@@ -421,7 +423,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
             <div className="px-6 py-4 border-b flex items-center justify-between"><h3 className="font-semibold text-slate-800">Bulk Add — Matrix</h3><button onClick={() => setMxOpen(false)} className="text-slate-400 hover:text-slate-600"><X className="h-5 w-5" /></button></div>
             <div className="px-6 py-4 overflow-y-auto space-y-4">
               <p className="text-xs text-slate-500">Pick values for each dimension. One line is generated per combination (existing combinations are skipped).</p>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="label">{_CFG_BY_CODE[_DIM1]?.label || _DIM1}</label>
                   <div className="flex gap-2">

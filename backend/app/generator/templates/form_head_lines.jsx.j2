@@ -602,9 +602,9 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
                 <button onClick={() => setChildModal(null)} className="p-1 text-slate-400 hover:text-slate-600 rounded-md transition-colors">✕</button>
               </div>
               <div className="px-6 py-4 overflow-y-auto flex-1 space-y-5">
-                <div style={% raw %}{{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '1rem' }}{% endraw %}>
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                   {activeChild.fields.map(c => (
-                    <div key={c.code} style={% raw %}{{ gridColumn: `span ${Math.min(c.colSpan || 1, 4)} / span ${Math.min(c.colSpan || 1, 4)}` }}{% endraw %}>
+                    <div key={c.code} className={c.colSpan === 1 ? 'md:col-span-1' : c.colSpan === 3 ? 'md:col-span-3' : c.colSpan === 4 ? 'md:col-span-4' : 'md:col-span-2'}>
                       <FieldRenderer config={c} value={childModal.draft[c.code] ?? null} onChange={v => setChildDraft(c.code, v)} error={childModal.errors?.[c.code]} formValues={childModal.draft} fieldConfigs={cfgMap(activeChild.fields)} onLovSelect={handleChildLovSelect} onFormRefSelected={handleChildFormRefSelected} disabled={isReadonly || c.readonly} />
                     </div>
                   ))}

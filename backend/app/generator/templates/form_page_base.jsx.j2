@@ -106,6 +106,10 @@ const FORM_THEME: any = {
   borderRadius:    '{{ table.border_radius }}',     // sharp | rounded | pill
 }
 const _FORM_MAX_W = { compact: '36rem', normal: '56rem', wide: '72rem', full: '100%' }[FORM_THEME.formWidth] || '56rem'
+// Responsive field grid: 1 column on mobile, formColumns on md+ (fields stack on
+// phones, honour their width on desktop). Literal classes so Tailwind JIT keeps them.
+const _GRID_CLS = ({ 1: 'grid-cols-1', 2: 'grid-cols-1 md:grid-cols-2', 3: 'grid-cols-1 md:grid-cols-3', 4: 'grid-cols-1 md:grid-cols-4' })[FORM_THEME.formColumns] || 'grid-cols-1 md:grid-cols-4'
+const _spanCls = (n) => ['', 'md:col-span-1', 'md:col-span-2', 'md:col-span-3', 'md:col-span-4'][Math.min(n || 1, 4)]
 
 const _GRAD_FROM  = FORM_THEME.headerColor2 || '#1e2044'
 const _HEADER_STYLE = FORM_THEME.headerStyle === 'solid'
@@ -580,13 +584,13 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
                 )}
               </div>
               {!_isCollapsed && (
-                <div style={% raw %}{{ display: 'grid', gridTemplateColumns: `repeat(${FORM_THEME.formColumns}, minmax(0, 1fr))`, gap: '1.25rem' }}{% endraw %}>
+                <div className={`grid ${_GRID_CLS} gap-5`}>
                   {_buildSlots(sectionFields).map((slot, _si) => {
                     if (!slot.isGroup) {
                       const cfg = slot.cfg
                       if (hiddenFields.has(cfg.code)) return null
                       return (
-                        <div key={cfg.code} style={% raw %}{{ gridColumn: `span ${Math.min(cfg.colSpan || 1, FORM_THEME.formColumns)} / span ${Math.min(cfg.colSpan || 1, FORM_THEME.formColumns)}` }}{% endraw %}>
+                        <div key={cfg.code} className={_spanCls(cfg.colSpan)}>
                           <FieldRenderer
                             config={cfg}
                             value={form[cfg.code] ?? null}
@@ -613,7 +617,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
                     const visibleSubs = slot.fields.filter(sub => !hiddenFields.has(sub.code))
                     if (visibleSubs.length === 0) return null
                     return (
-                      <div key={slot.groupCode} style={% raw %}{{ gridColumn: `span ${Math.min(slot.colSpan, FORM_THEME.formColumns)} / span ${Math.min(slot.colSpan, FORM_THEME.formColumns)}` }}{% endraw %}>
+                      <div key={slot.groupCode} className={_spanCls(slot.colSpan)}>
                         {slot.groupLabel && <p className="text-xs font-medium text-slate-700 mb-1.5">{slot.groupLabel}{slot.fields.some(s => s.required) && <span className="text-red-500 ml-0.5">*</span>}</p>}
                         <div className="flex gap-2 items-start flex-wrap">
                           {visibleSubs.map(sub => (

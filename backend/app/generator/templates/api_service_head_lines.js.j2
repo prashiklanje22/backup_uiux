@@ -11,8 +11,8 @@ export const {{ camel_name }}Api = {
   list: (params = {}) =>
     client.get(`${HEAD}/records`, { params }).then(r => r.data),
 
-  get: (id) =>
-    client.get(`${HEAD}/records/${id}`).then(r => r.data),
+  get: (id, appId) =>
+    client.get(`${HEAD}/records/${id}`, { params: appId ? { app_id: appId } : {} }).then(r => r.data),
 
   create: (data) =>
     client.post(`${HEAD}/records`, data).then(r => r.data),

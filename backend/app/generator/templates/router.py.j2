@@ -213,6 +213,7 @@ async def list_records(
 
 @router.get("/records/new")
 async def new_record_context(
+    app_id: Optional[int] = Query(None),   # current application (inbox/workflow) if any
     db: AsyncSession = Depends(get_db),
     user=Depends(get_current_user),
 ):
@@ -225,7 +226,13 @@ async def new_record_context(
         'user_id':            user.id,
         'workflow_code':      {{ table.workflow_code | tojson }},
         'workflow_history_id': None,
+        'application_id':     app_id,
+        'application_number': None,
     }
+    if app_id is not None:
+        _base['application_number'] = (await db.execute(
+            _text("SELECT application_number FROM app_applications WHERE id = :aid"), {"aid": app_id}
+        )).scalar()
 {% if table.display_sql %}
     try:
         _dsql   = {{ table.display_sql | tojson }}
@@ -249,6 +256,7 @@ async def new_record_context(
 @router.get("/records/{record_id}")
 async def get_record(
     record_id: int,
+    app_id: Optional[int] = Query(None),   # current application (inbox/workflow) if any
     db: AsyncSession = Depends(get_db),
     user=Depends(get_current_user),
 ):
@@ -277,7 +285,10 @@ async def get_record(
             .where(GenWorkflowHistory.table_code == "{{ table.table_code }}", GenWorkflowHistory.record_id == record_id)
             .order_by(GenWorkflowHistory.action_at.desc()).limit(1)
         )).scalar_one_or_none() if ':workflow_history_id' in _dsql else None
-        _dctx = {**_result_dict, 'tenant_id': getattr(user, 'tenant_id', None), 'entity_id': getattr(user, 'entity_id', None), 'branch_id': getattr(user, 'branch_id', None), 'user_id': user.id, 'workflow_code': {{ table.workflow_code | tojson }}, 'workflow_history_id': _wh_id}
+        _app_no = None
+        if app_id is not None and ':application_number' in _dsql:
+            _app_no = (await db.execute(_text("SELECT application_number FROM app_applications WHERE id = :aid"), {"aid": app_id})).scalar()
+        _dctx = {**_result_dict, 'tenant_id': getattr(user, 'tenant_id', None), 'entity_id': getattr(user, 'entity_id', None), 'branch_id': getattr(user, 'branch_id', None), 'user_id': user.id, 'workflow_code': {{ table.workflow_code | tojson }}, 'workflow_history_id': _wh_id, 'application_id': app_id, 'application_number': _app_no}
         _dparams = {k: v for k, v in _dctx.items() if (':' + k) in _dsql}
         _drow = (await db.execute(_text(_dsql), _dparams)).fetchone()
         if _drow:

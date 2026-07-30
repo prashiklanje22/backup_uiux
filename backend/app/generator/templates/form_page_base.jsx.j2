@@ -327,7 +327,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
   // ── Load existing record ────────────────────────────────────────────────
   const { data: record, isLoading } = useQuery({
     queryKey: ['{{ table.table_code }}', id],
-    queryFn:  () => {{ camel_name }}Api.get(id),
+    queryFn:  () => {{ camel_name }}Api.get(id, _appId),
     enabled:  !isNew,
   })
 

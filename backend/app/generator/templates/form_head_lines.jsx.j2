@@ -187,7 +187,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
   // ── Load HEAD record ──────────────────────────────────────────────────
   const { data: record, isLoading } = useQuery({
     queryKey: ['{{ table.table_code }}', id],
-    queryFn:  () => {{ camel_name }}Api.get(id),
+    queryFn:  () => {{ camel_name }}Api.get(id, _appId),
     enabled:  !isNew,
   })
 
@@ -366,33 +366,48 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
   // ── Save: HEAD → children → nested sub-rows ───────────────────────────
   const saveMutation = useMutation({
     mutationFn: async () => {
-      const head = isNew ? await {{ camel_name }}Api.create(form) : await {{ camel_name }}Api.update(id, form)
-      const headId = head.id
-      const linkVals: any = {}
-      LINK_COLUMNS.forEach(c => { if (form[c] !== undefined && form[c] !== null && form[c] !== '') linkVals[c] = form[c] })
+      // Head + lines are separate HTTP requests and can't be one DB transaction from
+      // the client. Track everything THIS attempt creates; if any step fails after the
+      // head (or some lines) were saved, roll those creations back so we never leave an
+      // orphan head with no lines (which used to make users re-save → duplicate heads).
+      const _created: any[] = []          // newly POSTed child/sub rows: { kebab, id }
+      let _createdHeadId: any = null
+      try {
+        const head = isNew ? await {{ camel_name }}Api.create(form) : await {{ camel_name }}Api.update(id, form)
+        const headId = head.id
+        if (isNew) _createdHeadId = headId
+        const linkVals: any = {}
+        LINK_COLUMNS.forEach(c => { if (form[c] !== undefined && form[c] !== null && form[c] !== '') linkVals[c] = form[c] })
 
-      for (const cc of CHILD_COLLECTIONS) {
-        for (const did of (deletedRows[cc.code] || [])) { try { await client.delete(`/forms/${cc.kebab}/records/${did}`) } catch (_) {} }
-        for (const row of (childRows[cc.code] || [])) {
-          const { _key, _id, _sub, _deletedSub, ...fields } = row
-          const payload = { ...fields, ...linkVals, head_id: headId }
-          const saved = _id
-            ? await client.put(`/forms/${cc.kebab}/records/${_id}`, payload).then(r => r.data)
-            : await client.post(`/forms/${cc.kebab}/records`, payload).then(r => r.data)
-          const rowId = saved.id
-          // nested sub-rows keyed to this child row
-          for (const st of (cc.subTables || [])) {
-            for (const sdid of ((_deletedSub && _deletedSub[st.code]) || [])) { try { await client.delete(`/forms/${st.kebab}/records/${sdid}`) } catch (_) {} }
-            for (const srow of ((_sub && _sub[st.code]) || [])) {
-              const { _key: _sk, _id: _sid, ...sfields } = srow
-              const sp = { ...sfields, head_id: rowId }
-              if (_sid) await client.put(`/forms/${st.kebab}/records/${_sid}`, sp)
-              else      await client.post(`/forms/${st.kebab}/records`, sp)
+        for (const cc of CHILD_COLLECTIONS) {
+          for (const did of (deletedRows[cc.code] || [])) { try { await client.delete(`/forms/${cc.kebab}/records/${did}`) } catch (_) {} }
+          for (const row of (childRows[cc.code] || [])) {
+            const { _key, _id, _sub, _deletedSub, ...fields } = row
+            const payload = { ...fields, ...linkVals, head_id: headId }
+            const saved = _id
+              ? await client.put(`/forms/${cc.kebab}/records/${_id}`, payload).then(r => r.data)
+              : await client.post(`/forms/${cc.kebab}/records`, payload).then(r => r.data)
+            const rowId = saved.id
+            if (!_id) _created.push({ kebab: cc.kebab, id: rowId })
+            // nested sub-rows keyed to this child row
+            for (const st of (cc.subTables || [])) {
+              for (const sdid of ((_deletedSub && _deletedSub[st.code]) || [])) { try { await client.delete(`/forms/${st.kebab}/records/${sdid}`) } catch (_) {} }
+              for (const srow of ((_sub && _sub[st.code]) || [])) {
+                const { _key: _sk, _id: _sid, ...sfields } = srow
+                const sp = { ...sfields, head_id: rowId }
+                if (_sid) { await client.put(`/forms/${st.kebab}/records/${_sid}`, sp) }
+                else { const _ss = await client.post(`/forms/${st.kebab}/records`, sp).then(r => r.data); _created.push({ kebab: st.kebab, id: _ss.id }) }
+              }
             }
           }
         }
+        return head
+      } catch (e) {
+        // Compensating rollback (children first for FK order, then the head).
+        for (const r of _created.reverse()) { try { await client.delete(`/forms/${r.kebab}/records/${r.id}`) } catch (_) {} }
+        if (_createdHeadId) { try { await client.delete(`/forms/{{ kebab_name }}/records/${_createdHeadId}`) } catch (_) {} }
+        throw e
       }
-      return head
     },
     onSuccess: (saved) => {
       qc.invalidateQueries({ queryKey: ['{{ table.table_code }}'] })

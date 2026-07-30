@@ -310,7 +310,16 @@ async def list_tables(
     # Exclude LINES sub-tables — they are managed through the parent HEAD form.
     # include_lines=true keeps them (used by the Child Collections picker, which
     # selects LINES/backend-only tables as children).
-    q = select(CfgGenTable).order_by(CfgGenTable.module_code, CfgGenTable.order_index)
+    # Deterministic order: module, then admin-set order_index, then a stable
+    # tiebreaker (display_name, id) so forms sharing an order_index never reshuffle
+    # when a row is UPDATEd (e.g. on regenerate). Without the tiebreaker, tied rows
+    # come back in heap order, which changes after any write.
+    q = select(CfgGenTable).order_by(
+        CfgGenTable.module_code,
+        CfgGenTable.order_index,
+        CfgGenTable.display_name,
+        CfgGenTable.id,
+    )
     if not include_lines:
         q = q.where(or_(CfgGenTable.form_type.is_(None), CfgGenTable.form_type != 'LINES'))
     result = await db.execute(q)

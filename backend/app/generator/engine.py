@@ -207,7 +207,7 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
         bc_result = await db.execute(
             select(CfgGenColumn)
             .where(CfgGenColumn.table_code == base_table_code)
-            .order_by(CfgGenColumn.order_index)
+            .order_by(CfgGenColumn.order_index, CfgGenColumn.id)
         )
         base_columns = bc_result.scalars().all()
         if not base_columns:
@@ -226,7 +226,7 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
         c_result = await db.execute(
             select(CfgGenColumn)
             .where(CfgGenColumn.table_code == table_code)
-            .order_by(CfgGenColumn.order_index)
+            .order_by(CfgGenColumn.order_index, CfgGenColumn.id)
         )
         columns = c_result.scalars().all()
         if not columns:
@@ -297,7 +297,7 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
         c_result = await db.execute(
             select(CfgGenColumn)
             .where(CfgGenColumn.table_code == table_code)
-            .order_by(CfgGenColumn.order_index)
+            .order_by(CfgGenColumn.order_index, CfgGenColumn.id)
         )
         columns = c_result.scalars().all()
         if not columns:
@@ -482,7 +482,7 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
     if form_type == 'FILTER_GRID' and _fg_insert_mode == 'TARGET' and _fg_insert_tgt:
         tgt_tbl = (await db.execute(select(CfgGenTable).where(CfgGenTable.table_code == _fg_insert_tgt))).scalar_one_or_none()
         tgt_cols_q = await db.execute(
-            select(CfgGenColumn).where(CfgGenColumn.table_code == _fg_insert_tgt).order_by(CfgGenColumn.order_index)
+            select(CfgGenColumn).where(CfgGenColumn.table_code == _fg_insert_tgt).order_by(CfgGenColumn.order_index, CfgGenColumn.id)
         )
         tgt_col_contexts = [build_column_context(c) for c in tgt_cols_q.scalars().all()]
         tgt_form_cols = [c for c in tgt_col_contexts if c["show_in_form"]]
@@ -504,7 +504,7 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
         lc_result = await db.execute(
             select(CfgGenColumn)
             .where(CfgGenColumn.table_code == lines_table_code)
-            .order_by(CfgGenColumn.order_index)
+            .order_by(CfgGenColumn.order_index, CfgGenColumn.id)
         )
         lines_columns = lc_result.scalars().all()
         lines_col_contexts = [build_column_context(c) for c in lines_columns]
@@ -555,7 +555,7 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
             ic_res = await db.execute(
                 select(CfgGenColumn)
                 .where(CfgGenColumn.table_code == insert_target)
-                .order_by(CfgGenColumn.order_index)
+                .order_by(CfgGenColumn.order_index, CfgGenColumn.id)
             )
             insert_col_ctx  = [build_column_context(c) for c in ic_res.scalars().all()]
             insert_form_cols = [c for c in insert_col_ctx if c["show_in_form"]]
@@ -853,7 +853,7 @@ async def _resolve_child_collection(cc: dict, db: AsyncSession) -> Optional[dict
         return None
     t = (await db.execute(select(CfgGenTable).where(CfgGenTable.table_code == tcode))).scalar_one_or_none()
     cols = (await db.execute(
-        select(CfgGenColumn).where(CfgGenColumn.table_code == tcode).order_by(CfgGenColumn.order_index)
+        select(CfgGenColumn).where(CfgGenColumn.table_code == tcode).order_by(CfgGenColumn.order_index, CfgGenColumn.id)
     )).scalars().all()
     col_ctx = [build_column_context(c) for c in cols]
     form_cols = [c for c in col_ctx if c["show_in_form"] and c["column_code"] != "head_id"]
@@ -903,7 +903,7 @@ async def _generate_subtable(
     lc_result = await db.execute(
         select(CfgGenColumn)
         .where(CfgGenColumn.table_code == lines_table_code)
-        .order_by(CfgGenColumn.order_index)
+        .order_by(CfgGenColumn.order_index, CfgGenColumn.id)
     )
     lines_columns = lc_result.scalars().all()
     col_ctxs = [build_column_context(c) for c in lines_columns]
@@ -1208,7 +1208,7 @@ async def preview_sql(table_code: str, db: AsyncSession) -> str:
     c_result = await db.execute(
         select(CfgGenColumn)
         .where(CfgGenColumn.table_code == table_code)
-        .order_by(CfgGenColumn.order_index)
+        .order_by(CfgGenColumn.order_index, CfgGenColumn.id)
     )
     columns = c_result.scalars().all()
     col_contexts = [build_column_context(c) for c in columns]

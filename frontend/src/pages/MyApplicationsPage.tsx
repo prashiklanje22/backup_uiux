@@ -3,11 +3,17 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { FolderOpen, RefreshCw, Loader2, Plus } from 'lucide-react'
 import client from '../core/api/client'
-import DateRangeFilter, { last7Days, inRange } from '../components/DateRangeFilter'
+import DateRangeFilter, { last7Days } from '../components/DateRangeFilter'
 import ApplicationCard from '../components/ApplicationCard'
 
 const appApi = {
-  list: (status) => client.get('/applications', { params: status ? { status } : {} }).then(r => r.data),
+  list: (status, dateFrom, dateTo) => client.get('/applications', {
+    params: {
+      ...(status ? { status } : {}),
+      ...(dateFrom ? { date_from: dateFrom } : {}),
+      ...(dateTo ? { date_to: dateTo } : {}),
+    },
+  }).then(r => r.data),
 }
 
 export default function MyApplicationsPage() {
@@ -15,13 +21,12 @@ export default function MyApplicationsPage() {
   const [statusFilter, setStatusFilter] = useState('')
   const [range, setRange] = useState(last7Days())
 
-  const { data: allItems = [], isLoading, refetch } = useQuery({
-    queryKey: ['my-applications', statusFilter],
-    queryFn:  () => appApi.list(statusFilter),
+  // Date filter is applied server-side — the API returns only in-range rows.
+  const { data: items = [], isLoading, refetch } = useQuery({
+    queryKey: ['my-applications', statusFilter, range.from, range.to],
+    queryFn:  () => appApi.list(statusFilter, range.from, range.to),
     staleTime: 0,
   })
-
-  const items = allItems.filter(a => inRange(a.created_at, range.from, range.to))
 
   const STATUS_TABS = ['', 'DRAFT', 'SUBMITTED', 'RETURNED', 'APPROVED', 'REJECTED']
 
@@ -73,9 +78,7 @@ export default function MyApplicationsPage() {
           <FolderOpen className="h-12 w-12 mx-auto mb-3 text-slate-200" />
           <p className="text-sm font-medium">No applications found</p>
           <p className="text-xs mt-1">
-            {allItems.length > 0
-              ? 'None in the selected date range — widen the range above'
-              : 'Click "New Application" to start one'}
+            None in the selected date range — widen the range above, or click "New Application" to start one
           </p>
         </div>
       ) : (

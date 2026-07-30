@@ -415,10 +415,29 @@ async def create_application(
     return _app_dict(app)
 
 
+def _date_bounds(date_from: Optional[str], date_to: Optional[str]):
+    """Parse 'YYYY-MM-DD' (or 'DD-MM-YYYY') into a [start, end_exclusive) UTC range
+    for filtering created_at server-side. Returns (start, end_exclusive), either None."""
+    def _p(s):
+        if not s:
+            return None
+        for fmt in ("%Y-%m-%d", "%d-%m-%Y"):
+            try:
+                return datetime.strptime(s.strip(), fmt).replace(tzinfo=timezone.utc)
+            except ValueError:
+                continue
+        return None
+    start = _p(date_from)
+    end = _p(date_to)
+    return start, (end + timedelta(days=1)) if end else None
+
+
 @router.get("")
 async def list_my_applications(
     status: Optional[str] = None,
     workflow_code: Optional[str] = None,
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
     db: AsyncSession = Depends(get_db),
     user=Depends(get_current_user),
 ):
@@ -434,6 +453,11 @@ async def list_my_applications(
         q = q.where(AppApplication.status == status)
     if workflow_code:
         q = q.where(AppApplication.workflow_code == workflow_code)
+    _start, _end = _date_bounds(date_from, date_to)
+    if _start:
+        q = q.where(AppApplication.created_at >= _start)
+    if _end:
+        q = q.where(AppApplication.created_at < _end)
 
     result = await db.execute(q)
     return [_app_dict(a) for a in result.scalars().all()]
@@ -441,6 +465,8 @@ async def list_my_applications(
 
 @router.get("/inbox")
 async def get_inbox(
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
     db: AsyncSession = Depends(get_db),
     user=Depends(get_current_user),
 ):
@@ -449,6 +475,12 @@ async def get_inbox(
         AppApplication.current_assignee_id == user.id,
         AppApplication.status.notin_(["APPROVED", "REJECTED", "CANCELLED"]),
     ).order_by(AppApplication.sla_due_at.asc().nullslast(), AppApplication.created_at.desc())
+
+    _start, _end = _date_bounds(date_from, date_to)
+    if _start:
+        q = q.where(AppApplication.created_at >= _start)
+    if _end:
+        q = q.where(AppApplication.created_at < _end)
 
     result = await db.execute(q)
     apps = result.scalars().all()

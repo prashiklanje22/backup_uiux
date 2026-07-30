@@ -3,20 +3,22 @@ import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { Inbox, Loader2, RefreshCw } from 'lucide-react'
 import client from '../core/api/client'
-import DateRangeFilter, { last7Days, inRange } from '../components/DateRangeFilter'
+import DateRangeFilter, { last7Days } from '../components/DateRangeFilter'
 import ApplicationCard from '../components/ApplicationCard'
 
 export default function InboxPage() {
   const navigate = useNavigate()
   const [range, setRange] = useState(last7Days())
 
-  const { data: allItems = [], isLoading, refetch } = useQuery({
-    queryKey: ['my-inbox'],
-    queryFn:  () => client.get('/applications/inbox').then(r => r.data),
+  // Date filter is applied server-side — the API returns only in-range rows.
+  const { data: items = [], isLoading, refetch } = useQuery({
+    queryKey: ['my-inbox', range.from, range.to],
+    queryFn:  () => client.get('/applications/inbox', {
+      params: { date_from: range.from, date_to: range.to },
+    }).then(r => r.data),
     staleTime: 0,
   })
 
-  const items    = allItems.filter(a => inRange(a.created_at, range.from, range.to))
   const urgent   = items.filter(a => ['BREACHED', 'AT_RISK'].includes(a.sla_status))
   const normal   = items.filter(a => !['BREACHED', 'AT_RISK'].includes(a.sla_status))
   const sorted   = [...urgent, ...normal]
@@ -57,9 +59,7 @@ export default function InboxPage() {
           <Inbox className="h-12 w-12 mx-auto mb-3 text-slate-200" />
           <p className="text-sm font-medium">Inbox is empty</p>
           <p className="text-xs mt-1">
-            {allItems.length > 0
-              ? 'No applications in the selected date range — widen the range above'
-              : 'No applications are currently assigned to you'}
+            No applications assigned to you in the selected date range — widen the range above
           </p>
         </div>
       ) : (

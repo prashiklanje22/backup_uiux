@@ -1799,7 +1799,6 @@ export default function TableEditor() {
                 placeholder="e.g. budget_allocation"
                 disabled={!isNew || !!presetData}
               />
-              {(!isNew || !!presetData) && <p className="text-xs text-slate-400 mt-0.5">DB table: form_{tableForm.table_code}</p>}
             </div>
             <div>
               <label className="label">Display Name *</label>

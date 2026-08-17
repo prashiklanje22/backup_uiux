@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { LogOut, Menu, Bell, BellDot, Check, CheckCheck, X } from 'lucide-react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../auth/AuthContext'
+import HeaderMfaButton from '../auth/HeaderMfaButton'
 import notificationsApi from '../api/notificationsApi'
 
 export default function Header({ onMenuToggle }) {
@@ -92,6 +93,9 @@ export default function Header({ onMenuToggle }) {
 
       {/* ── Right: actions ── */}
       <div className="flex items-center gap-1.5">
+
+        {/* Two-factor setup */}
+        <HeaderMfaButton />
 
         {/* Bell + dropdown */}
         <div className="relative" ref={dropRef}>

@@ -24,6 +24,10 @@ class AppUser(Base):
     user_type: Mapped[Optional[str]] = mapped_column(String(20), nullable=True, default="DEVELOPER")
     mfa_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     mfa_secret: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    # Secret held during enrolment — promoted to mfa_secret once the first code is confirmed.
+    mfa_pending_secret: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    # OIDC subject ('sub' claim) used to link this account to the external IdP user.
+    external_subject: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     department_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("departments.id"), nullable=True)
     office_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("offices.id"), nullable=True)
     tenant_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)

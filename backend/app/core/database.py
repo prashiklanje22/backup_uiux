@@ -370,6 +370,9 @@ async def run_migrations():
         # Backfill status from the legacy is_active flag (one-time; stays idempotent
         # because an already-INACTIVE row no longer matches series_status='ACTIVE').
         "UPDATE doc_series SET series_status='INACTIVE' WHERE is_active = false AND series_status = 'ACTIVE'",
+        # ── Auth: local TOTP MFA enrolment + OIDC account linking ─────────────
+        "ALTER TABLE app_users ADD COLUMN IF NOT EXISTS mfa_pending_secret VARCHAR(64) DEFAULT NULL",
+        "ALTER TABLE app_users ADD COLUMN IF NOT EXISTS external_subject VARCHAR(255) DEFAULT NULL",
     ]
     async with engine.begin() as conn:
         for sql in migrations:

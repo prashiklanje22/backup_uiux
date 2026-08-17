@@ -1,0 +1,50 @@
+{
+  "realm": "gfp",
+  "enabled": true,
+  "displayName": "GFP Platform",
+  "sslRequired": "none",
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "registrationAllowed": false,
+  "resetPasswordAllowed": true,
+  "rememberMe": true,
+  "clients": [
+    {
+      "clientId": "gfp-backend",
+      "name": "GFP Platform",
+      "description": "GFP FastAPI backend (OIDC confidential client)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "gfp-backend-secret-change-me-2026",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "fullScopeAllowed": true,
+      "redirectUris": [
+        "http://localhost:8000/api/auth/oidc/callback",
+        "http://localhost:8000/*",
+        "http://127.0.0.1:8000/*"
+      ],
+      "webOrigins": ["*"],
+      "attributes": {
+        "post.logout.redirect.uris": "+"
+      }
+    }
+  ],
+  "users": [
+    {
+      "username": "gfp.user",
+      "enabled": true,
+      "emailVerified": true,
+      "email": "gfp.user@example.com",
+      "firstName": "GFP",
+      "lastName": "User",
+      "credentials": [
+        { "type": "password", "value": "gfp@123", "temporary": false }
+      ]
+    }
+  ]
+}

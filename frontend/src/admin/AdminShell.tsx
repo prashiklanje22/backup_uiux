@@ -6,7 +6,7 @@ import {
   GitBranch, BarChart2, Plug, Database, Box,
   BookOpen, Layers, KeyRound, ShieldCheck, Wrench,
   PanelTop, FileText, List, Code2, Zap, Sparkles, ArrowLeft, FileCode2, ChevronLeft,
-  Building2, Hash, Rocket, Activity, HardDrive, Bell,
+  Building2, Hash, Rocket, Activity, HardDrive, Bell, Lock,
 } from 'lucide-react'
 
 const NAV_SECTIONS = [
@@ -27,6 +27,7 @@ const NAV_SECTIONS = [
     label: 'Access',
     items: [
       { to: '/admin/access', end: false, icon: KeyRound, label: 'Access Control', color: '#ef4444', toolCode: 'ACCESS_CONTROL' },
+      { to: '/admin/security', end: false, icon: Lock, label: 'Security', color: '#0ea5e9' },
     ],
   },
   {

@@ -471,6 +471,15 @@ function UsersTab() {
     onError: (e: any) => toast(e.response?.data?.detail || 'Failed to update user status', 'error', 6000),
   })
 
+  const resetMfaMutation = useMutation({
+    mutationFn: (userId: number) => client.post(`/auth/mfa/reset/${userId}`).then(r => r.data),
+    onSuccess:  () => {
+      qc.invalidateQueries({ queryKey: ['ac-users'] })
+      toast('Two-factor reset — the user will set it up again at next login', 'success')
+    },
+    onError: (e: any) => toast(e.response?.data?.detail || 'Failed to reset two-factor', 'error', 6000),
+  })
+
   const filtered = users.filter(u =>
     !search ||
     u.full_name.toLowerCase().includes(search.toLowerCase()) ||
@@ -578,6 +587,12 @@ function UsersTab() {
                       <button onClick={() => setPwdUser(u)}
                         className="p-2 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors" title="Reset password">
                         <Key className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        onClick={() => { if (window.confirm(`Reset two-factor for ${u.full_name}? They will re-enrol at next login.`)) resetMfaMutation.mutate(u.id) }}
+                        disabled={resetMfaMutation.isPending}
+                        className="p-2 text-slate-400 hover:text-sky-600 hover:bg-sky-50 rounded-lg transition-colors" title="Reset two-factor (2FA)">
+                        <Shield className="h-3.5 w-3.5" />
                       </button>
                       <button
                         onClick={() => toggleMutation.mutate(u.id)}

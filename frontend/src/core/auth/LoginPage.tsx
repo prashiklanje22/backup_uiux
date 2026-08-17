@@ -1,10 +1,13 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from './AuthContext'
+import client from '../api/client'
 import {
   Loader2, Eye, EyeOff, Zap, Sparkles,
-  ShieldCheck, BarChart2, Layers, AlertCircle, Lock, User,
+  ShieldCheck, BarChart2, Layers, AlertCircle, Lock, User, KeyRound, Smartphone,
 } from 'lucide-react'
+
+const API_BASE = (import.meta.env.VITE_API_BASE as string) || '/api'
 
 const QUICK_LOGINS = [
   { id: 'admin',     pwd: 'admin@123',  label: 'Admin',     color: '#8b5cf6' },
@@ -20,29 +23,74 @@ export default function LoginPage() {
   const [loading,     setLoading]     = useState(false)
   const [activeQuick, setActiveQuick] = useState<any>(null)
   const [showPwd,     setShowPwd]     = useState(false)
-  const { login }    = useAuth()
+  const [cfg,         setCfg]         = useState<any>(null)
+  // MFA step: null (password) | 'verify' (enter code) | 'enroll' (scan QR + confirm)
+  const [mfaMode,     setMfaMode]     = useState<null | 'verify' | 'enroll'>(null)
+  const [mfaToken,    setMfaToken]    = useState('')
+  const [mfaCode,     setMfaCode]     = useState('')
+  const [enrollData,  setEnrollData]  = useState<any>(null)
+  const { login, applySession } = useAuth()
   const navigate     = useNavigate()
+
+  // Ask the server how login should behave (local vs SSO, MFA on/off).
+  useEffect(() => {
+    client.get('/auth/config').then(r => setCfg(r.data)).catch(() => setCfg({
+      auth_mode: 'local', local_login_allowed: true, oidc_enabled: false,
+    }))
+  }, [])
+
+  const routeAfterLogin = (userData) => {
+    if (userData.is_superuser || userData.user_type === 'DEVELOPER') navigate('/admin')
+    else navigate('/')
+  }
+
+  const beginEnroll = async (token) => {
+    const res = await client.post('/auth/mfa/setup', { mfa_token: token })
+    setEnrollData(res.data)
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
     setLoading(true)
     try {
-      const userData = await login(loginId, password)
-      // Route based on who logged in
-      if (userData.is_superuser || userData.user_type === 'DEVELOPER') {
-        navigate('/admin')
-      } else if (userData.user_type === 'ENTITY_ADMIN' || userData.is_portal_user) {
-        navigate('/')
-      } else {
-        navigate('/')
+      const r = await login(loginId, password)
+      if (r?.mfaRequired) {
+        setMfaToken(r.mfaToken)
+        setMfaCode('')
+        if (r.mfaSetupRequired) { await beginEnroll(r.mfaToken); setMfaMode('enroll') }
+        else setMfaMode('verify')
+        return
       }
+      routeAfterLogin(r)
     } catch (err) {
       setError(err.response?.data?.detail || 'Login failed. Check credentials.')
     } finally {
       setLoading(false)
     }
   }
+
+  const handleMfa = async (e) => {
+    e.preventDefault()
+    setError('')
+    setLoading(true)
+    try {
+      const url = mfaMode === 'enroll' ? '/auth/mfa/confirm' : '/auth/mfa/verify'
+      const res = await client.post(url, { mfa_token: mfaToken, code: mfaCode })
+      const userData = await applySession(res.data)
+      routeAfterLogin(userData)
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Incorrect authentication code.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const cancelMfa = () => {
+    setMfaMode(null); setMfaToken(''); setMfaCode(''); setEnrollData(null); setError('')
+  }
+
+  const ssoLogin = () => { window.location.href = `${API_BASE}/auth/oidc/login` }
 
   const handleQuickLogin = (u) => {
     setLoginId(u.id)
@@ -133,6 +181,85 @@ export default function LoginPage() {
 
         {/* ══ White form body ════════════════════════════════════════════════ */}
         <div className="bg-white px-8 pt-6 pb-8">
+
+        {mfaMode ? (
+          /* ══ MFA step (verify existing / enrol new) ══════════════════════ */
+          <div>
+            <div className="flex items-center gap-2.5 mb-4">
+              <div className="w-9 h-9 rounded-xl flex items-center justify-center"
+                style={{ background: '#eef2ff' }}>
+                {mfaMode === 'enroll'
+                  ? <Smartphone style={{ width: 18, height: 18, color: '#6366f1' }} />
+                  : <KeyRound   style={{ width: 18, height: 18, color: '#6366f1' }} />}
+              </div>
+              <div>
+                <h2 className="text-base font-extrabold text-slate-900 leading-tight">
+                  {mfaMode === 'enroll' ? 'Set up two-factor auth' : 'Two-factor authentication'}
+                </h2>
+                <p className="text-xs text-slate-500">
+                  {mfaMode === 'enroll'
+                    ? 'Scan the QR code, then enter the 6-digit code'
+                    : 'Enter the 6-digit code from your authenticator app'}
+                </p>
+              </div>
+            </div>
+
+            {error && (
+              <div className="mb-4 flex items-start gap-2.5 px-4 py-3 rounded-xl text-sm text-red-700"
+                style={{ background: '#fef2f2', border: '1px solid #fecaca' }}>
+                <AlertCircle style={{ width: 15, height: 15, marginTop: 2, flexShrink: 0 }} />
+                <span>{error}</span>
+              </div>
+            )}
+
+            {mfaMode === 'enroll' && enrollData && (
+              <div className="mb-4 p-4 rounded-2xl text-center" style={{ background: '#f8fafc', border: '1px solid #f1f5f9' }}>
+                {enrollData.qr && (
+                  <img src={enrollData.qr} alt="Scan this QR code"
+                    className="mx-auto rounded-lg bg-white p-2" style={{ width: 168, height: 168 }} />
+                )}
+                <p className="text-[11px] text-slate-500 mt-3">
+                  Can't scan? Enter this key manually:
+                </p>
+                <code className="block mt-1 text-xs font-mono font-bold text-slate-700 break-all">
+                  {enrollData.secret}
+                </code>
+              </div>
+            )}
+
+            <form onSubmit={handleMfa} className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-[0.12em]">
+                  Authentication code
+                </label>
+                <input
+                  type="text" inputMode="numeric" autoComplete="one-time-code"
+                  value={mfaCode}
+                  onChange={e => setMfaCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="000000" required autoFocus
+                  className="w-full px-4 rounded-xl border text-slate-900 text-center text-xl font-bold tracking-[0.4em] outline-none transition-all"
+                  style={{ height: 52, background: '#f8fafc', borderColor: '#e2e8f0' }}
+                  onFocus={e => { e.currentTarget.style.borderColor = '#6366f1'; e.currentTarget.style.background = '#fff' }}
+                  onBlur={e => { e.currentTarget.style.borderColor = '#e2e8f0'; e.currentTarget.style.background = '#f8fafc' }}
+                />
+              </div>
+              <button type="submit" disabled={loading || mfaCode.length !== 6}
+                className="w-full flex items-center justify-center gap-2 text-sm font-bold text-white rounded-xl transition-all disabled:opacity-60 mt-2"
+                style={{ height: 48, background: 'linear-gradient(135deg, #3730a3 0%, #6366f1 50%, #8b5cf6 100%)',
+                  boxShadow: '0 4px 18px rgba(99,102,241,0.45)' }}>
+                {loading
+                  ? <><Loader2 style={{ width: 16, height: 16 }} className="animate-spin" /> Verifying...</>
+                  : mfaMode === 'enroll' ? <>Enable &amp; continue</> : <>Verify</>}
+              </button>
+            </form>
+
+            <button type="button" onClick={cancelMfa}
+              className="w-full text-center text-xs text-slate-400 hover:text-slate-600 mt-4 transition-colors">
+              ← Back to login
+            </button>
+          </div>
+        ) : (
+        <>
 
           {/* Dev quick-login strip */}
           <div className="mb-5 p-3 rounded-2xl" style={{ background: '#f8fafc', border: '1px solid #f1f5f9' }}>
@@ -255,9 +382,29 @@ export default function LoginPage() {
             </button>
           </form>
 
+          {/* SSO / OIDC */}
+          {cfg?.oidc_enabled && (
+            <>
+              <div className="flex items-center gap-3 my-5">
+                <div className="flex-1 h-px bg-slate-200" />
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.15em]">or</span>
+                <div className="flex-1 h-px bg-slate-200" />
+              </div>
+              <button type="button" onClick={ssoLogin}
+                className="w-full flex items-center justify-center gap-2 text-sm font-bold rounded-xl transition-all"
+                style={{ height: 48, background: '#fff', color: '#3730a3', border: '1.5px solid #c7d2fe' }}
+                onMouseEnter={e => { e.currentTarget.style.background = '#eef2ff' }}
+                onMouseLeave={e => { e.currentTarget.style.background = '#fff' }}>
+                <ShieldCheck style={{ width: 16, height: 16 }} /> Sign in with SSO
+              </button>
+            </>
+          )}
+
           <p className="text-center text-slate-400 text-xs mt-6">
             GFP Platform v1.0 · Confidential
           </p>
+        </>
+        )}
         </div>
 
       </div>

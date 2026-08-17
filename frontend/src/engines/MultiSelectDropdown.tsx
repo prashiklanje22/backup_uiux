@@ -53,12 +53,18 @@ export default function MultiSelectDropdown({
 
   const toOptions = (raw) => {
     const items = Array.isArray(raw) ? raw : []
-    return normaliseItems
+    const mapped = normaliseItems
       ? normaliseItems(items)
       : items.map(x => ({
           id:      String(x.id ?? x.value ?? ''),
           display: x.display ?? x.label ?? x.name ?? String(x.id ?? x.value ?? ''),
         }))
+    // Enforce the component's contract: `opt.id` is ALWAYS a string. Selected
+    // ids come from CSV.split(',') and are always strings — a caller that
+    // hands us numeric ids (e.g. CODE_MASTER's code_mst_id) would otherwise
+    // silently fail the `selected.includes(opt.id)` check and no checkboxes
+    // would show as ticked even though "N selected" reads correctly.
+    return mapped.map(o => ({ ...o, id: String(o.id ?? '') }))
   }
 
   // Static options — load once

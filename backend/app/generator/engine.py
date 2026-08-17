@@ -92,6 +92,19 @@ def get_fk_sa_ref(col: CfgGenColumn) -> Optional[str]:
 
 def build_column_context(col: CfgGenColumn) -> dict:
     dtype = DATATYPE_MAP.get(col.data_type, DATATYPE_MAP["VARCHAR"])
+    # Multi-select stores a CSV of selected ids/values in a single column, no
+    # matter what the "logical" data_type is (CHECKBOX→bool, INTEGER FK, etc.).
+    # Force a wide string mapping so the model/router don't try to coerce the
+    # CSV into bool/int at insert time — this is what caused the
+    # "Not a boolean value: 'WHEAT(HUSKED),SORGUM(JAWAR)'" crash.
+    if col.is_multi_select:
+        dtype = {
+            "sql":              "TEXT",
+            "sa":               "Text",
+            "mapped":           "str",
+            "js":               dtype["js"],   # keep JS type as-is so the UI still renders multi
+            "nullable_mapped":  "Optional[str]",
+        }
     nullable = col.is_nullable and not col.is_required
     fk_ref    = get_fk_ref(col)     # SQL syntax: table(id)
     fk_sa_ref = get_fk_sa_ref(col)  # SQLAlchemy syntax: table.id

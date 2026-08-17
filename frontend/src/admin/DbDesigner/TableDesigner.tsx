@@ -1144,6 +1144,16 @@ function EditableColumnRow({ tableName, col, rowCount = 0 }) {
   const [defVal, setDefVal]     = useState(col.column_default || '')
   const [dtype, setDtype]       = useState(origType)
   const [dirty, setDirty]       = useState(false)
+  // After a successful save the parent query refetches and passes the fresh
+  // col through as props — but useState initialisers only fire on first mount,
+  // so without this sync the dropdown would keep showing the pre-save value
+  // even though the DB (and `col.data_type` caption above) already changed.
+  useEffect(() => {
+    if (dirty) return   // don't clobber in-progress edits mid-refetch
+    setDtype(origType)
+    setNullable(col.is_nullable === 'YES')
+    setDefVal(col.column_default || '')
+  }, [col.data_type, col.is_nullable, col.column_default])   // eslint-disable-line react-hooks/exhaustive-deps
   // Non-empty tables no longer hard-block a type change — Postgres will refuse
   // the ALTER if the cast is unsafe, and the error is surfaced via toast.
   const typeRisky = rowCount > 0

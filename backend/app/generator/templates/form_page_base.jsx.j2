@@ -324,14 +324,24 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
   const availableActions = actionsData.actions ?? []
   const hasWorkflow      = actionsData.has_workflow ?? false
 
-  // ── Load existing record ────────────────────────────────────────────────
+  // ── Load record ─────────────────────────────────────────────────────────
+  // For an existing record → fetches the actual row.
+  // For a new record with display_sql configured → GET /records/new?app_id
+  // returns the display-only context (application_id/number + display_sql
+  // fields) so the form can prefill computed look-up values.
   const { data: record, isLoading } = useQuery({
-    queryKey: ['{{ table.table_code }}', id],
+    queryKey: ['{{ table.table_code }}', id, _appId],
     queryFn:  () => {{ camel_name }}Api.get(id, _appId),
-    enabled:  !isNew,
+    enabled:  !isNew{% if table.display_sql %} || isNew{% endif %},
   })
 
-  useEffect(() => { if (record) setForm(record) }, [record])
+  // Existing record → replace form with the fetched row.
+  // New record + display_sql → merge context UNDER user input / defaults so
+  // display_sql fills gaps without clobbering what the user has typed.
+  useEffect(() => {
+    if (!record) return
+    setForm(f => isNew ? { ...record, ...f } : record)
+  }, [record])
 
   const isReadonly = _isReadonly || (!isNew && hasWorkflow && READONLY_STATUSES.includes(record?.status))
 

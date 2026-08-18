@@ -191,7 +191,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
   // fields) so the form can prefill computed values like a look-up constitution.
   const { data: record, isLoading } = useQuery({
     queryKey: ['{{ table.table_code }}', id, _appId],
-    queryFn:  () => {{ camel_name }}Api.get(id, _appId),
+    queryFn:  () => {{ camel_name }}Api.get(isNew ? 'new' : id, _appId),
     enabled:  !isNew{% if table.display_sql %} || isNew{% endif %},
   })
 

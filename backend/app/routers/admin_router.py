@@ -3,7 +3,7 @@ from typing import Optional, List
 from fastapi import APIRouter, Depends, HTTPException, Body
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, delete, or_
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 import httpx
 from app.core.database import get_db
 from app.core.dependencies import get_current_user
@@ -174,6 +174,58 @@ async def list_master_tables(
     return BUILTIN_MASTER_TABLES + custom
 
 
+async def _remember_label_pairs(db: AsyncSession, raw_label: object, source_locale: str = "en") -> None:
+    """
+    If `raw_label` is a JSON-dict-string like '{"en":"Vendor","hi":"विक्रेता"}',
+    upsert every (source_locale → other_locale) pair into cfg_translation_memory
+    as source='human'. Silent no-op on plain strings, malformed JSON, or DB
+    errors — memory is a convenience, never a hard dependency of the caller.
+    """
+    if not isinstance(raw_label, str):
+        return
+    s = raw_label.strip()
+    if not (s.startswith("{") and s.endswith("}")):
+        return
+    try:
+        import json
+        d = json.loads(s)
+    except Exception:
+        return
+    if not isinstance(d, dict):
+        return
+    src = (d.get(source_locale) or "").strip()
+    if not src:
+        return
+    from sqlalchemy import text as _text
+    for loc, val in d.items():
+        if loc == source_locale or not isinstance(val, str):
+            continue
+        tgt = val.strip()
+        if not tgt:
+            continue
+        try:
+            # Change-detected upsert: only bump use_count when the target text
+            # actually differs from what's already stored. Saves of an unchanged
+            # field become a true no-op instead of inflating the counter.
+            await db.execute(_text(
+                "INSERT INTO cfg_translation_memory (source_locale, target_locale, source_text, target_text, source) "
+                "VALUES (:sl, :tl, :st, :tt, 'human') "
+                "ON CONFLICT (source_locale, target_locale, source_text) DO UPDATE "
+                "  SET target_text  = EXCLUDED.target_text, "
+                "      source       = 'human', "
+                "      use_count    = cfg_translation_memory.use_count "
+                "                   + CASE WHEN cfg_translation_memory.target_text = EXCLUDED.target_text THEN 0 ELSE 1 END, "
+                "      last_used_at = CASE WHEN cfg_translation_memory.target_text = EXCLUDED.target_text "
+                "                          THEN cfg_translation_memory.last_used_at ELSE NOW() END"
+            ), {"sl": source_locale, "tl": loc, "st": src, "tt": tgt})
+        except Exception:
+            pass    # never break the save because of a memory hiccup
+    try:
+        await db.commit()
+    except Exception:
+        pass
+
+
 @router.get("/field-library")
 async def list_field_library(
     db: AsyncSession = Depends(get_db),
@@ -200,6 +252,7 @@ async def create_field_library(
     db.add(fld)
     await db.commit()
     await db.refresh(fld)
+    await _remember_label_pairs(db, fld.field_label)
     return _flib_to_dict(fld)
 
 
@@ -220,6 +273,7 @@ async def update_field_library(
             setattr(fld, k, v)
     await db.commit()
     await db.refresh(fld)
+    await _remember_label_pairs(db, fld.field_label)
     return _flib_to_dict(fld)
 
 
@@ -878,6 +932,10 @@ async def update_column(
     # Capture return value now — rollbacks below expire ORM attributes
     result = _col_to_dict(col)
 
+    # Deliberately NOT calling _remember_label_pairs here. A form-level label
+    # is an OVERRIDE for one form and shouldn't pollute the shared memory —
+    # that memory is fed only by the Field Library (the canonical reuse tier).
+
     tbl = await _get_table_or_404(table_code, db)
     physical_table = f"form_{tbl.base_table_code or table_code}"
 
@@ -1256,6 +1314,190 @@ async def ai_generate_regex(payload: RegexGenIn, user=Depends(get_current_user))
         return {"regex": data["regex"], "error_message": data.get("error_message", "")}
     except Exception:
         raise HTTPException(502, f"AI returned invalid JSON: {content[:200]}")
+
+
+# ─── AI: Translate a form label ───────────────────────────────────────────────
+# Used by the Form Designer's Translations tab to bulk-fill non-English locales
+# from the English source. Kept intentionally narrow — one label at a time,
+# short prompt, low temperature — so a wrong translation is easy to spot and fix.
+
+class TranslateIn(BaseModel):
+    text: str
+    to:   str                     # target locale code, e.g. 'hi'
+    from_: str = Field('en', alias='from')   # source locale, default English
+
+    model_config = {"populate_by_name": True}
+
+
+@router.post("/ai/translate")
+async def ai_translate(payload: TranslateIn, user=Depends(get_current_user)):
+    """
+    Always calls the LLM fresh — no caching here. Reuse across forms is
+    handled separately by /admin/i18n/lookup, which searches ONLY for
+    translations the admin has explicitly saved (source='human').
+    """
+    if not settings.LLM_ENABLED or not settings.LLM_BASE_URL:
+        raise HTTPException(503, "AI is not configured. Set LLM_BASE_URL and LLM_API_KEY in backend .env")
+    src_text = payload.text.strip()
+    if not src_text:
+        return {"translated": ""}
+
+    # Language name + REQUIRED native script for that language. Small models
+    # (llama3.1:8b) default to Latin-script transliteration for Indic languages
+    # unless the prompt is explicit — e.g. "Svīkārit Mātrā" instead of the
+    # actual Devanagari "स्वीकृत मात्रा". Naming the Unicode script by name
+    # AND giving one concrete example forces proper output.
+    LOCALE_INFO = {
+        'en': ('English',  'Latin',      'Amount → Amount'),
+        'hi': ('Hindi',    'Devanagari', 'Accepted Qty → स्वीकृत मात्रा'),
+        'mr': ('Marathi',  'Devanagari', 'Accepted Qty → स्वीकृत प्रमाण'),
+        'gu': ('Gujarati', 'Gujarati',   'Accepted Qty → સ્વીકૃત જથ્થો'),
+        'bn': ('Bengali',  'Bengali',    'Accepted Qty → গৃহীত পরিমাণ'),
+        'ta': ('Tamil',    'Tamil',      'Accepted Qty → ஏற்கப்பட்ட அளவு'),
+        'te': ('Telugu',   'Telugu',     'Accepted Qty → అంగీకరించిన పరిమాణం'),
+    }
+    src_name, _, _              = LOCALE_INFO.get(payload.from_, (payload.from_, 'Latin', ''))
+    tgt_name, tgt_script, tgt_example = LOCALE_INFO.get(payload.to, (payload.to, 'Latin', ''))
+    system = (
+        f"You translate short form labels for a government financial platform from {src_name} to {tgt_name}. "
+        f"CRITICAL: write the translation in the {tgt_script} script — the actual native characters of "
+        f"{tgt_name}, NOT romanised / transliterated Latin letters with diacritics. "
+        f"Example of the required output format: \"{tgt_example}\". "
+        "Respond with ONLY the translated text on a single line — no quotes, no punctuation additions, "
+        "no explanations, no romanisation. Preserve any placeholders like {name} verbatim. "
+        f"If the input already looks like {tgt_name} in the {tgt_script} script, return it unchanged."
+    )
+    # Unicode ranges for validating the LLM actually used the requested script.
+    # If it romanised anyway we retry once with a stricter prompt.
+    SCRIPT_RANGES = {
+        'Devanagari': (0x0900, 0x097F),
+        'Gujarati':   (0x0A80, 0x0AFF),
+        'Bengali':    (0x0980, 0x09FF),
+        'Tamil':      (0x0B80, 0x0BFF),
+        'Telugu':     (0x0C00, 0x0C7F),
+        'Latin':      (0x0000, 0x007F),  # ASCII sub-range good enough for validation
+    }
+
+    def _in_target_script(s: str) -> bool:
+        rng = SCRIPT_RANGES.get(tgt_script)
+        if not rng:
+            return True   # unknown script — skip validation
+        # At least one native-script char must be present.
+        lo, hi = rng
+        return any(lo <= ord(ch) <= hi for ch in s if not ch.isspace() and not ch.isdigit())
+
+    base_url = settings.LLM_BASE_URL.rstrip("/")
+
+    async def _call(prompt_system: str) -> str:
+        async with httpx.AsyncClient(timeout=30.0) as http:
+            r = await http.post(
+                f"{base_url}/chat/completions",
+                headers={"Authorization": f"Bearer {settings.LLM_API_KEY}", "Content-Type": "application/json"},
+                json={
+                    "model":       getattr(settings, "REGEX_MODEL", "llama3.1:8b"),
+                    "messages":    [{"role": "system", "content": prompt_system},
+                                    {"role": "user",   "content": src_text}],
+                    "max_tokens":  200,
+                    "temperature": 0.1,
+                    "stream":      False,
+                },
+            )
+        if r.status_code != 200:
+            try:    err = r.json().get("error", {}).get("message", r.text)
+            except Exception: err = r.text
+            raise HTTPException(502, f"AI error: {err}")
+        t = r.json()["choices"][0]["message"]["content"].strip()
+        if len(t) >= 2 and t[0] in ('"', "'", '`') and t[-1] == t[0]:
+            t = t[1:-1]
+        return t
+
+    text = await _call(system)
+
+    # If the LLM ignored the "native script" instruction and produced romanised
+    # output for an Indic locale, retry once with a stronger prompt. Small
+    # models routinely need this second nudge.
+    script_ok = _in_target_script(text)
+    if not script_ok and tgt_script != 'Latin':
+        stricter = system + (
+            "\n\nPREVIOUS ATTEMPT WAS WRONG — it was in Latin/roman letters. "
+            f"Rewrite ONLY in {tgt_script} Unicode characters. "
+            "Do NOT use any English letters. Do NOT use diacritics on Latin letters. "
+            f"Output must be pure {tgt_script} script."
+        )
+        text = await _call(stricter)
+        script_ok = _in_target_script(text)
+
+    return {"translated": text, "script_ok": script_ok}
+
+
+class RememberTranslationIn(BaseModel):
+    text:   str
+    to:     str
+    translated: str
+    from_:  str = Field('en', alias='from')
+
+    model_config = {"populate_by_name": True}
+
+
+@router.post("/i18n/remember")
+async def i18n_remember(payload: RememberTranslationIn,
+                        db: AsyncSession = Depends(get_db),
+                        user=Depends(get_current_user)):
+    """
+    Persist a human-authored translation to the memory. Called when the admin
+    hand-edits a translation in the Form Designer — that value is trusted more
+    than an AI one, so we upsert with source='human'.
+    """
+    from sqlalchemy import text as _text
+    src_text = payload.text.strip()
+    tgt_text = payload.translated.strip()
+    if not src_text or not tgt_text:
+        return {"ok": False, "reason": "empty"}
+    try:
+        await db.execute(_text(
+            "INSERT INTO cfg_translation_memory (source_locale, target_locale, source_text, target_text, source) "
+            "VALUES (:sl, :tl, :st, :tt, 'human') "
+            "ON CONFLICT (source_locale, target_locale, source_text) DO UPDATE "
+            "  SET target_text = EXCLUDED.target_text, source = 'human', "
+            "      use_count = cfg_translation_memory.use_count + 1, "
+            "      last_used_at = NOW()"
+        ), {"sl": payload.from_, "tl": payload.to, "st": src_text, "tt": tgt_text})
+        await db.commit()
+        return {"ok": True}
+    except Exception as e:      # noqa: BLE001
+        return {"ok": False, "reason": str(e)[:200]}
+
+
+class LookupTranslationsIn(BaseModel):
+    texts: list[str]
+    to:    str
+    from_: str = Field('en', alias='from')
+
+    model_config = {"populate_by_name": True}
+
+
+@router.post("/i18n/lookup")
+async def i18n_lookup(payload: LookupTranslationsIn,
+                      db: AsyncSession = Depends(get_db),
+                      user=Depends(get_current_user)):
+    """
+    Batch memory lookup: given N source texts + a target locale, return
+    { source_text: {target_text, source, use_count} } for every hit. Used by
+    the Form Designer to pre-fill translations without hitting the LLM.
+    """
+    from sqlalchemy import text as _text
+    texts = [t.strip() for t in payload.texts if t and t.strip()]
+    if not texts:
+        return {"hits": {}}
+    try:
+        rows = (await db.execute(_text(
+            "SELECT source_text, target_text, source, use_count "
+            "FROM cfg_translation_memory "
+            "WHERE source_locale = :sl AND target_locale = :tl AND source_text = ANY(:texts)"
+        ), {"sl": payload.from_, "tl": payload.to, "texts": texts})).all()
+        return {"hits": {r[0]: {"target_text": r[1], "source": r[2], "use_count": r[3]} for r in rows}}
+    except Exception:
+        return {"hits": {}}
 
 
 # ─── AI: Display SQL assistant ────────────────────────────────────────────────

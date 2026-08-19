@@ -1,6 +1,7 @@
 import React, { useRef, useState, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
+import { useI18n } from '../core/i18n'
 import { useAuth } from '../core/auth/AuthContext'
 import client from '../core/api/client'
 import { dashboardEngineApi } from '../core/api/dashboardEngineApi'
@@ -183,6 +184,7 @@ function ConfiguredDashboardView({ dashboard }) {
 // ─── Default dashboard ────────────────────────────────────────────────────────
 
 function DefaultDashboard() {
+  const { t } = useI18n()
   const { user } = useAuth()
   const navigate = useNavigate()
 
@@ -290,7 +292,7 @@ function DefaultDashboard() {
 
           {/* Pending approvals by form */}
           <Card>
-            <CardHeader icon={Clock} iconColor="#d97706" title="Pending Approvals by Form" />
+            <CardHeader icon={Clock} iconColor="#d97706" title={t('dash_pending_approvals')} />
             {isLoading ? (
               <div className="p-5 space-y-3">
                 {[1,2,3].map(i => <div key={i} className="h-8 bg-slate-100 rounded-xl animate-pulse" />)}
@@ -301,7 +303,7 @@ function DefaultDashboard() {
                   <CheckCircle style={{ width: 22, height: 22, color: '#22c55e' }} />
                 </div>
                 <p className="text-sm font-semibold text-slate-700">All clear!</p>
-                <p className="text-xs text-slate-400 mt-0.5">No pending approvals right now</p>
+                <p className="text-xs text-slate-400 mt-0.5">{t('dash_pending_none')}</p>
               </div>
             ) : (
               <div className="divide-y divide-slate-50">
@@ -330,7 +332,7 @@ function DefaultDashboard() {
 
           {/* Budget allocation */}
           <Card>
-            <CardHeader icon={BarChart3} iconColor="#8b5cf6" title="Budget Allocation by Head" />
+            <CardHeader icon={BarChart3} iconColor="#8b5cf6" title={t('dash_budget_by_head')} />
             {isLoading ? (
               <div className="p-5 space-y-4">
                 {[1,2,3].map(i => (
@@ -345,7 +347,7 @@ function DefaultDashboard() {
                 <div className="w-12 h-12 rounded-2xl bg-slate-50 flex items-center justify-center mb-3">
                   <BarChart3 style={{ width: 22, height: 22, color: '#cbd5e1' }} />
                 </div>
-                <p className="text-sm text-slate-400">No budget allocations yet</p>
+                <p className="text-sm text-slate-400">{t('dash_budget_none')}</p>
               </div>
             ) : (
               <div className="divide-y divide-slate-50">
@@ -381,7 +383,7 @@ function DefaultDashboard() {
         {/* ── All forms overview ── */}
         {formStats.length > 0 && (
           <Card>
-            <CardHeader icon={Activity} iconColor="#3b82f6" title="All Forms Overview" />
+            <CardHeader icon={Activity} iconColor="#3b82f6" title={t('dash_forms_overview')} />
             <div className="overflow-x-auto">
               <table className="min-w-full">
                 <thead>
@@ -426,7 +428,7 @@ function DefaultDashboard() {
 
         {/* ── Recent records ── */}
         <Card>
-          <CardHeader icon={TrendingUp} iconColor="#6366f1" title="Recently Updated Records" />
+          <CardHeader icon={TrendingUp} iconColor="#6366f1" title={t('dash_recent_records')} />
           {isLoading ? (
             <div className="divide-y divide-slate-50">
               {[1,2,3].map(i => (
@@ -441,7 +443,7 @@ function DefaultDashboard() {
               <div className="w-12 h-12 rounded-2xl bg-indigo-50 flex items-center justify-center mb-3">
                 <FileText style={{ width: 22, height: 22, color: '#a5b4fc' }} />
               </div>
-              <p className="text-sm text-slate-400">No records yet</p>
+              <p className="text-sm text-slate-400">{t('dash_recent_none')}</p>
             </div>
           ) : (
             <ul className="divide-y divide-slate-50">

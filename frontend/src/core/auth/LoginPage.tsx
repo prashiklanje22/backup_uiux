@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from './AuthContext'
 import client from '../api/client'
+import { useI18n } from '../i18n'
 import {
   Loader2, Eye, EyeOff, Zap, Sparkles,
   ShieldCheck, BarChart2, Layers, AlertCircle, Lock, User, KeyRound, Smartphone,
@@ -30,6 +31,7 @@ export default function LoginPage() {
   const [mfaCode,     setMfaCode]     = useState('')
   const [enrollData,  setEnrollData]  = useState<any>(null)
   const { login, applySession } = useAuth()
+  const { t } = useI18n()
   const navigate     = useNavigate()
 
   // Ask the server how login should behave (local vs SSO, MFA on/off).
@@ -64,7 +66,7 @@ export default function LoginPage() {
       }
       routeAfterLogin(r)
     } catch (err) {
-      setError(err.response?.data?.detail || 'Login failed. Check credentials.')
+      setError(err.response?.data?.detail || t('login_failed'))
     } finally {
       setLoading(false)
     }
@@ -80,7 +82,7 @@ export default function LoginPage() {
       const userData = await applySession(res.data)
       routeAfterLogin(userData)
     } catch (err) {
-      setError(err.response?.data?.detail || 'Incorrect authentication code.')
+      setError(err.response?.data?.detail || t('mfa_incorrect'))
     } finally {
       setLoading(false)
     }
@@ -159,13 +161,13 @@ export default function LoginPage() {
           {/* Welcome text */}
           <div className="relative">
             <p className="text-indigo-200/70 text-xs font-bold uppercase tracking-[0.18em] mb-2">
-              Government Financial Platform
+              {t('login_platform_label')}
             </p>
             <h1 className="text-3xl font-extrabold text-white leading-tight tracking-tight mb-2">
-              Welcome Back
+              {t('login_welcome')}
             </h1>
             <p className="text-indigo-200/75 text-sm leading-relaxed">
-              Sign in to access your dashboard and manage financial workflows.
+              {t('login_tagline')}
             </p>
           </div>
 
@@ -194,12 +196,12 @@ export default function LoginPage() {
               </div>
               <div>
                 <h2 className="text-base font-extrabold text-slate-900 leading-tight">
-                  {mfaMode === 'enroll' ? 'Set up two-factor auth' : 'Two-factor authentication'}
+                  {mfaMode === 'enroll' ? t('mfa_enroll_title') : t('mfa_verify_title')}
                 </h2>
                 <p className="text-xs text-slate-500">
                   {mfaMode === 'enroll'
-                    ? 'Scan the QR code, then enter the 6-digit code'
-                    : 'Enter the 6-digit code from your authenticator app'}
+                    ? t('mfa_enroll_hint')
+                    : t('mfa_verify_hint')}
                 </p>
               </div>
             </div>
@@ -230,7 +232,7 @@ export default function LoginPage() {
             <form onSubmit={handleMfa} className="space-y-4">
               <div className="space-y-1.5">
                 <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-[0.12em]">
-                  Authentication code
+                  {t('mfa_code_label')}
                 </label>
                 <input
                   type="text" inputMode="numeric" autoComplete="one-time-code"
@@ -248,14 +250,14 @@ export default function LoginPage() {
                 style={{ height: 48, background: 'linear-gradient(135deg, #3730a3 0%, #6366f1 50%, #8b5cf6 100%)',
                   boxShadow: '0 4px 18px rgba(99,102,241,0.45)' }}>
                 {loading
-                  ? <><Loader2 style={{ width: 16, height: 16 }} className="animate-spin" /> Verifying...</>
-                  : mfaMode === 'enroll' ? <>Enable &amp; continue</> : <>Verify</>}
+                  ? <><Loader2 style={{ width: 16, height: 16 }} className="animate-spin" /> {t('mfa_verifying')}</>
+                  : mfaMode === 'enroll' ? <>{t('mfa_enroll_button')}</> : <>{t('mfa_verify_button')}</>}
               </button>
             </form>
 
             <button type="button" onClick={cancelMfa}
               className="w-full text-center text-xs text-slate-400 hover:text-slate-600 mt-4 transition-colors">
-              ← Back to login
+              {t('mfa_back_to_login')}
             </button>
           </div>
         ) : (
@@ -266,7 +268,7 @@ export default function LoginPage() {
             <div className="flex items-center gap-1.5 mb-2.5">
               <Zap style={{ width: 11, height: 11, color: '#f59e0b' }} />
               <p className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.15em]">
-                Quick Login — Dev Only
+                {t('login_quick_dev')}
               </p>
             </div>
             <div className="grid grid-cols-4 gap-1.5">
@@ -304,7 +306,7 @@ export default function LoginPage() {
             {/* Login ID */}
             <div className="space-y-1.5">
               <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-[0.12em]">
-                Login ID
+                {t('login_id_label')}
               </label>
               <div className="relative">
                 <User className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
@@ -312,7 +314,7 @@ export default function LoginPage() {
                 <input
                   type="text" value={loginId}
                   onChange={e => { setLoginId(e.target.value); setActiveQuick(null) }}
-                  placeholder="Enter your login ID"
+                  placeholder={t('login_id_placeholder')}
                   required autoFocus
                   className="w-full pl-10 pr-4 rounded-xl border text-slate-900 text-sm placeholder:text-slate-400 outline-none transition-all"
                   style={{ height: 46, background: '#f8fafc', borderColor: '#e2e8f0' }}
@@ -333,7 +335,7 @@ export default function LoginPage() {
             {/* Password */}
             <div className="space-y-1.5">
               <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-[0.12em]">
-                Password
+                {t('login_password_label')}
               </label>
               <div className="relative">
                 <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
@@ -341,7 +343,7 @@ export default function LoginPage() {
                 <input
                   type={showPwd ? 'text' : 'password'} value={password}
                   onChange={e => { setPassword(e.target.value); setActiveQuick(null) }}
-                  placeholder="Enter your password"
+                  placeholder={t('login_password_placeholder')}
                   required
                   className="w-full pl-10 pr-12 rounded-xl border text-slate-900 text-sm placeholder:text-slate-400 outline-none transition-all"
                   style={{ height: 46, background: '#f8fafc', borderColor: '#e2e8f0' }}
@@ -376,8 +378,8 @@ export default function LoginPage() {
               onMouseEnter={e => { if (!loading) e.currentTarget.style.boxShadow = '0 6px 26px rgba(99,102,241,0.65)' }}
               onMouseLeave={e => { e.currentTarget.style.boxShadow = '0 4px 18px rgba(99,102,241,0.45)' }}>
               {loading
-                ? <><Loader2 style={{ width: 16, height: 16 }} className="animate-spin" /> Signing in...</>
-                : <>Sign In</>
+                ? <><Loader2 style={{ width: 16, height: 16 }} className="animate-spin" /> {t('login_signing_in')}</>
+                : <>{t('login_sign_in')}</>
               }
             </button>
           </form>
@@ -387,7 +389,7 @@ export default function LoginPage() {
             <>
               <div className="flex items-center gap-3 my-5">
                 <div className="flex-1 h-px bg-slate-200" />
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.15em]">or</span>
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.15em]">{t('login_or')}</span>
                 <div className="flex-1 h-px bg-slate-200" />
               </div>
               <button type="button" onClick={ssoLogin}
@@ -395,13 +397,13 @@ export default function LoginPage() {
                 style={{ height: 48, background: '#fff', color: '#3730a3', border: '1.5px solid #c7d2fe' }}
                 onMouseEnter={e => { e.currentTarget.style.background = '#eef2ff' }}
                 onMouseLeave={e => { e.currentTarget.style.background = '#fff' }}>
-                <ShieldCheck style={{ width: 16, height: 16 }} /> Sign in with SSO
+                <ShieldCheck style={{ width: 16, height: 16 }} /> {t('login_sso')}
               </button>
             </>
           )}
 
           <p className="text-center text-slate-400 text-xs mt-6">
-            GFP Platform v1.0 · Confidential
+            {t('login_footer')}
           </p>
         </>
         )}

@@ -18,7 +18,7 @@ from app.core.security import (
     create_access_token, create_refresh_token, decode_token,
 )
 from app.core.dependencies import get_current_user
-from app.core import totp, oidc
+from app.core import totp, oidc, i18n
 from app.models.auth_models import AppUser, UserSession, UserRole, Role, PortalUser, PortalUserSystemRole
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
@@ -66,12 +66,13 @@ async def _app_user_context(db: AsyncSession, u: AppUser):
     else:
         scope = "SUPER"
     resolved_type = "SUPER_ADMIN" if u.is_superuser else (u.user_type or "DEVELOPER")
-    return roles, scope, resolved_type
+    locale = i18n.resolve_locale(getattr(u, "locale", None))
+    return roles, scope, resolved_type, locale
 
 
 async def _issue_app_user(db: AsyncSession, u: AppUser) -> dict:
     """Build the final token response for an app user and stamp last_login."""
-    roles, scope, resolved_type = await _app_user_context(db, u)
+    roles, scope, resolved_type, locale = await _app_user_context(db, u)
     token_data = {
         "sub":            u.id,
         "login_id":       u.login_id,
@@ -82,6 +83,7 @@ async def _issue_app_user(db: AsyncSession, u: AppUser) -> dict:
         "entity_id":      u.entity_id,
         "branch_id":      u.branch_id,
         "user_scope":     scope,
+        "locale":         locale,
     }
     access_token  = create_access_token(token_data)
     refresh_token = create_refresh_token({"sub": u.id, "is_portal_user": False})
@@ -110,6 +112,7 @@ async def _issue_app_user(db: AsyncSession, u: AppUser) -> dict:
             "entity_id":      u.entity_id,
             "branch_id":      u.branch_id,
             "user_scope":     scope,
+            "locale":         locale,
         },
     }
 
@@ -180,7 +183,26 @@ async def auth_config():
         "oidc_enabled":         settings.AUTH_MODE == "oidc" and oidc.is_configured(),
         "oidc_login_url":       "/auth/oidc/login",
         "local_login_allowed":  settings.AUTH_MODE == "local" or settings.OIDC_ALLOW_LOCAL_FALLBACK,
+        # i18n — the SPA reads this on boot to decide which locales to expose in
+        # the language switcher and how to format numbers/dates.
+        "locales_enabled":      i18n.enabled_locales(),
+        "default_locale":       i18n.default_locale(),
+        "number_format":        (settings.NUMBER_FORMAT or "IND").upper(),   # IND | INT
     }
+
+
+class LocaleUpdate(BaseModel):
+    locale: str
+
+
+@router.post("/me/locale")
+async def set_my_locale(payload: LocaleUpdate, user=Depends(get_current_user),
+                        db: AsyncSession = Depends(get_db)):
+    """Persist the user's preferred UI locale. Validated against LOCALES_ENABLED."""
+    resolved = i18n.resolve_locale(payload.locale)
+    await db.execute(update(AppUser).where(AppUser.id == user.id).values(locale=resolved))
+    await db.commit()
+    return {"ok": True, "locale": resolved}
 
 
 # ══════════════════════════════════════════════════════════════════════════════

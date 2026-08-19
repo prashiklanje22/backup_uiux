@@ -1,6 +1,7 @@
 import React from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation, Link } from 'react-router-dom'
 import { AuthProvider, useAuth } from './core/auth/AuthContext'
+import { I18nProvider } from './core/i18n'
 import { Toaster } from 'sonner'
 import {
   Table2, GitBranch, BarChart2, Plug, Database, Box,
@@ -254,6 +255,7 @@ function AdminOverview() {
 export default function App() {
   return (
     <AuthProvider>
+    <I18nProvider>
       <Toaster position="top-right" richColors closeButton duration={3500} />
       <BrowserRouter basename={(import.meta.env.VITE_BASE_PATH ?? '').replace(/\/$/, '') || undefined}>
         <Routes>
@@ -375,6 +377,7 @@ export default function App() {
           </Route>
         </Routes>
       </BrowserRouter>
+    </I18nProvider>
     </AuthProvider>
   )
 }

@@ -55,6 +55,30 @@ class Settings(BaseSettings):
     # auto = try WeasyPrint, fall back to xhtml2pdf (dev-safe on Windows)
     PDF_ENGINE: str = "auto"              # auto | weasyprint | xhtml2pdf
 
+    # ── Internationalisation (i18n) ────────────────────────────────────────────
+    # Comma-separated list of locales the deployment supports. First item is the
+    # fallback for any user with no explicit locale set. Example: "en,hi,mr".
+    LOCALES_ENABLED:  str = "en,hi"
+    DEFAULT_LOCALE:   str = "en"
+    # Number / currency grouping style — deployment-wide, not per-user:
+    #   IND = Indian grouping (1,00,000.00)
+    #   INT = International grouping (100,000.00)
+    NUMBER_FORMAT:    str = "IND"        # IND | INT
+
+    # ── Search (OpenSearch) ────────────────────────────────────────────────────
+    # Dedicated OpenSearch cluster — records/documents/masters index, distinct
+    # from the observability cluster used for logs. Dark-launched: rows still
+    # accumulate in gfp_search_outbox regardless, so flipping ENABLED on/off
+    # later never loses writes.
+    SEARCH_ENABLED:       bool = False
+    SEARCH_URL:           str  = "http://localhost:9210"
+    SEARCH_INDEX_PREFIX:  str  = "gfp"           # indices are named f"{prefix}_records", ...
+    SEARCH_USERNAME:      str  = ""
+    SEARCH_PASSWORD:      str  = ""
+    SEARCH_VERIFY_SSL:    bool = True
+    SEARCH_BATCH_SIZE:    int  = 500            # rows drained per bulk push
+    SEARCH_MAX_RETRIES:   int  = 5              # exponential backoff on IdP/network hiccups
+
     # ── Authentication mode ────────────────────────────────────────────────────
     # local = password checked against GFP DB (current behaviour)
     # oidc  = login delegated to an external Identity Provider (Keycloak) via OpenID Connect

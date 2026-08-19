@@ -11,6 +11,7 @@ import LookupLabel from '../../engines/LookupLabel'
 import { applyDisplayMask } from '../../engines/masking'
 import client from '../../core/api/client'
 import { GENERATED_ROUTES } from '../routes'
+import { useI18n } from '../../core/i18n'
 
 const STATUS_COLORS = {
   DRAFT:     'bg-slate-100 text-slate-600 ring-slate-300',
@@ -75,7 +76,10 @@ async function _exportAll(tableCode: string) {
 
 export function {{ class_name }}ListPageBase({ extraFilters, extraActions, extraColumns }: any) {
   const _ROUTE        = GENERATED_ROUTES.find(r => r.table_code === '{{ table.table_code }}')
-  const _DISPLAY_NAME = _ROUTE?.display_name || '{{ table.display_name }}'
+  // Labels that may be a JSON translations dict → resolved to the current
+  // UI locale at render time. Plain strings pass through unchanged.
+  const { pickLabel } = useI18n()
+  const _DISPLAY_NAME = pickLabel(_ROUTE?.display_name || '{{ table.display_name }}')
 
   const navigate = useNavigate()
   const [page, setPage] = useState(1)
@@ -181,8 +185,8 @@ export function {{ class_name }}ListPageBase({ extraFilters, extraActions, extra
                 <>
                   <div className="fixed inset-0 z-20" onClick={() => setExportOpen(false)} />
                   <div className="absolute right-0 mt-1 z-30 bg-white border border-slate-200 rounded-lg shadow-lg py-1 text-sm text-slate-700 min-w-[190px]">
-                    <button onClick={() => { _exportRows(sortedItems, _EXPORT_COLS, '{{ table.table_code }}', 'xlsx'); setExportOpen(false) }} className="block w-full text-left px-3 py-1.5 hover:bg-slate-50">Excel — this page</button>
-                    <button onClick={() => { _exportRows(sortedItems, _EXPORT_COLS, '{{ table.table_code }}', 'csv'); setExportOpen(false) }} className="block w-full text-left px-3 py-1.5 hover:bg-slate-50">CSV — this page</button>
+                    <button onClick={() => { _exportRows(sortedItems, _EXPORT_COLS.map(c => ({ ...c, label: pickLabel(c.label) })), '{{ table.table_code }}', 'xlsx'); setExportOpen(false) }} className="block w-full text-left px-3 py-1.5 hover:bg-slate-50">Excel — this page</button>
+                    <button onClick={() => { _exportRows(sortedItems, _EXPORT_COLS.map(c => ({ ...c, label: pickLabel(c.label) })), '{{ table.table_code }}', 'csv'); setExportOpen(false) }} className="block w-full text-left px-3 py-1.5 hover:bg-slate-50">CSV — this page</button>
                     <div className="my-1 border-t border-slate-100" />
                     <button onClick={() => { _exportAll('{{ table.table_code }}'); setExportOpen(false) }} className="block w-full text-left px-3 py-1.5 hover:bg-slate-50">Excel — all rows (server)</button>
                   </div>
@@ -238,7 +242,7 @@ export function {{ class_name }}ListPageBase({ extraFilters, extraActions, extra
             onChange={e => setFilter('{{ col.column_code }}', e.target.value ? Number(e.target.value) : '')}
             className="input h-9 text-sm sm:w-44 bg-slate-50 border-slate-200"
           >
-            <option value="">All {{ col.column_label }}</option>
+            <option value="">All {pickLabel({{ col.column_label | tojson }})}</option>
             {({{ col.column_code }}_opts || []).map(opt => (
               <option key={opt.id} value={opt.id}>{opt.display}</option>
             ))}
@@ -249,7 +253,7 @@ export function {{ class_name }}ListPageBase({ extraFilters, extraActions, extra
             onChange={e => setFilter('{{ col.column_code }}', e.target.value ? Number(e.target.value) : '')}
             className="input h-9 text-sm sm:w-44 bg-slate-50 border-slate-200"
           >
-            <option value="">All {{ col.column_label }}</option>
+            <option value="">All {pickLabel({{ col.column_label | tojson }})}</option>
             {({{ col.column_code }}_opts || []).map(opt => (
               <option key={opt.id} value={opt.id}>{opt.display}</option>
             ))}
@@ -260,7 +264,7 @@ export function {{ class_name }}ListPageBase({ extraFilters, extraActions, extra
             onChange={e => setFilter('{{ col.column_code }}', e.target.value ? Number(e.target.value) : '')}
             className="input h-9 text-sm sm:w-44 bg-slate-50 border-slate-200"
           >
-            <option value="">All {{ col.column_label }}</option>
+            <option value="">All {pickLabel({{ col.column_label | tojson }})}</option>
             {({{ col.column_code }}_opts || []).map(opt => (
               <option key={opt.id} value={opt.id}>{opt.display}</option>
             ))}
@@ -271,7 +275,7 @@ export function {{ class_name }}ListPageBase({ extraFilters, extraActions, extra
             onChange={e => setFilter('{{ col.column_code }}', e.target.value ? Number(e.target.value) : '')}
             className="input h-9 text-sm sm:w-44 bg-slate-50 border-slate-200"
           >
-            <option value="">All {{ col.column_label }}</option>
+            <option value="">All {pickLabel({{ col.column_label | tojson }})}</option>
             {({{ col.column_code }}_opts || []).map(opt => (
               <option key={opt.id} value={opt.id}>{opt.display}</option>
             ))}
@@ -282,7 +286,7 @@ export function {{ class_name }}ListPageBase({ extraFilters, extraActions, extra
             onChange={e => setFilter('{{ col.column_code }}', e.target.value)}
             className="input h-9 text-sm sm:w-40 bg-slate-50 border-slate-200"
           >
-            <option value="">All {{ col.column_label }}</option>
+            <option value="">All {pickLabel({{ col.column_label | tojson }})}</option>
             {({{ col.static_options | tojson }}).map(opt => (
               <option key={opt.value} value={opt.value}>{opt.label}</option>
             ))}
@@ -290,7 +294,7 @@ export function {{ class_name }}ListPageBase({ extraFilters, extraActions, extra
 {% elif col.data_type == 'DATE' %}
           <input
             type="date"
-            title="{{ col.column_label }}"
+            title={`${pickLabel({{ col.column_label | tojson }})}`}
             value={activeFilters['{{ col.column_code }}'] ?? ''}
             onChange={e => setFilter('{{ col.column_code }}', e.target.value)}
             className="input h-9 text-sm sm:w-40 bg-slate-50 border-slate-200"
@@ -298,7 +302,7 @@ export function {{ class_name }}ListPageBase({ extraFilters, extraActions, extra
 {% else %}
           <input
             type="text"
-            placeholder="Filter {{ col.column_label }}…"
+            placeholder={`Filter ${pickLabel({{ col.column_label | tojson }})}…`}
             value={activeFilters['{{ col.column_code }}'] ?? ''}
             onChange={e => setFilter('{{ col.column_code }}', e.target.value)}
             className="input h-9 text-sm sm:w-40 bg-slate-50 border-slate-200"
@@ -347,7 +351,7 @@ export function {{ class_name }}ListPageBase({ extraFilters, extraActions, extra
 {% for col in list_columns %}
                   <th onClick={() => toggleSort('{{ col.column_code }}')} className="px-4 {{ row_py }} text-left cursor-pointer select-none">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[10px] font-bold uppercase tracking-widest" style={% raw %}{{ color: `${_LIST_PRIMARY}99` }}{% endraw %}>{{ col.column_label }}</span>
+                      <span className="text-[10px] font-bold uppercase tracking-widest" style={% raw %}{{ color: `${_LIST_PRIMARY}99` }}{% endraw %}>{pickLabel({{ col.column_label | tojson }})}</span>
                       <SortIcon col="{{ col.column_code }}" />
                     </div>
                   </th>

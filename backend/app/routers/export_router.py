@@ -13,6 +13,14 @@ import csv
 import datetime as _dt
 import io
 
+# This is add for downloading file
+
+from app.services.report_export import (
+    generate_pdf,
+    generate_docx,
+    generate_excel,
+)
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select, text

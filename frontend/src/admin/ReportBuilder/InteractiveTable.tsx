@@ -4,6 +4,7 @@
  *           row highlighting, cell formatting (badge/currency/date/number)
  */
 import React, { useState, useEffect, useMemo, useRef } from 'react'
+import client from '../../core/api/client'
 import {
   Play, Loader2, AlertCircle, Download, Filter, Search,
   ChevronUp, ChevronDown, ChevronsUpDown, X, SlidersHorizontal,
@@ -12,25 +13,25 @@ import {
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 export const STATUS_COLORS = {
-  APPROVED:  'bg-green-100 text-green-800 border-green-200',
-  ACTIVE:    'bg-green-100 text-green-800 border-green-200',
-  SANCTIONED:'bg-green-100 text-green-800 border-green-200',
+  APPROVED: 'bg-green-100 text-green-800 border-green-200',
+  ACTIVE: 'bg-green-100 text-green-800 border-green-200',
+  SANCTIONED: 'bg-green-100 text-green-800 border-green-200',
   SUBMITTED: 'bg-blue-100 text-blue-800 border-blue-200',
-  PENDING:   'bg-amber-100 text-amber-800 border-amber-200',
-  REJECTED:  'bg-red-100 text-red-800 border-red-200',
+  PENDING: 'bg-amber-100 text-amber-800 border-amber-200',
+  REJECTED: 'bg-red-100 text-red-800 border-red-200',
   CANCELLED: 'bg-red-100 text-red-800 border-red-200',
-  INACTIVE:  'bg-gray-100 text-gray-600 border-gray-200',
-  DRAFT:     'bg-slate-100 text-slate-600 border-slate-200',
-  YES:       'bg-green-100 text-green-800 border-green-200',
-  NO:        'bg-red-100 text-red-800 border-red-200',
+  INACTIVE: 'bg-gray-100 text-gray-600 border-gray-200',
+  DRAFT: 'bg-slate-100 text-slate-600 border-slate-200',
+  YES: 'bg-green-100 text-green-800 border-green-200',
+  NO: 'bg-red-100 text-red-800 border-red-200',
 }
 
 export const FORMAT_OPTIONS = [
-  { value: 'text',     label: 'Text' },
-  { value: 'number',   label: 'Number' },
+  { value: 'text', label: 'Text' },
+  { value: 'number', label: 'Number' },
   { value: 'currency', label: 'Currency (₹)' },
-  { value: 'date',     label: 'Date' },
-  { value: 'badge',    label: 'Badge' },
+  { value: 'date', label: 'Date' },
+  { value: 'badge', label: 'Badge' },
 ]
 
 // ─── Formatters ───────────────────────────────────────────────────────────────
@@ -61,8 +62,8 @@ export const exportCsv = (columns, rows, colConfig = {}, name = 'report') => {
     }).join(',')
   ).join('\n')
   const blob = new Blob([header + '\n' + body], { type: 'text/csv' })
-  const url  = URL.createObjectURL(blob)
-  const a    = Object.assign(document.createElement('a'), { href: url, download: `${name}.csv` })
+  const url = URL.createObjectURL(blob)
+  const a = Object.assign(document.createElement('a'), { href: url, download: `${name}.csv` })
   a.click(); URL.revokeObjectURL(url)
 }
 
@@ -105,7 +106,7 @@ export const exportPdf = async (columns, rows, colConfig = {}, name = 'report') 
       if (v === null || v === undefined) return ''
       const fmt = colConfig[c]?.format || 'text'
       if (fmt === 'currency' && !isNaN(Number(v))) return fmtCurrency(v)
-      if (fmt === 'number'   && !isNaN(Number(v))) return fmtNumber(v)
+      if (fmt === 'number' && !isNaN(Number(v))) return fmtNumber(v)
       if (fmt === 'date') return fmtDate(v)
       return String(v)
     })
@@ -148,10 +149,10 @@ export const exportPdf = async (columns, rows, colConfig = {}, name = 'report') 
       valign: 'middle',
     },
     headStyles: {
-      fillColor:  [51, 65, 85],   // slate-700
-      textColor:  255,
-      fontStyle:  'bold',
-      fontSize:   7.5,
+      fillColor: [51, 65, 85],   // slate-700
+      textColor: 255,
+      fontStyle: 'bold',
+      fontSize: 7.5,
     },
     alternateRowStyles: {
       fillColor: [248, 250, 252],  // slate-50
@@ -218,7 +219,7 @@ function Pagination({ page, totalPages, onChange }) {
   if (totalPages <= 1) return null
   const WINDOW = 5
   let start = Math.max(1, page - Math.floor(WINDOW / 2))
-  let end   = Math.min(totalPages, start + WINDOW - 1)
+  let end = Math.min(totalPages, start + WINDOW - 1)
   if (end - start + 1 < WINDOW) start = Math.max(1, end - WINDOW + 1)
   const pages = Array.from({ length: end - start + 1 }, (_, i) => start + i)
 
@@ -229,11 +230,10 @@ function Pagination({ page, totalPages, onChange }) {
       {start > 1 && <span className="px-1 text-xs text-slate-400">…</span>}
       {pages.map(p => (
         <button key={p} onClick={() => onChange(p)}
-          className={`px-2 py-1 text-xs rounded border transition-colors ${
-            p === page
-              ? 'bg-indigo-600 text-white border-indigo-600'
-              : 'border-slate-200 hover:bg-slate-50'
-          }`}>
+          className={`px-2 py-1 text-xs rounded border transition-colors ${p === page
+            ? 'bg-indigo-600 text-white border-indigo-600'
+            : 'border-slate-200 hover:bg-slate-50'
+            }`}>
           {p}
         </button>
       ))}
@@ -248,7 +248,7 @@ function Pagination({ page, totalPages, onChange }) {
 function SortIcon({ col, sort }) {
   if (sort.col !== col) return <ChevronsUpDown className="h-3 w-3 text-slate-300 flex-shrink-0" />
   return sort.dir === 'asc'
-    ? <ChevronUp   className="h-3 w-3 text-indigo-500 flex-shrink-0" />
+    ? <ChevronUp className="h-3 w-3 text-indigo-500 flex-shrink-0" />
     : <ChevronDown className="h-3 w-3 text-indigo-500 flex-shrink-0" />
 }
 
@@ -260,7 +260,7 @@ function rowHighlight(row) {
       const v = String(row[col]).toUpperCase()
       if (v === 'REJECTED' || v === 'CANCELLED') return 'bg-red-50'
       if (v === 'APPROVED' || v === 'SANCTIONED') return 'bg-green-50/60'
-      if (v === 'SUBMITTED' || v === 'PENDING')   return 'bg-blue-50/40'
+      if (v === 'SUBMITTED' || v === 'PENDING') return 'bg-blue-50/40'
     }
   }
   return ''
@@ -268,9 +268,9 @@ function rowHighlight(row) {
 
 // ─── Column panel (show/hide + label + format + align) ───────────────────────
 const ALIGN_OPTIONS = [
-  { value: 'left',   label: '←' , title: 'Align left'   },
+  { value: 'left', label: '←', title: 'Align left' },
   { value: 'center', label: '↔', title: 'Align center' },
-  { value: 'right',  label: '→' , title: 'Align right'  },
+  { value: 'right', label: '→', title: 'Align right' },
 ]
 
 function ColumnPanel({ columns, localCfg, onChange, onClose }) {
@@ -285,7 +285,7 @@ function ColumnPanel({ columns, localCfg, onChange, onClose }) {
 
       {/* Legend row */}
       <div className="grid gap-1.5 px-3 py-1.5 border-b border-slate-100 bg-slate-50/60"
-           style={{ gridTemplateColumns: '1fr auto auto auto' }}>
+        style={{ gridTemplateColumns: '1fr auto auto auto' }}>
         <span className="text-[10px] text-slate-400 font-semibold uppercase">Column</span>
         <span className="text-[10px] text-slate-400 font-semibold uppercase w-20">Format</span>
         <span className="text-[10px] text-slate-400 font-semibold uppercase w-16 text-center">Align</span>
@@ -294,9 +294,9 @@ function ColumnPanel({ columns, localCfg, onChange, onClose }) {
 
       <div className="overflow-y-auto divide-y divide-slate-50" style={{ maxHeight: '60vh' }}>
         {columns.map(col => {
-          const cfg    = localCfg[col] || {}
+          const cfg = localCfg[col] || {}
           const hidden = cfg.visible === false
-          const align  = cfg.align || 'left'
+          const align = cfg.align || 'left'
           return (
             <div key={col} className={`px-3 py-2 transition-colors ${hidden ? 'bg-slate-50 opacity-60' : 'hover:bg-slate-50/50'}`}>
               {/* Label rename */}
@@ -328,11 +328,10 @@ function ColumnPanel({ columns, localCfg, onChange, onClose }) {
                       title={a.title}
                       disabled={hidden}
                       onClick={() => onChange(col, 'align', a.value)}
-                      className={`px-2 py-1 text-xs transition-colors disabled:opacity-40 ${
-                        align === a.value
-                          ? 'bg-indigo-600 text-white'
-                          : 'bg-white text-slate-500 hover:bg-slate-100'
-                      }`}
+                      className={`px-2 py-1 text-xs transition-colors disabled:opacity-40 ${align === a.value
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-white text-slate-500 hover:bg-slate-100'
+                        }`}
                     >
                       {a.label}
                     </button>
@@ -347,7 +346,7 @@ function ColumnPanel({ columns, localCfg, onChange, onClose }) {
                 >
                   {hidden
                     ? <EyeOff className="h-3.5 w-3.5 text-slate-400" />
-                    : <Eye    className="h-3.5 w-3.5 text-indigo-500" />}
+                    : <Eye className="h-3.5 w-3.5 text-indigo-500" />}
                 </button>
               </div>
               {/* Merge duplicate rows toggle */}
@@ -387,16 +386,73 @@ function ColumnPanel({ columns, localCfg, onChange, onClose }) {
 }
 
 // ─── InteractiveTable ─────────────────────────────────────────────────────────
-export default function InteractiveTable({ result, colConfig = {}, reportName = 'report', isRunning, error, onColConfigChange = (_: any) => {}, isAdmin = true, allowExport = true }) {
-  const [sort,        setSort]       = useState({ col: null, dir: 'asc' })
-  const [filters,     setFilters]    = useState<any>({})
-  const [showFilters, setShowFilters]= useState(false)
-  const [showColPanel,setShowColPanel]=useState(false)
-  const [localCfg,    setLocalCfg]   = useState<any>({})
-  const [page,        setPage]       = useState(1)
-  const [pageSize,    setPageSize]   = useState(50)
-  const colPanelRef                  = useRef<any>(null)
+export default function InteractiveTable({ result, colConfig = {}, reportName = 'report', reportId, isRunning, error, onColConfigChange = (_: any) => { }, isAdmin = true, allowExport = true }) {
+  const [sort, setSort] = useState({ col: null, dir: 'asc' })
+  const [filters, setFilters] = useState<any>({})
+  const [showFilters, setShowFilters] = useState(false)
+  const [showColPanel, setShowColPanel] = useState(false)
+  const [localCfg, setLocalCfg] = useState<any>({})
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(50)
+  const colPanelRef = useRef<any>(null)
 
+
+  const downloadExport = async (format: 'csv' | 'pdf' | 'docx' | 'xlsx') => {
+    console.log('EXPORT DEBUG - reportId:', reportId)
+    console.log('EXPORT DEBUG - format:', format)
+    if (!reportId || reportId === 'new') {
+      alert('Please save the report before downloading.')
+      return
+    }
+
+    try {
+      const response = await client.get(
+        `/reports/${reportId}/export`,
+        {
+          params: { format },
+          responseType: 'blob',
+        }
+      )
+
+      const contentType =
+        String(
+          response.headers['content-type'] ||
+          'application/octet-stream'
+        )
+
+      const blob = new Blob(
+        [response.data],
+        { type: contentType }
+      )
+      const url = window.URL.createObjectURL(blob)
+
+      const link = document.createElement('a')
+
+      link.href = url
+
+      const extension =
+        format === 'docx'
+          ? 'docx'
+          : format === 'xlsx'
+            ? 'xlsx'
+            : format
+
+      link.download = `${reportName}.${extension}`
+
+      document.body.appendChild(link)
+
+      link.click()
+
+      link.remove()
+
+      window.URL.revokeObjectURL(url)
+
+    } catch (error) {
+      console.error('Export failed:', error)
+
+      alert('Export failed. Please try again.')
+    }
+  }
   // Sync external colConfig into localCfg whenever the prop changes
   // (Runner owns the state; Editor passes its own state down)
   useEffect(() => { setLocalCfg(colConfig) }, [colConfig])
@@ -448,7 +504,7 @@ export default function InteractiveTable({ result, colConfig = {}, reportName = 
   }, [filtered, sort])
 
   const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize))
-  const pageData   = sorted.slice((page - 1) * pageSize, page * pageSize)
+  const pageData = sorted.slice((page - 1) * pageSize, page * pageSize)
 
   const aggregates = useMemo<any>(() => {
     const agg: any = {}
@@ -463,11 +519,11 @@ export default function InteractiveTable({ result, colConfig = {}, reportName = 
 
   // Pre-compute rowspan groups for columns with merge=true (scoped to current page)
   const mergeSpans = useMemo<any>(() => {
-    const spans   = {}  // col → { rowIdx: spanCount }
+    const spans = {}  // col → { rowIdx: spanCount }
     const skipSet: any = {}  // col → Set<rowIdx> (cells to omit — covered by rowspan above)
     visibleCols.forEach(c => {
       if (!localCfg[c]?.merge || !pageData.length) return
-      spans[c]   = {}
+      spans[c] = {}
       skipSet[c] = new Set()
       let start = 0
       for (let i = 1; i <= pageData.length; i++) {
@@ -549,11 +605,10 @@ export default function InteractiveTable({ result, colConfig = {}, reportName = 
             <>
               <button
                 onClick={() => setShowFilters(f => !f)}
-                className={`flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border transition-colors ${
-                  showFilters
-                    ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
-                    : 'border-slate-200 text-slate-600 hover:border-slate-300'
-                }`}
+                className={`flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border transition-colors ${showFilters
+                  ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
+                  : 'border-slate-200 text-slate-600 hover:border-slate-300'
+                  }`}
               >
                 <Filter className="h-3 w-3" />
                 Filters
@@ -568,11 +623,10 @@ export default function InteractiveTable({ result, colConfig = {}, reportName = 
               <div className="relative" ref={colPanelRef}>
                 <button
                   onClick={() => setShowColPanel(v => !v)}
-                  className={`flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border transition-colors ${
-                    showColPanel
-                      ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
-                      : 'border-slate-200 text-slate-600 hover:border-slate-300'
-                  }`}
+                  className={`flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border transition-colors ${showColPanel
+                    ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
+                    : 'border-slate-200 text-slate-600 hover:border-slate-300'
+                    }`}
                 >
                   <SlidersHorizontal className="h-3 w-3" /> Columns
                 </button>
@@ -600,22 +654,28 @@ export default function InteractiveTable({ result, colConfig = {}, reportName = 
           {allowExport && (
             <>
               <button
-                onClick={() => exportXlsx(result.columns, sorted, localCfg, reportName)}
+                onClick={() => downloadExport('xlsx')}
                 className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-slate-200 text-slate-600 hover:border-emerald-400 hover:text-emerald-700 hover:bg-emerald-50 transition-colors"
               >
                 <Download className="h-3 w-3" /> Excel
               </button>
               <button
-                onClick={() => exportCsv(result.columns, sorted, localCfg, reportName)}
+                onClick={() => downloadExport('csv')}
                 className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-slate-200 text-slate-600 hover:border-green-400 hover:text-green-700 hover:bg-green-50 transition-colors"
               >
                 <Download className="h-3 w-3" /> CSV
               </button>
               <button
-                onClick={() => exportPdf(result.columns, sorted, localCfg, reportName)}
+                onClick={() => downloadExport('pdf')}
                 className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-slate-200 text-slate-600 hover:border-red-400 hover:text-red-700 hover:bg-red-50 transition-colors"
               >
-                <FileText className="h-3 w-3" /> PDF
+                <Download className="h-3 w-3" /> PDF
+              </button>
+              <button
+                onClick={() => downloadExport('docx')}
+                className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-slate-200 text-slate-600 hover:border-blue-400 hover:text-blue-700 hover:bg-blue-50 transition-colors"
+              >
+                <Download className="h-3 w-3" /> Word
               </button>
             </>
           )}
@@ -685,10 +745,10 @@ export default function InteractiveTable({ result, colConfig = {}, reportName = 
                         rowSpan={span > 1 ? span : undefined}
                         className="px-3 py-2 whitespace-nowrap max-w-[16rem] truncate"
                         style={{
-                          textAlign:     localCfg[c]?.align || 'left',
+                          textAlign: localCfg[c]?.align || 'left',
                           verticalAlign: span > 1 ? 'middle' : undefined,
-                          borderLeft:    span > 1 ? '2px solid #e0e7ff' : undefined,
-                          background:    span > 1 ? 'rgba(238,242,255,0.45)' : undefined,
+                          borderLeft: span > 1 ? '2px solid #e0e7ff' : undefined,
+                          background: span > 1 ? 'rgba(238,242,255,0.45)' : undefined,
                         }}
                       >
                         <FormatCell col={c} value={row[c]} colConfig={localCfg} />

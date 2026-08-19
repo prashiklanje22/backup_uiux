@@ -306,6 +306,7 @@ export default function ReportRunner() {
           colConfig={colConfig}
           onColConfigChange={handleColConfigChange}
           reportName={report.report_name || report.report_code}
+          reportId={reportId}
           isRunning={running}
           error={runError}
           isAdmin={isAdminCtx || !!user?.is_superuser}

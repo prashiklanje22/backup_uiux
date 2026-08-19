@@ -3,10 +3,14 @@ import { useNavigate } from 'react-router-dom'
 import { LogOut, Menu, Bell, BellDot, Check, CheckCheck, X } from 'lucide-react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../auth/AuthContext'
-import HeaderMfaButton from '../auth/HeaderMfaButton'
 import notificationsApi from '../api/notificationsApi'
 
-export default function Header({ onMenuToggle }) {
+export default function Header({
+  onMenuToggle,
+  globalSearch,
+  setGlobalSearch,
+  setSearchOpen
+}) {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
   const qc = useQueryClient()
@@ -21,7 +25,7 @@ export default function Header({ onMenuToggle }) {
   // Poll unread count every 30s
   const { data: countData } = useQuery({
     queryKey: ['notif-count'],
-    queryFn:  notificationsApi.unreadCount,
+    queryFn: notificationsApi.unreadCount,
     refetchInterval: 30_000,
     staleTime: 15_000,
   })
@@ -30,8 +34,8 @@ export default function Header({ onMenuToggle }) {
   // Load inbox when dropdown opens
   const { data: inbox = [] } = useQuery({
     queryKey: ['notif-inbox'],
-    queryFn:  () => notificationsApi.inbox(1, 15),
-    enabled:  open,
+    queryFn: () => notificationsApi.inbox(1, 15),
+    enabled: open,
     staleTime: 10_000,
   })
 
@@ -70,8 +74,10 @@ export default function Header({ onMenuToggle }) {
 
       {/* Subtle inner highlight orb */}
       <div className="absolute pointer-events-none"
-        style={{ top: -30, right: '30%', width: 180, height: 180, borderRadius: '50%',
-          background: 'radial-gradient(circle, rgba(255,255,255,0.06), transparent 70%)' }} />
+        style={{
+          top: -30, right: '30%', width: 180, height: 180, borderRadius: '50%',
+          background: 'radial-gradient(circle, rgba(255,255,255,0.06), transparent 70%)'
+        }} />
 
       {/* ── Left: mobile hamburger ── */}
       <button
@@ -84,19 +90,33 @@ export default function Header({ onMenuToggle }) {
         <Menu className="h-5 w-5" />
       </button>
 
-      {/* ── Left: desktop brand hint ── */}
-      <div className="hidden md:flex items-center gap-2">
-        <span className="text-[10px] font-bold tracking-[0.2em] text-white/40 uppercase select-none">
+      {/* Left side */}
+      <div className="hidden md:flex items-center gap-4 flex-1">
+
+        <span className="text-[10px] font-bold tracking-[0.2em] text-white/40 uppercase">
           GFP Platform
         </span>
+
       </div>
 
       {/* ── Right: actions ── */}
       <div className="flex items-center gap-1.5">
 
-        {/* Two-factor setup */}
-        <HeaderMfaButton />
-
+        {/* Global Search */}
+        <input
+          type="text"
+          placeholder="Search forms..."
+          value={globalSearch}
+          onChange={(e) => setGlobalSearch(e.target.value)}
+          onFocus={() => setSearchOpen(true)}
+          className="w-72 px-3 py-2 rounded-lg border text-sm outline-none mr-3"
+          style={{
+            background: "rgba(255,255,255,0.12)",
+            border: "1px solid rgba(255,255,255,0.18)",
+            color: "#fff",
+          }}
+        />
+        
         {/* Bell + dropdown */}
         <div className="relative" ref={dropRef}>
           <button

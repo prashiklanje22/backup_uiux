@@ -699,7 +699,7 @@ function OrderByRow({ item, allCols, onChange, onRemove }) {
 }
 
 // ─── QueryBuilder (main export) ───────────────────────────────────────────────
-export default function QueryBuilder({ schema, onSqlChange, colConfig, onColConfigChange, initialSql }) {
+export default function QueryBuilder({ schema, onSqlChange, colConfig, onColConfigChange, initialSql, reportId, reportName }) {
   // ── Core state ──
   const [from,       setFrom]       = useState('')
   const [fromAlias,  setFromAlias]  = useState('')
@@ -1360,8 +1360,9 @@ export default function QueryBuilder({ schema, onSqlChange, colConfig, onColConf
             <InteractiveTable
               result={result}
               colConfig={colConfig}
+              reportId={reportId}
               onColConfigChange={onColConfigChange}
-              reportName="visual_query"
+              reportName={reportName || 'report'}
               isRunning={isRunning}
               error={runError}
             />

@@ -10,7 +10,7 @@ import json as _json
 from typing import Optional, Any
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, text
 from pydantic import BaseModel
@@ -19,6 +19,12 @@ from app.core.dependencies import get_current_user
 from app.core.config import settings
 from app.models.config_models import CfgReport, CfgDbView
 
+
+from app.services.report_export import (
+    generate_pdf,
+    generate_docx,
+    generate_excel,
+)
 router = APIRouter(prefix="/reports", tags=["Report Builder"])
 
 # ─── SQL safety ───────────────────────────────────────────────────────────────
@@ -590,34 +596,187 @@ async def run_report(
 @router.get("/{report_id}/export")
 async def export_report(
     report_id: int,
-    format: str      = Query("csv"),
+    format: str = Query("csv"),
     db: AsyncSession = Depends(get_db),
-    user             = Depends(get_current_user),
+    user=Depends(get_current_user),
 ):
-    """Download report as CSV."""
+    """
+    Export report as CSV, PDF, DOCX or XLSX.
+
+    Header/Footer configuration is stored in:
+        row.parameters["header_footer"]
+    """
+
     row = await _get_or_404(report_id, db)
+
     if not row.export_allowed:
-        raise HTTPException(403, "Export not allowed for this report")
+        raise HTTPException(
+            status_code=403,
+            detail="Export not allowed for this report",
+        )
 
-    result = await _run_query(db, row.sql_query, {}, limit=10000)
-    columns = result["columns"]
-    rows    = result["rows"]
+    # ---------------------------------------------------------
+    # Execute report query
+    # ---------------------------------------------------------
 
-    output = io.StringIO()
-    writer = csv.writer(output)
-    writer.writerow(columns)
-    for r in rows:
-        writer.writerow([r.get(c) for c in columns])
-
-    output.seek(0)
-    filename = f"{row.report_code}.csv"
-    return StreamingResponse(
-        iter([output.getvalue()]),
-        media_type="text/csv",
-        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    result = await _run_query(
+        db,
+        row.sql_query,
+        {},
+        limit=10000,
     )
 
+    columns = result["columns"]
+    rows = result["rows"]
 
+    # template_row = (await db.execute(text(
+    #     "SELECT config FROM report_header_footer_template WHERE id = 1"
+    # ))).first()
+    # shared_header_footer = template_row[0] if template_row else None
+    # export_parameters = {"header_footer": shared_header_footer} if shared_header_footer else row.parameters
+
+    template_row = (await db.execute(text(
+        "SELECT config FROM report_header_footer_template WHERE is_primary = TRUE LIMIT 1"
+    ))).first()
+    
+    # Ensure config is parsed if returned as a string
+    shared_header_footer = template_row[0] if template_row else {}
+    if isinstance(shared_header_footer, str):
+        shared_header_footer = _json.loads(shared_header_footer)
+
+    # Base parameters from report row
+    base_params = row.parameters or {}
+    if isinstance(base_params, str):
+        base_params = _json.loads(base_params)
+
+    # Merge top-level footer keys alongside header_footer object
+    export_parameters = {
+        **base_params,
+        **shared_header_footer,
+        "header_footer": shared_header_footer
+    }
+    export_format = format.lower().strip()
+
+    # =========================================================
+    # CSV
+    # =========================================================
+
+    if export_format == "csv":
+
+        output = io.StringIO()
+
+        writer = csv.writer(output)
+
+        writer.writerow(columns)
+
+        for r in rows:
+            writer.writerow([
+                r.get(column)
+                for column in columns
+            ])
+
+        output.seek(0)
+
+        filename = f"{row.report_code}.csv"
+
+        return StreamingResponse(
+            iter([output.getvalue()]),
+            media_type="text/csv",
+            headers={
+                "Content-Disposition":
+                    f'attachment; filename="{filename}"'
+            },
+        )
+
+    # =========================================================
+    # PDF
+    # =========================================================
+
+    if export_format == "pdf":
+
+        pdf_bytes = generate_pdf(
+            report_name=row.report_name,
+            columns=columns,
+            rows=rows,
+            parameters=export_parameters,
+        )
+
+        filename = f"{row.report_code}.pdf"
+
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition":
+                    f'attachment; filename="{filename}"'
+            },
+        )
+
+    # =========================================================
+    # DOCX
+    # =========================================================
+
+    if export_format in ("docx", "word"):
+
+        docx_bytes = generate_docx(
+            report_name=row.report_name,
+            columns=columns,
+            rows=rows,
+            parameters=export_parameters,
+        )
+
+        filename = f"{row.report_code}.docx"
+
+        return Response(
+            content=docx_bytes,
+            media_type=(
+                "application/vnd.openxmlformats-officedocument."
+                "wordprocessingml.document"
+            ),
+            headers={
+                "Content-Disposition":
+                    f'attachment; filename="{filename}"'
+            },
+        )
+
+    # =========================================================
+    # EXCEL
+    # =========================================================
+
+    if export_format in ("xlsx", "excel"):
+
+        excel_bytes = generate_excel(
+            report_name=row.report_name,
+            columns=columns,
+            rows=rows,
+            parameters=export_parameters,
+        )
+
+        filename = f"{row.report_code}.xlsx"
+
+        return Response(
+            content=excel_bytes,
+            media_type=(
+                "application/vnd.openxmlformats-officedocument."
+                "spreadsheetml.sheet"
+            ),
+            headers={
+                "Content-Disposition":
+                    f'attachment; filename="{filename}"'
+            },
+        )
+
+    # =========================================================
+    # INVALID FORMAT
+    # =========================================================
+
+    raise HTTPException(
+        status_code=400,
+        detail=(
+            "Unsupported export format. "
+            "Use csv, pdf, docx or xlsx."
+        ),
+    )
 # ─── Helpers ─────────────────────────────────────────────────────────────────
 
 def _inject_filter_conditions(sql: str, filters: list, params: dict) -> tuple[str, dict]:

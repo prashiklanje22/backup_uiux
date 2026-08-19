@@ -23,6 +23,9 @@ import {
 import { toast } from 'sonner'
 import InteractiveTable, { FORMAT_OPTIONS } from './InteractiveTable'
 import QueryBuilder from './QueryBuilder'
+import HeaderFooterDesigner, {
+  HeaderFooterConfig,
+} from './HeaderFooterDesigner'
 import AiSqlPanel from './AiSqlPanel'
 import { adminApi } from '../../core/api/adminApi'
 import client from '../../core/api/client'
@@ -44,9 +47,9 @@ const detectParams = (sql: any) => {
 
 // ─── Schema Browser ───────────────────────────────────────────────────────────
 function SchemaBrowser({ schema, onInsert }) {
-  const [tab,      setTab]      = useState('tables')
+  const [tab, setTab] = useState('tables')
   const [expanded, setExpanded] = useState<any>({})
-  const [search,   setSearch]   = useState('')
+  const [search, setSearch] = useState('')
 
   const source = tab === 'tables' ? (schema?.tables || {}) : (schema?.views || {})
 
@@ -127,7 +130,7 @@ function SchemaBrowser({ schema, onInsert }) {
                 <div className="flex items-center gap-1.5 min-w-0">
                   {tab === 'tables'
                     ? <Database className="h-3 w-3 flex-shrink-0" style={{ color: '#818cf8' }} />
-                    : <Layers   className="h-3 w-3 flex-shrink-0" style={{ color: '#a78bfa' }} />}
+                    : <Layers className="h-3 w-3 flex-shrink-0" style={{ color: '#a78bfa' }} />}
                   <div className="min-w-0">
                     <span className="font-semibold text-slate-700 truncate block" style={{ fontSize: '11px' }}>
                       {info.display && info.display !== name ? info.display : name}
@@ -138,7 +141,7 @@ function SchemaBrowser({ schema, onInsert }) {
                   </div>
                 </div>
                 {expanded[name]
-                  ? <ChevronDown  className="h-3 w-3 text-slate-400 flex-shrink-0" />
+                  ? <ChevronDown className="h-3 w-3 text-slate-400 flex-shrink-0" />
                   : <ChevronRight className="h-3 w-3 text-slate-400 flex-shrink-0" />}
               </button>
 
@@ -178,10 +181,10 @@ function SchemaBrowser({ schema, onInsert }) {
 
 // ─── SQL Editor (with line numbers) ──────────────────────────────────────────
 function SqlEditor({ value, onChange, onRun, onRef }) {
-  const lineNumRef  = useRef<any>(null)
+  const lineNumRef = useRef<any>(null)
   const textareaRef = useRef<any>(null)
-  const lineCount   = Math.max(value.split('\n').length, 1)
-  const lines       = useMemo<any>(() => Array.from({ length: lineCount }, (_, i) => i + 1), [lineCount])
+  const lineCount = Math.max(value.split('\n').length, 1)
+  const lines = useMemo<any>(() => Array.from({ length: lineCount }, (_, i) => i + 1), [lineCount])
 
   useEffect(() => { if (textareaRef.current && onRef) onRef(textareaRef.current) }, [onRef])
 
@@ -284,7 +287,7 @@ function ColumnConfigPanel({ columns, colConfig, onChange, onClose }) {
       ) : (
         <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
           {columns.map(col => {
-            const cfg    = colConfig[col] || {}
+            const cfg = colConfig[col] || {}
             const hidden = cfg.visible === false
             return (
               <div key={col} className={`px-4 py-3 transition-opacity ${hidden ? 'opacity-50' : ''}`}>
@@ -341,24 +344,24 @@ function ColumnConfigPanel({ columns, colConfig, onChange, onClose }) {
 
 // ─── Filter Editor ────────────────────────────────────────────────────────────
 const FILTER_TYPES = [
-  { value: 'text',   label: 'Text' },
-  { value: 'date',   label: 'Date Picker' },
+  { value: 'text', label: 'Text' },
+  { value: 'date', label: 'Date Picker' },
   { value: 'number', label: 'Number' },
   { value: 'select', label: 'Dropdown' },
 ]
 
 const FILTER_OPERATORS = [
-  { value: '=',     label: '= equals' },
-  { value: '!=',    label: '≠ not equals' },
-  { value: '>=',    label: '≥ from (date/number)' },
-  { value: '<=',    label: '≤ to (date/number)' },
-  { value: '>',     label: '> greater than' },
-  { value: '<',     label: '< less than' },
+  { value: '=', label: '= equals' },
+  { value: '!=', label: '≠ not equals' },
+  { value: '>=', label: '≥ from (date/number)' },
+  { value: '<=', label: '≤ to (date/number)' },
+  { value: '>', label: '> greater than' },
+  { value: '<', label: '< less than' },
   { value: 'ILIKE', label: '~ contains (text)' },
 ]
 
 function FilterEditor({ filters, onChange }) {
-  const add    = () => onChange([...filters, { name: '', label: '', type: 'text', column: '', operator: '=', required: false, default: '', options: '' }])
+  const add = () => onChange([...filters, { name: '', label: '', type: 'text', column: '', operator: '=', required: false, default: '', options: '' }])
   const remove = (i) => onChange(filters.filter((_, idx) => idx !== i))
   const update = (i, key, val) => {
     const next = [...filters]
@@ -548,61 +551,113 @@ ORDER BY form_name, status`,
   },
 ]
 
+// ─── Header / Footer Designer ────────────────────────────────────────────────
+
+const DEFAULT_HEADER_FOOTER: HeaderFooterConfig = {
+  header: {
+    enabled: true,
+    logo: null,
+    logoPosition: 'left',
+    companyName: '',
+    reportTitle: '',
+    subtitle: '',
+  },
+
+  footer: {
+    enabled: true,
+    left: '',
+    center: '',
+    right: '',
+    showPageNumber: true,
+  },
+}
+
 // ─── Main ReportEditor ────────────────────────────────────────────────────────
 export default function ReportEditor() {
-  const { reportId } = useParams()
-  const isNew        = !reportId || reportId === 'new'
-  const navigate     = useNavigate()
-  const qc           = useQueryClient()
+  const params = useParams()
+  console.log('ALL PARAMS:', params, 'URL:', window.location.pathname)
+  const { reportId } = params
+  const isNew = !reportId || reportId === 'new'
+  const navigate = useNavigate()
+  const qc = useQueryClient()
 
-  const [saveOk,      setSaveOk]     = useState(false)
-  const [form,        setForm]       = useState(EMPTY)
-  const [colConfig,   setColConfig]  = useState<any>({})
-  const [filters,     setFilters]    = useState<any[]>([])
-  const [paramValues, setParamVals]  = useState<any>({})
-  const [result,      setResult]     = useState<any>(null)
-  const [runError,    setRunError]   = useState<any>(null)
-  const [isRunning,   setIsRunning]  = useState(false)
-  const [execMs,      setExecMs]     = useState<any>(null)
-  const [activeTab,   setActiveTab]  = useState('sql')
-  const [editorMode,  setEditorMode] = useState('visual')
-  const [showCfg,     setShowCfg]    = useState(false)
-  const [showBot,     setShowBot]    = useState(false)
-  const [sqlEl,       setSqlEl]      = useState<any>(null)
+  const [saveOk, setSaveOk] = useState(false)
+  const [form, setForm] = useState(EMPTY)
+  const [colConfig, setColConfig] = useState<any>({})
+  const [filters, setFilters] = useState<any[]>([])
+
+  const [headerFooter, setHeaderFooter] =
+    useState<HeaderFooterConfig>(DEFAULT_HEADER_FOOTER)
+
+  const [paramValues, setParamVals] = useState<any>({})
+  const [result, setResult] = useState<any>(null)
+  const [runError, setRunError] = useState<any>(null)
+  const [isRunning, setIsRunning] = useState(false)
+  const [execMs, setExecMs] = useState<any>(null)
+  const [activeTab, setActiveTab] = useState('sql')
+  const [editorMode, setEditorMode] = useState('visual')
+  const [showCfg, setShowCfg] = useState(false)
+  const [showBot, setShowBot] = useState(false)
+  const [sqlEl, setSqlEl] = useState<any>(null)
 
   const toggleCfg = () => setShowCfg(s => { if (!s) setShowBot(false); return !s })
   const toggleBot = () => setShowBot(s => { if (!s) setShowCfg(false); return !s })
 
   const { data: schemaData } = useQuery({
     queryKey: ['report-schema'],
-    queryFn:  reportApi.schema,
+    queryFn: reportApi.schema,
   })
 
   const { data: allModules = [] } = useQuery({
     queryKey: ['modules-all'],
-    queryFn:  adminApi.getAllModules,
+    queryFn: adminApi.getAllModules,
     staleTime: 60_000,
   })
 
   const { data: allRoles = [] } = useQuery({
     queryKey: ['roles-all'],
-    queryFn:  () => client.get('/roles').then(r => r.data),
+    queryFn: () => client.get('/roles').then(r => r.data),
     staleTime: 60_000,
   })
 
   const { data: existing } = useQuery({
     queryKey: ['report', reportId],
-    queryFn:  () => reportApi.get(reportId),
-    enabled:  !isNew,
+    queryFn: () => reportApi.get(reportId),
+    enabled: !isNew,
   })
 
   useEffect(() => {
     if (!existing) return
+
     setForm(existing)
+
     const p = existing.parameters
+
     if (p && typeof p === 'object' && !Array.isArray(p)) {
-      if (p.col_config) setColConfig(p.col_config)
-      if (Array.isArray(p.filters)) setFilters(p.filters)
+      if (p.col_config) {
+        setColConfig(p.col_config)
+      }
+
+      if (Array.isArray(p.filters)) {
+        setFilters(p.filters)
+      }
+
+      if (p.header_footer) {
+        setHeaderFooter({
+          ...DEFAULT_HEADER_FOOTER,
+          ...p.header_footer,
+
+          header: {
+            ...DEFAULT_HEADER_FOOTER.header,
+            ...(p.header_footer.header || {}),
+          },
+
+          footer: {
+            ...DEFAULT_HEADER_FOOTER.footer,
+            ...(p.header_footer.footer || {}),
+          },
+        })
+      }
     }
   }, [existing])
 
@@ -624,9 +679,9 @@ export default function ReportEditor() {
     const t0 = performance.now()
     try {
       const r = await reportApi.preview({
-        sql:    form.sql_query,
+        sql: form.sql_query,
         params: detectedParams.length ? paramValues : {},
-        limit:  1000,
+        limit: 1000,
       })
       setResult(r)
       setExecMs(Math.round(performance.now() - t0))
@@ -659,10 +714,17 @@ export default function ReportEditor() {
   const handleSave = () => {
     if (!form.report_code.trim()) { toast.error('Report code is required'); return }
     if (!form.report_name.trim()) { toast.error('Report name is required'); return }
-    if (!form.sql_query.trim())   { toast.error('SQL query is required'); return }
-    saveMutation.mutate({ ...form, parameters: { col_config: colConfig, filters } })
-  }
+    if (!form.sql_query.trim()) { toast.error('SQL query is required'); return }
+    saveMutation.mutate({
+      ...form,
 
+      parameters: {
+        col_config: colConfig,
+        filters,
+        header_footer: headerFooter,
+      },
+    })
+  }
   return (
     <div className="flex h-full overflow-hidden" style={{ background: '#f4f6fb' }}>
 
@@ -759,8 +821,8 @@ export default function ReportEditor() {
               {saveMutation.isPending
                 ? <><Loader2 className="h-4 w-4 animate-spin" /> Saving…</>
                 : saveOk
-                ? <><CheckCircle className="h-4 w-4" /> Saved!</>
-                : <><Save className="h-4 w-4" /> Save</>}
+                  ? <><CheckCircle className="h-4 w-4" /> Saved!</>
+                  : <><Save className="h-4 w-4" /> Save</>}
             </button>
           </div>
         </div>
@@ -769,7 +831,7 @@ export default function ReportEditor() {
         <div id="re-tab-bar" className="flex flex-shrink-0 items-center justify-between px-4 bg-white"
           style={{ borderBottom: '1px solid #e8eaf0' }}>
           <div className="flex">
-            {[['sql', 'Query Builder'], ['settings', 'Settings']].map(([k, label]) => (
+            {[['sql', 'Query Builder'], ['settings', 'Settings'],].map(([k, label]) => (
               <button key={k} id={k === 'settings' ? 're-settings-tab' : undefined} onClick={() => setActiveTab(k)}
                 className="px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors"
                 style={activeTab === k
@@ -782,25 +844,25 @@ export default function ReportEditor() {
 
           <div className="flex items-center gap-2">
             <TourButton pageKey={isNew ? 'new-report' : 'report-editor'} />
-          {activeTab === 'sql' && (
-            <div className="flex items-center rounded-xl p-0.5 gap-0.5 my-1.5"
-              style={{ background: '#f1f5f9', border: '1px solid #e2e8f0' }}>
-              {[
-                { mode: 'visual', icon: MousePointer2, label: 'Visual' },
-                { mode: 'sql',    icon: Code2,         label: 'SQL' },
-              ].map(({ mode, icon: Icon, label }) => (
-                <button key={mode}
-                  onClick={() => setEditorMode(mode)}
-                  className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg font-semibold transition-all"
-                  style={editorMode === mode
-                    ? { background: '#fff', color: '#6366f1', boxShadow: '0 1px 4px rgba(99,102,241,0.15)' }
-                    : { color: '#94a3b8' }}>
-                  <Icon className="h-3.5 w-3.5" />
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
+            {activeTab === 'sql' && (
+              <div className="flex items-center rounded-xl p-0.5 gap-0.5 my-1.5"
+                style={{ background: '#f1f5f9', border: '1px solid #e2e8f0' }}>
+                {[
+                  { mode: 'visual', icon: MousePointer2, label: 'Visual' },
+                  { mode: 'sql', icon: Code2, label: 'SQL' },
+                ].map(({ mode, icon: Icon, label }) => (
+                  <button key={mode}
+                    onClick={() => setEditorMode(mode)}
+                    className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg font-semibold transition-all"
+                    style={editorMode === mode
+                      ? { background: '#fff', color: '#6366f1', boxShadow: '0 1px 4px rgba(99,102,241,0.15)' }
+                      : { color: '#94a3b8' }}>
+                    <Icon className="h-3.5 w-3.5" />
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
@@ -814,6 +876,8 @@ export default function ReportEditor() {
                 colConfig={colConfig}
                 onColConfigChange={newCfg => setColConfig(newCfg)}
                 initialSql={form.sql_query || null}
+                reportId={reportId}
+                reportName={form.report_name}
               />
             </div>
           ) : (
@@ -864,6 +928,7 @@ export default function ReportEditor() {
                     result={result}
                     colConfig={colConfig}
                     reportName={form.report_name || 'report'}
+                    reportId={reportId}
                     isRunning={isRunning}
                     error={runError}
                   />
@@ -888,7 +953,7 @@ export default function ReportEditor() {
               )}
             </div>
           )
-        ) : (
+        ) : activeTab === 'settings' ? (
           /* Settings tab */
           <div className="flex-1 overflow-y-auto p-6 bg-white">
             <div className="max-w-lg space-y-4">
@@ -978,7 +1043,7 @@ export default function ReportEditor() {
               </div>
             </div>
           </div>
-        )}
+        ) : null}
       </div>
     </div>
   )

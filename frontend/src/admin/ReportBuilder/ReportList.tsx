@@ -1,21 +1,23 @@
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useEffect, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import {
   Plus, Play, Edit2, Trash2, Download, BarChart2, Table2,
   Layers, Activity, PieChart, TrendingUp, Search, X,
-  Loader2, FileBarChart2,
+  Loader2, FileBarChart2, FileText, ChevronDown, Check,
 } from 'lucide-react'
 import { reportApi } from '../../core/api/reportApi'
 import { toast } from 'sonner'
 import TourButton from '../TourButton'
+import client from '../../core/api/client'
+
 
 const TYPE_CONFIG = {
-  TABLE: { label: 'Table',  icon: Table2,       bg: 'rgba(249,115,22,0.1)',  icon_color: '#f97316', border: 'rgba(249,115,22,0.2)' },
-  BAR:   { label: 'Bar',    icon: BarChart2,     bg: 'rgba(59,130,246,0.1)',  icon_color: '#3b82f6', border: 'rgba(59,130,246,0.2)' },
-  LINE:  { label: 'Line',   icon: Activity,      bg: 'rgba(16,185,129,0.1)', icon_color: '#10b981', border: 'rgba(16,185,129,0.2)' },
-  PIE:   { label: 'Pie',    icon: PieChart,      bg: 'rgba(139,92,246,0.1)',  icon_color: '#8b5cf6', border: 'rgba(139,92,246,0.2)' },
-  CARD:  { label: 'Card',   icon: TrendingUp,    bg: 'rgba(245,158,11,0.1)',  icon_color: '#f59e0b', border: 'rgba(245,158,11,0.2)' },
+  TABLE: { label: 'Table', icon: Table2, bg: 'rgba(249,115,22,0.1)', icon_color: '#f97316', border: 'rgba(249,115,22,0.2)' },
+  BAR: { label: 'Bar', icon: BarChart2, bg: 'rgba(59,130,246,0.1)', icon_color: '#3b82f6', border: 'rgba(59,130,246,0.2)' },
+  LINE: { label: 'Line', icon: Activity, bg: 'rgba(16,185,129,0.1)', icon_color: '#10b981', border: 'rgba(16,185,129,0.2)' },
+  PIE: { label: 'Pie', icon: PieChart, bg: 'rgba(139,92,246,0.1)', icon_color: '#8b5cf6', border: 'rgba(139,92,246,0.2)' },
+  CARD: { label: 'Card', icon: TrendingUp, bg: 'rgba(245,158,11,0.1)', icon_color: '#f59e0b', border: 'rgba(245,158,11,0.2)' },
 }
 const DEFAULT_TYPE = TYPE_CONFIG.TABLE
 
@@ -69,6 +71,25 @@ function ReportCard({ report, onRun, onEdit, onDelete }) {
   const tc = TYPE_CONFIG[report.chart_type] || DEFAULT_TYPE
   const Icon = tc.icon
 
+  const handleExport = async () => {
+    try {
+      const response = await client.get(`/reports/${report.id}/export`, {
+        params: { format: 'pdf' },
+        responseType: 'blob',
+      })
+      const blob = new Blob([response.data], { type: String(response.headers['content-type'] || 'application/pdf') })
+      const url = window.URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `${report.report_name}.pdf`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.URL.revokeObjectURL(url)
+    } catch (e) {
+      alert('Export failed. Please try again.')
+    }
+  }
   return (
     <div
       className="rounded-2xl transition-all duration-200 flex flex-col"
@@ -136,16 +157,15 @@ function ReportCard({ report, onRun, onEdit, onDelete }) {
           <Edit2 className="h-3.5 w-3.5" />
         </button>
         {report.export_allowed && (
-          <a
-            href={reportApi.exportUrl(report.id)}
-            target="_blank" rel="noopener noreferrer"
+          <button
+            onClick={handleExport}
             className="p-2 rounded-xl transition-all"
             style={{ color: '#10b981', background: 'rgba(16,185,129,0.08)', border: '1px solid rgba(16,185,129,0.15)' }}
             onMouseEnter={e => e.currentTarget.style.background = 'rgba(16,185,129,0.15)'}
             onMouseLeave={e => e.currentTarget.style.background = 'rgba(16,185,129,0.08)'}
             title="Export CSV">
             <Download className="h-3.5 w-3.5" />
-          </a>
+          </button>
         )}
         <button
           onClick={() => onDelete(report)}
@@ -168,10 +188,35 @@ const CHART_FILTERS = ['ALL', 'TABLE', 'BAR', 'LINE', 'PIE', 'CARD']
 export default function ReportList() {
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const [search,       setSearch]       = useState('')
-  const [typeFilter,   setTypeFilter]   = useState('ALL')
+  const [search, setSearch] = useState('')
+  const [typeFilter, setTypeFilter] = useState('ALL')
   const [deleteTarget, setDeleteTarget] = useState<any>(null)
-  const [deleting,     setDeleting]     = useState(false)
+  const [deleting, setDeleting] = useState(false)
+
+  const [showTemplateMenu, setShowTemplateMenu] = useState(false)
+  const [templates, setTemplates] = useState<any[]>([])
+  const templateMenuRef = useRef<any>(null)
+
+  const loadTemplates = () => {
+    client.get('/report-header-footer').then(res => setTemplates(res.data))
+  }
+
+  useEffect(() => {
+    if (showTemplateMenu) loadTemplates()
+  }, [showTemplateMenu])
+
+  useEffect(() => {
+    if (!showTemplateMenu) return
+    const h = (e) => { if (!templateMenuRef.current?.contains(e.target)) setShowTemplateMenu(false) }
+    document.addEventListener('mousedown', h)
+    return () => document.removeEventListener('mousedown', h)
+  }, [showTemplateMenu])
+
+  const handleQuickSwitch = async (id) => {
+    await client.put(`/report-header-footer/${id}/set-primary`)
+    loadTemplates()
+    setShowTemplateMenu(false)
+  }
 
   const { data: reports = [], isLoading } = useQuery({
     queryKey: ['reports'],
@@ -245,6 +290,47 @@ export default function ReportList() {
               <Layers className="h-4 w-4" />
               Manage Views
             </button>
+            <div className="relative flex items-stretch" ref={templateMenuRef}>
+              <button
+                onClick={() => navigate('/admin/reports/header-footer')}
+                className="flex items-center gap-1.5 text-sm font-semibold pl-3 pr-2 py-2.5 rounded-l-xl transition-all"
+                style={{ color: '#0891b2', background: 'rgba(8,145,178,0.08)', border: '1px solid rgba(8,145,178,0.2)', borderRight: 'none' }}
+                onMouseEnter={e => e.currentTarget.style.background = 'rgba(8,145,178,0.15)'}
+                onMouseLeave={e => e.currentTarget.style.background = 'rgba(8,145,178,0.08)'}>
+                <FileText className="h-4 w-4" />
+                Header & Footer
+              </button>
+              <button
+                onClick={() => setShowTemplateMenu(s => !s)}
+                className="flex items-center px-1.5 rounded-r-xl transition-all"
+                style={{ color: '#0891b2', background: 'rgba(8,145,178,0.08)', border: '1px solid rgba(8,145,178,0.2)' }}
+                onMouseEnter={e => e.currentTarget.style.background = 'rgba(8,145,178,0.15)'}
+                onMouseLeave={e => e.currentTarget.style.background = 'rgba(8,145,178,0.08)'}>
+                <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showTemplateMenu ? 'rotate-180' : ''}`} />
+              </button>
+
+              {showTemplateMenu && (
+                <div className="absolute top-full left-0 mt-1 z-30 w-64 bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden">
+                  <div className="px-3 py-2 border-b border-slate-100 bg-slate-50">
+                    <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Switch Primary Template</p>
+                  </div>
+                  <div className="max-h-64 overflow-y-auto">
+                    {templates.map(t => (
+                      <button
+                        key={t.id}
+                        onClick={() => handleQuickSwitch(t.id)}
+                        className="w-full flex items-center justify-between px-3 py-2 text-xs text-left hover:bg-slate-50 transition-colors">
+                        <span className={t.is_primary ? 'font-semibold text-cyan-700' : 'text-slate-600'}>{t.name}</span>
+                        {t.is_primary && <Check className="h-3.5 w-3.5 text-cyan-600" />}
+                      </button>
+                    ))}
+                    {!templates.length && (
+                      <p className="px-3 py-3 text-xs text-slate-400 text-center">No templates yet</p>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
             <button
               id="rb-new-btn"
               onClick={() => navigate('/admin/reports/new')}
@@ -282,22 +368,22 @@ export default function ReportList() {
               )}
             </div>
             <div id="rb-type-filter" className="flex items-center gap-1.5 flex-wrap">
-            {CHART_FILTERS.map(f => {
-              const tc = f !== 'ALL' ? TYPE_CONFIG[f] : null
-              return (
-                <button
-                  key={f}
-                  onClick={() => setTypeFilter(f)}
-                  className="px-3 py-1.5 text-xs font-semibold rounded-xl transition-all"
-                  style={typeFilter === f
-                    ? tc
-                      ? { background: tc.bg, color: tc.icon_color, border: `1px solid ${tc.border}` }
-                      : { background: 'rgba(249,115,22,0.1)', color: '#f97316', border: '1px solid rgba(249,115,22,0.25)' }
-                    : { background: '#f1f5f9', color: '#64748b', border: '1px solid transparent' }}>
-                  {f === 'ALL' ? 'All' : (TYPE_CONFIG[f]?.label || f)}
-                </button>
-              )
-            })}
+              {CHART_FILTERS.map(f => {
+                const tc = f !== 'ALL' ? TYPE_CONFIG[f] : null
+                return (
+                  <button
+                    key={f}
+                    onClick={() => setTypeFilter(f)}
+                    className="px-3 py-1.5 text-xs font-semibold rounded-xl transition-all"
+                    style={typeFilter === f
+                      ? tc
+                        ? { background: tc.bg, color: tc.icon_color, border: `1px solid ${tc.border}` }
+                        : { background: 'rgba(249,115,22,0.1)', color: '#f97316', border: '1px solid rgba(249,115,22,0.25)' }
+                      : { background: '#f1f5f9', color: '#64748b', border: '1px solid transparent' }}>
+                    {f === 'ALL' ? 'All' : (TYPE_CONFIG[f]?.label || f)}
+                  </button>
+                )
+              })}
             </div>
           </div>
         )}

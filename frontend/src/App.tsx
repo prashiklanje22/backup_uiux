@@ -5,8 +5,9 @@ import { Toaster } from 'sonner'
 import {
   Table2, GitBranch, BarChart2, Plug, Database, Box,
   BookOpen, Layers, KeyRound, ShieldCheck, Wrench, PanelTop, FileText,
-  List, Code2, Zap, Sparkles, FileCode2, ChevronRight, Hash, HardDrive, Lock,
+  List, Code2, Zap, Sparkles, FileCode2, ChevronRight, Hash, HardDrive,
 } from 'lucide-react'
+import HeaderFooterTemplate from './admin/ReportBuilder/HeaderFooterTemplate'
 
 // Layout
 import AppShell   from './core/layout/AppShell'
@@ -14,8 +15,6 @@ import AdminShell from './admin/AdminShell'
 
 // Auth
 import LoginPage from './core/auth/LoginPage'
-import OidcCallbackPage from './core/auth/OidcCallbackPage'
-import SecuritySettings from './core/auth/SecuritySettings'
 
 // Main pages
 import Dashboard from './pages/Dashboard'
@@ -151,7 +150,6 @@ const ADMIN_MODULES = [
     items: [
       { href: '/admin/access',    icon: KeyRound,    color: '#ef4444', title: 'Access Control', desc: 'Users, roles and form-level permissions in one place',          toolCode: 'ACCESS_CONTROL' },
       { href: '/admin/platform',  icon: ShieldCheck, color: '#7c3aed', title: 'Platform',       desc: 'Manage entities, entity admins and developer tool access' },
-      { href: '/admin/security',  icon: Lock,        color: '#0ea5e9', title: 'Security',       desc: 'Set up two-factor authentication for your account' },
     ],
   },
   {
@@ -259,7 +257,6 @@ export default function App() {
         <Routes>
           {/* Public */}
           <Route path="/login" element={<LoginPage />} />
-          <Route path="/oidc/callback" element={<OidcCallbackPage />} />
 
           {/* ── Admin ─────────────────────────────────────────────────────── */}
           <Route
@@ -297,6 +294,7 @@ export default function App() {
             <Route path="permissions"  element={<Navigate to="/admin/access" replace />} />
             <Route path="reports"             element={<ReportList />} />
             <Route path="reports/views"       element={<ViewManager />} />
+            <Route path="reports/header-footer" element={<HeaderFooterTemplate />} />
             <Route path="reports/new"         element={<ReportEditor />} />
             <Route path="reports/:reportId"      element={<ReportEditor />} />
             <Route path="reports/:reportId/run"  element={<ReportRunner />} />
@@ -320,7 +318,6 @@ export default function App() {
             <Route path="audit-trail"     element={<AuditTrailAdmin />} />
             <Route path="deploy"          element={<DeployPage />} />
             <Route path="platform"        element={<PlatformAdmin />} />
-            <Route path="security"        element={<SecuritySettings />} />
             <Route path="notifications"   element={<NotificationsAdmin />} />
             <Route path="esign"           element={<ESignSettings />} />
           </Route>

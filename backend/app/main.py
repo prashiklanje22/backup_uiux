@@ -8,8 +8,10 @@ from contextlib import asynccontextmanager
 from app.core.config import settings
 from app.core.database import create_tables
 import app.hooks  # noqa: F401 — loads all form save hooks
+from app.routers.report_header_footer_router import router as report_header_footer_router
 
-
+# Export router
+from app.routers.export_router import router as export_router
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Observability — OpenTelemetry via vg_telemetry (all config from .env → settings).
@@ -705,6 +707,9 @@ app = FastAPI(
     version=settings.APP_VERSION,
     lifespan=lifespan,
 )
+
+app.include_router(export_router)
+app.include_router(report_header_footer_router)
 
 # CORS — allow all origins for dev (restrict in production via .env)
 origins = ["*"] if settings.ALLOWED_ORIGINS == "*" else settings.ALLOWED_ORIGINS.split(",")

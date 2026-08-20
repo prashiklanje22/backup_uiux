@@ -81,6 +81,7 @@ const EMPTY = {
   scope_entity_id: '',
   scope_branch_id: '',
   target_column: '',
+  series_mode: 'SEQUENCE',
   is_active: true,
   series_status: 'ACTIVE',
 }
@@ -92,9 +93,11 @@ function Skeleton({ className = '' }) {
 }
 
 function buildPreview(f) {
+  const pad = String(f.start_from || 1).padStart(f.zero_padding || 5, '0')
+  // MAX+1 writes the raw padded integer only (no prefix / period / custom segment).
+  if ((f.series_mode || 'SEQUENCE').toUpperCase() === 'MAX_PLUS_ONE') return pad
   if (!f.prefix) return ''
   const sep = f.separator ?? '/'
-  const pad = String(f.start_from || 1).padStart(f.zero_padding || 5, '0')
   const now = new Date()
   let period = ''
   if (f.include_period_in_no && f.reset_period !== 'NEVER') {
@@ -659,6 +662,7 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
         scope_entity_id:      editing.scope_entity_id || '',
         scope_branch_id:      editing.scope_branch_id || '',
         target_column:        editing.target_column || '',
+        series_mode:          (editing.series_mode || 'SEQUENCE').toUpperCase(),
         is_active:            editing.is_active,
         series_status:        editing.series_status || (editing.is_active ? 'ACTIVE' : 'INACTIVE'),
       })
@@ -692,14 +696,25 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
     if (isSuperAdmin && !isEdit && !form.tenant_id) return setErr('Please select a tenant')
     if (!form.form_code) return setErr('Please select a form')
     if (!form.series_name?.trim()) return setErr('Series Name is required')
-    if (!form.prefix.trim()) return setErr('Prefix is required')
-    if (form.prefix.trim().length > 3) return setErr('Prefix must be at most 3 characters')
-    if (!form.reset_period) return setErr('Reset period is required')
+    const isMaxPlusOne = (form.series_mode || 'SEQUENCE').toUpperCase() === 'MAX_PLUS_ONE'
+    // MAX+1 has no prefix — target column stores the raw padded integer only.
+    if (!isMaxPlusOne) {
+      if (!form.prefix.trim()) return setErr('Prefix is required')
+      if (form.prefix.trim().length > 3) return setErr('Prefix must be at most 3 characters')
+      if (!form.reset_period) return setErr('Reset period is required')
+    }
+    if (isMaxPlusOne && !form.target_column) return setErr('Target column is required for MAX + 1 mode')
     saveMut.mutate({
       ...form,
+      series_mode:           isMaxPlusOne ? 'MAX_PLUS_ONE' : 'SEQUENCE',
       form_code:             form.form_code,
       series_name:           form.series_name.trim(),
-      prefix:                form.prefix.trim(),
+      // In MAX+1 mode the backend forces reset_period=NEVER, but Pydantic still
+      // needs a non-empty prefix (validator requires at least 1 char). We send a
+      // placeholder — it is never emitted into the number.
+      prefix:                (form.prefix?.trim() || (isMaxPlusOne ? 'X' : '')),
+      reset_period:          isMaxPlusOne ? 'NEVER' : form.reset_period,
+      include_period_in_no:  isMaxPlusOne ? false : form.include_period_in_no,
       target_column:         form.target_column || null,
       custom_field_code:     form.custom_field_code || null,
       custom_field_position: form.custom_field_code ? form.custom_field_position : null,
@@ -882,7 +897,37 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
               <p className="text-[11px] text-slate-400 mt-1">Friendly name shown in the Form Designer series dropdown</p>
             </div>
 
-            {/* Prefix */}
+            {/* Series Mode */}
+            <div className="col-span-2">
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                Mode <span className="text-red-400">*</span>
+              </label>
+              <SearchableSelect
+                value={form.series_mode || 'SEQUENCE'}
+                onChange={v => {
+                  set('series_mode', v)
+                  if (v === 'MAX_PLUS_ONE') {
+                    // MAX+1 has no period concept — force NEVER and hide period fields.
+                    set('reset_period', 'NEVER')
+                    set('include_period_in_no', false)
+                  }
+                }}
+                options={[
+                  { value: 'SEQUENCE',     label: 'Sequence (PostgreSQL counter — atomic, gapless within period)' },
+                  { value: 'MAX_PLUS_ONE', label: 'MAX + 1 (read highest existing value and add 1 — race-safe via advisory lock)' },
+                ]}
+                disabled={disabled('series_mode')}
+                searchable={false}
+              />
+              <p className="text-[11px] text-slate-400 mt-1">
+                {form.series_mode === 'MAX_PLUS_ONE'
+                  ? 'MAX + 1: bucketed by Referenced Column when set. Rolled-back saves don\'t burn numbers. Target column must be numeric-only — prefix/suffix/period are disabled in this mode.'
+                  : 'Sequence: PG sequence per (series, period, bucket). Never yields duplicates; failed saves leave gaps.'}
+              </p>
+            </div>
+
+            {/* Prefix — hidden in MAX+1 mode (target column stores raw padded integer) */}
+            {form.series_mode !== 'MAX_PLUS_ONE' && (
             <div>
               <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
                 Prefix <span className="text-red-400">*</span>
@@ -898,6 +943,7 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
                 className="input w-full font-mono font-bold tracking-widest"
               />
             </div>
+            )}
 
             {/* Separator */}
             <div>
@@ -941,7 +987,8 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
               <p className="text-[11px] text-slate-400 mt-1">First number in the sequence (e.g. 1000)</p>
             </div>
 
-            {/* Reset period */}
+            {/* Reset period — hidden in MAX+1 mode (bucketing is done by Referenced Column) */}
+            {form.series_mode !== 'MAX_PLUS_ONE' && (
             <div>
               <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
                 Reset Period <span className="text-red-400">*</span>
@@ -954,8 +1001,10 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
                 searchable={false}
               />
             </div>
+            )}
 
-            {/* FY Start Month */}
+            {/* FY Start Month — hidden in MAX+1 mode */}
+            {form.series_mode !== 'MAX_PLUS_ONE' && (
             <div>
               <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">FY Start Month</label>
               <input
@@ -968,9 +1017,10 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
               />
               <p className="text-[11px] text-slate-400 mt-1">1 = Jan, 4 = Apr (India standard)</p>
             </div>
+            )}
 
             {/* Monthly reset day — only when reset period is Monthly */}
-            {form.reset_period === 'MONTHLY' && (
+            {form.series_mode !== 'MAX_PLUS_ONE' && form.reset_period === 'MONTHLY' && (
               <div>
                 <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Reset Day (of month)</label>
                 <input
@@ -985,7 +1035,8 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
               </div>
             )}
 
-            {/* Period format */}
+            {/* Period format — hidden in MAX+1 mode */}
+            {form.series_mode !== 'MAX_PLUS_ONE' && (
             <div>
               <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Period Format</label>
               <SearchableSelect
@@ -996,8 +1047,10 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
                 searchable={false}
               />
             </div>
+            )}
 
-            {/* Include period toggle */}
+            {/* Include period toggle — hidden in MAX+1 mode */}
+            {form.series_mode !== 'MAX_PLUS_ONE' && (
             <div className="flex items-center">
               <label className="flex items-center gap-3 cursor-pointer select-none">
                 <div
@@ -1009,6 +1062,7 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
                 <span className="text-sm text-slate-700">Include period in number</span>
               </label>
             </div>
+            )}
 
             {/* Scope */}
             <div>
@@ -1075,8 +1129,8 @@ function SeriesModal({ editing, tCodes, forms, modules, onClose, onSaved }) {
               </div>
             )}
 
-            {/* Position — only when a custom field is chosen */}
-            {form.custom_field_code && (
+            {/* Position — only when a custom field is chosen and not MAX+1 (which doesn't compose) */}
+            {form.custom_field_code && form.series_mode !== 'MAX_PLUS_ONE' && (
               <div>
                 <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
                   Custom Field Position

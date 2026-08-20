@@ -384,6 +384,7 @@ ON CONFLICT DO NOTHING""",
             "ALTER TABLE doc_series ADD COLUMN IF NOT EXISTS custom_field_position VARCHAR(20)",
             "ALTER TABLE doc_series ADD COLUMN IF NOT EXISTS series_name VARCHAR(100)",
             "ALTER TABLE doc_series ADD COLUMN IF NOT EXISTS custom_field_ref_column VARCHAR(50)",
+            "ALTER TABLE doc_series ADD COLUMN IF NOT EXISTS series_mode VARCHAR(20) NOT NULL DEFAULT 'SEQUENCE'",
             # HEAD_LINES: head columns whose values are copied onto each line row
             "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS link_columns JSONB",
             # BATCH_GRID: single self-referencing batch+lines form config

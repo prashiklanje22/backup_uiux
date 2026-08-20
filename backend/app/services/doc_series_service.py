@@ -350,6 +350,58 @@ async def _resolve_custom_value(db: AsyncSession, series, record, form_code: str
     return str(raw)
 
 
+async def _max_plus_one(db: AsyncSession, series, record, form_code: str, custom_val) -> "int | None":
+    """MAX+1 numbering: read the highest existing value in the series' target column
+    from the form's physical table (scoped to the current bucket if a ref column is set)
+    and return that value + 1 — floored at series.start_from. Race-safe within the
+    calling transaction via pg_advisory_xact_lock keyed by (series_id, bucket)."""
+    tbl_row = (await db.execute(
+        text("SELECT source_tables FROM cfg_gen_tables WHERE table_code = :t"),
+        {"t": form_code},
+    )).mappings().first()
+    if not tbl_row or not tbl_row["source_tables"]:
+        return None
+    db_table = tbl_row["source_tables"][0]
+    if not _safe_ident(db_table):
+        return None
+
+    target_column = series.target_column or DEFAULT_TARGET_COLUMN
+    if not _safe_ident(target_column):
+        return None
+
+    # Advisory transaction lock — serializes concurrent inserts in the same bucket
+    # without touching the physical table. Released automatically at COMMIT/ROLLBACK.
+    bucket = _sanitize_bucket(custom_val) if custom_val is not None else "GLOBAL"
+    lock_key = f"docseries:{series.id}:{bucket}"
+    await db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": lock_key})
+
+    # Bucket scope: when the series has a Referenced Column, MAX is computed within
+    # the rows that share the same custom-field value as the incoming record.
+    where_sql = "TRUE"
+    params: dict = {}
+    cfc = getattr(series, "custom_field_code", None)
+    if cfc and _safe_ident(cfc) and hasattr(record, cfc):
+        raw = getattr(record, cfc, None)
+        if raw not in (None, ""):
+            where_sql = f'"{cfc}" = :v'
+            params["v"] = raw
+
+    # NULLIF handles legacy empty strings; ::bigint fails loudly if the column is polluted.
+    q = text(
+        f'SELECT COALESCE(MAX(NULLIF("{target_column}", \'\')::bigint), 0) '
+        f'FROM {db_table} WHERE {where_sql}'
+    )
+    try:
+        current_max = int((await db.execute(q, params)).scalar_one() or 0)
+    except Exception as e:
+        raise RuntimeError(
+            f"MAX+1 requires a numeric target column. Column '{target_column}' on "
+            f"'{db_table}' contains non-numeric data: {e}"
+        )
+
+    return max(current_max, (series.start_from or 1) - 1) + 1
+
+
 async def apply_record_number(db: AsyncSession, record, form_code: str, user) -> bool:
     """
     Resolve the configured series for this form+user scope, generate the next number,
@@ -428,16 +480,30 @@ async def apply_record_number(db: AsyncSession, record, form_code: str, user) ->
     # distinct value (e.g. each office) gets its own running number from 1.
     custom_val = await _resolve_custom_value(db, series, record, form_code)
 
-    period_key = _compute_period_key(series.reset_period, series.fy_start_month, today, getattr(series, "reset_day", 1))
-    if custom_val:
-        period_key = f"{period_key}__{_sanitize_bucket(custom_val)}"[:80]
-    seq_name   = await _get_or_create_sequence(db, series.id, period_key, series.start_from)
+    mode = (getattr(series, "series_mode", None) or "SEQUENCE").upper()
+    if mode == "MAX_PLUS_ONE":
+        # MAX+1 path — reads highest existing value on the form's physical table,
+        # advisory-locked per bucket. No PG sequence, no counter row.
+        next_val = await _max_plus_one(db, series, record, form_code, custom_val)
+        if next_val is None:
+            return False
+        # v1: MAX+1 stores the raw padded integer only — prefix/suffix/date-token/
+        # custom-field segment are intentionally NOT composed, because we need to
+        # MAX-cast the column back to bigint on the next call. The admin UI hides
+        # those fields when this mode is selected.
+        number = str(next_val).zfill(series.zero_padding)
+    else:
+        # SEQUENCE path (default, existing behaviour)
+        period_key = _compute_period_key(series.reset_period, series.fy_start_month, today, getattr(series, "reset_day", 1))
+        if custom_val:
+            period_key = f"{period_key}__{_sanitize_bucket(custom_val)}"[:80]
+        seq_name   = await _get_or_create_sequence(db, series.id, period_key, series.start_from)
 
-    result   = await db.execute(text(f'SELECT NEXTVAL(\'"{seq_name}"\')'))
-    next_val: int = result.scalar()
-    padded   = str(next_val).zfill(series.zero_padding)
+        result   = await db.execute(text(f'SELECT NEXTVAL(\'"{seq_name}"\')'))
+        next_val: int = result.scalar()
+        padded   = str(next_val).zfill(series.zero_padding)
 
-    number = _compose_number(series, padded, today, custom_val)
+        number = _compose_number(series, padded, today, custom_val)
 
     try:
         setattr(record, target_column, number)

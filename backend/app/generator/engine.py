@@ -375,16 +375,20 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
     except Exception:
         system_columns_present = []
 
-    # BATCH_GRID line-sourcing (config-driven "load lines from a source form")
+    # BATCH_GRID line-sourcing (config-driven "load lines from a form or a table")
     _batch_line_source = (getattr(table, 'batch_config', None) or {}).get('line_source')
     _line_source_table = None
-    if _batch_line_source and _batch_line_source.get('source_form'):
-        _srow = (await db.execute(
-            select(CfgGenTable).where(CfgGenTable.table_code == _batch_line_source['source_form'])
-        )).scalar_one_or_none()
-        if _srow:
-            _st = getattr(_srow, 'source_tables', None) or []
-            _line_source_table = _st[0] if _st else f"form_{_batch_line_source['source_form']}"
+    if _batch_line_source:
+        _ls_type = (_batch_line_source.get('source_type') or 'FORM').upper()
+        if _ls_type == 'TABLE' and _batch_line_source.get('source_table'):
+            _line_source_table = _batch_line_source['source_table']
+        elif _batch_line_source.get('source_form'):
+            _srow = (await db.execute(
+                select(CfgGenTable).where(CfgGenTable.table_code == _batch_line_source['source_form'])
+            )).scalar_one_or_none()
+            if _srow:
+                _st = getattr(_srow, 'source_tables', None) or []
+                _line_source_table = _st[0] if _st else f"form_{_batch_line_source['source_form']}"
 
     ctx = {
         "system_columns_present": system_columns_present,
@@ -477,12 +481,19 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
         # Toolbar toggles (default ON) — admin can hide the Bulk Add button / Status filter
         "batch_show_bulk_add":     bool((getattr(table, 'batch_config', None) or {}).get('show_bulk_add', True)),
         "batch_show_status_filter": bool((getattr(table, 'batch_config', None) or {}).get('show_status_filter', True)),
+        # Load Lines button (seed from configured line_source). Default TRUE to
+        # preserve historical behaviour; admin can hide it per-form for cases
+        # where line_source is defined but manual entry is the intended flow.
+        "batch_show_load_lines":   bool((getattr(table, 'batch_config', None) or {}).get('show_load_lines', True)),
         # Line column codes that render as filters on the lines grid (head or line cols)
         "batch_line_filters":   (getattr(table, 'batch_config', None) or {}).get('line_filter_fields') or [],
         # Per-head-column section override (editable post-creation without touching columns)
         "batch_head_sections":  (getattr(table, 'batch_config', None) or {}).get('head_sections') or {},
         # Ordered list of line column codes shown in the lines grid (empty = auto: first 6)
         "batch_line_grid":      (getattr(table, 'batch_config', None) or {}).get('line_grid_fields') or [],
+        # Add-line UX: MODAL (dialog) | INLINE (editable row appended in the grid).
+        # Applies to BATCH_GRID (its lines) and HEAD_LINES (each child collection).
+        "line_entry_mode":      ((getattr(table, 'line_entry_mode', None) or 'MODAL') or 'MODAL').upper(),
         "source_table_groups":  source_table_groups if is_table_source else [],
         # WIZARD/TABBED multi-table + save mode
         "step_table_map":    step_table_map,

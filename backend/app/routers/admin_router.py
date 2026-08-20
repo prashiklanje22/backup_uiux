@@ -44,6 +44,7 @@ class TableCreate(BaseModel):
     lines_table_code:  Optional[str]  = None        # used when form_type=HEAD_LINES
     link_columns:      Optional[list] = None        # HEAD_LINES: head columns copied onto each line
     batch_config:      Optional[dict] = None        # BATCH_GRID: batch+lines single-table config
+    line_entry_mode:   Optional[str]  = None        # BATCH_GRID / HEAD_LINES: 'MODAL' (default) | 'INLINE'
     child_collections: Optional[list] = None        # HEAD_LINES: N child collections + nested sub-tables
     base_table_code:   Optional[str]  = None        # used when form_type=VARIANT
     fixed_filters:     Optional[dict] = None        # used when form_type=VARIANT e.g. {"transaction_type": "RECEIPT"}
@@ -307,13 +308,16 @@ async def get_source_tables(
     db: AsyncSession = Depends(get_db),
     user=Depends(get_current_user),
 ):
-    """Return all tb_ tables with columns (from information_schema) for table-source form building."""
+    """Return all non-cfg_ tables with columns (from information_schema) for table-source form building
+    (form tables `tb_*`, master tables, and any relational tables — everything except platform config tables)."""
     from sqlalchemy import text
     result = await db.execute(text("""
         SELECT c.table_name, c.column_name, c.data_type, c.is_nullable, c.column_default
         FROM information_schema.columns c
+        JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name
         WHERE c.table_schema = 'public'
-          AND c.table_name LIKE 'tb\\_%%'
+          AND t.table_type = 'BASE TABLE'
+          AND c.table_name NOT LIKE 'cfg\\_%%'
           AND c.column_name NOT IN (
               'id','tenant_id','entity_id','branch_id',
               'is_active','created_at','updated_at','created_by','updated_by',
@@ -1145,6 +1149,7 @@ def _table_to_dict(t: CfgGenTable) -> dict:
         "section_config":    getattr(t, 'section_config',    None) or {},
         "link_columns":      getattr(t, 'link_columns',      None) or [],
         "batch_config":      getattr(t, 'batch_config',      None) or {},
+        "line_entry_mode":   (getattr(t, 'line_entry_mode',   None) or 'MODAL').upper(),
         "child_collections": getattr(t, 'child_collections', None) or [],
         "list_row_density":  getattr(t, 'list_row_density',  'normal'),
         # Phase 3 & 4

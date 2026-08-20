@@ -385,6 +385,9 @@ async def run_migrations():
         # Widened once, so admins can enter translations once at the library
         # level and every form that references the field inherits them.
         "ALTER TABLE cfg_field_library ALTER COLUMN field_label TYPE TEXT USING field_label::text",
+        # Line-having forms (BATCH_GRID, HEAD_LINES): add-line UX picker.
+        # MODAL = dialog (default, preserves old behaviour) | INLINE = editable row
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS line_entry_mode VARCHAR(10) DEFAULT 'MODAL'",
         # ── i18n: translation memory — deployment-wide reuse of admin/AI
         # translations. Every /admin/ai/translate result is upserted here so
         # the next time the same English text is translated to the same

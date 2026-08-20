@@ -898,7 +898,11 @@ async def bg_create_line(
 ):
     M = _model()
     cols = M.__table__.columns.keys()
-    data = {k: v for k, v in payload.items() if k in cols}
+    # Never trust the client for server-managed columns — including these here
+    # is how `created_at` used to arrive as an ISO string and crash asyncpg's
+    # timestamp encoder. _stamp_sys sets them freshly below.
+    _SERVER_MANAGED = {'id', 'created_at', 'updated_at', 'created_by', 'updated_by'}
+    data = {k: v for k, v in payload.items() if k in cols and k not in _SERVER_MANAGED}
     data["parent_id"] = head_id
     data.setdefault("status", "DRAFT")
     _bg_stamp_scope(data, user)
@@ -989,17 +993,26 @@ async def bg_seed_from_source(
             raise HTTPException(400, f"Head field '{m.get('head_field')}' is empty — fill it before loading lines")
         conds.append(f'"{m["source_col"]}" = :p{i}')
         params[f"p{i}"] = hv
-    scope = (_LS.get("source_scope") or "LINES").upper()
-    if scope == "LINES":
-        conds.append("parent_id IS NOT NULL")
-    elif scope == "HEADS":
-        conds.append("parent_id IS NULL")
+    _src_type = (_LS.get("source_type") or "FORM").upper()
+    # FORM sources are cfg_gen_tables (head+lines in one physical table with parent_id);
+    # TABLE sources are raw physical tables that don't have a parent_id column.
+    if _src_type == "FORM":
+        scope = (_LS.get("source_scope") or "LINES").upper()
+        if scope == "LINES":
+            conds.append("parent_id IS NOT NULL")
+        elif scope == "HEADS":
+            conds.append("parent_id IS NULL")
     if _LS.get("source_filter"):
         conds.append("(" + _LS["source_filter"] + ")")
     where = " AND ".join(conds) if conds else "TRUE"
     src_rows = (await db.execute(_text(f"SELECT * FROM {_LS_TABLE} WHERE {where}"), params)).mappings().all()
 
-    seed_map = _LS.get("seed_columns", {})              # {source_col: target_col}
+    # seed_columns may be persisted as {source_col: target_col} or as a list of {source_col, target_col}
+    _seed_raw = _LS.get("seed_columns") or {}
+    if isinstance(_seed_raw, list):
+        seed_map = {r.get("source_col"): r.get("target_col") for r in _seed_raw if r.get("source_col") and r.get("target_col")}
+    else:
+        seed_map = _seed_raw                            # {source_col: target_col}
     dedup = [t for t in seed_map.values() if t in cols]
     existing = set()
     if dedup:

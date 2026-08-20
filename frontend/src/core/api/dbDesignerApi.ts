@@ -34,6 +34,13 @@ export const dbDesignerApi = {
   createView:       (payload)       => client.post(`${base}/views`, payload).then(r => r.data),
   dropView:         (name)          => client.delete(`${base}/views/${name}`).then(r => r.data),
 
+  // Triggers
+  listTriggers:         ()                                => client.get(`${base}/triggers`).then(r => r.data),
+  getTrigger:           (name, table)                     => client.get(`${base}/triggers/${name}`, { params: { table } }).then(r => r.data),
+  createTrigger:        (payload)                         => client.post(`${base}/triggers`, payload).then(r => r.data),
+  dropTrigger:          (name, table, dropFunction=false) => client.delete(`${base}/triggers/${name}`, { params: { table, drop_function: dropFunction } }).then(r => r.data),
+  listTriggerFunctions: ()                                => client.get(`${base}/trigger-functions`).then(r => r.data),
+
   // Available tables for ERD / joins
   availableTables:  ()              => client.get(`${base}/available-tables`).then(r => r.data),
 

@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react'
-import { Loader2, X, Send, Sparkles, AlertCircle, Copy, Check, Database, Eye, Wand2, ChevronRight, Table2 } from 'lucide-react'
+import { Loader2, X, Send, Sparkles, AlertCircle, Copy, Check, Database, Eye, Wand2, ChevronRight, Table2, Zap } from 'lucide-react'
 import { dbDesignerApi } from '../../core/api/dbDesignerApi'
 
 const TABLE_HINTS = [
@@ -12,6 +12,12 @@ const VIEW_HINTS = [
   { icon: Eye,      text: 'Write a view joining tb_vendor and tb_purchase',  label: 'Join view',   color: 'emerald' },
   { icon: Database, text: 'Create a summary view with aggregated amounts',   label: 'Summary',     color: 'teal'    },
   { icon: Wand2,    text: 'Refactor this view for better performance',       label: 'Refactor',    color: 'green'   },
+]
+
+const TRIGGER_HINTS = [
+  { icon: Zap,      text: 'Write an AFTER INSERT trigger to log audit rows',   label: 'Audit log',    color: 'emerald' },
+  { icon: Wand2,    text: 'Trigger to auto-set updated_at before UPDATE',       label: 'Timestamp',    color: 'teal'    },
+  { icon: Database, text: 'Trigger to cascade a soft-delete flag to children',  label: 'Cascade',      color: 'green'   },
 ]
 
 const COLORS = {
@@ -102,8 +108,12 @@ export default function DbAiPanel({ context = 'tables', currentContent, onClose 
     }
   }
 
-  const hints = context === 'views' ? VIEW_HINTS : TABLE_HINTS
-  const subtitle = context === 'views' ? 'View SQL generator' : 'Table design assistant'
+  const hints    = context === 'views'    ? VIEW_HINTS
+                : context === 'triggers' ? TRIGGER_HINTS
+                :                          TABLE_HINTS
+  const subtitle = context === 'views'    ? 'View SQL generator'
+                : context === 'triggers' ? 'Trigger + PL/pgSQL assistant'
+                :                          'Table design assistant'
 
   return (
     <div className="w-80 flex-shrink-0 flex flex-col overflow-hidden h-full bg-white"

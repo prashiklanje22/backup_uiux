@@ -508,7 +508,9 @@ export default function InteractiveTable({ result, colConfig = {}, reportName = 
 
   const aggregates = useMemo<any>(() => {
     const agg: any = {}
+    const isIdColumn = (c) => /(^id$|_id$)/i.test(c)
     visibleCols.forEach(c => {
+      if (isIdColumn(c)) return
       if (filtered.length && filtered.every(r => r[c] === null || typeof r[c] === 'number')) {
         const sum = filtered.reduce((s, r) => s + (r[c] ?? 0), 0)
         if (sum !== 0) agg[c] = sum
@@ -600,46 +602,44 @@ export default function InteractiveTable({ result, colConfig = {}, reportName = 
         </div>
 
         <div className="flex items-center gap-1.5 flex-shrink-0">
-          {/* Filters + Columns — admin/superuser only */}
+          {/* Filters — available to all viewers */}
+          <button
+            onClick={() => setShowFilters(f => !f)}
+            className={`flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border transition-colors ${showFilters
+              ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
+              : 'border-slate-200 text-slate-600 hover:border-slate-300'
+              }`}
+          >
+            <Filter className="h-3 w-3" />
+            Filters
+            {activeFilterCount > 0 && (
+              <span className="bg-indigo-600 text-white rounded-full text-[10px] w-4 h-4 flex items-center justify-center font-bold">
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
+
+          {/* Columns — admin preview only; end users get a pure viewer */}
           {isAdmin && (
-            <>
+            <div className="relative" ref={colPanelRef}>
               <button
-                onClick={() => setShowFilters(f => !f)}
-                className={`flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border transition-colors ${showFilters
+                onClick={() => setShowColPanel(v => !v)}
+                className={`flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border transition-colors ${showColPanel
                   ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
                   : 'border-slate-200 text-slate-600 hover:border-slate-300'
                   }`}
               >
-                <Filter className="h-3 w-3" />
-                Filters
-                {activeFilterCount > 0 && (
-                  <span className="bg-indigo-600 text-white rounded-full text-[10px] w-4 h-4 flex items-center justify-center font-bold">
-                    {activeFilterCount}
-                  </span>
-                )}
+                <SlidersHorizontal className="h-3 w-3" /> Columns
               </button>
-
-              {/* Columns button */}
-              <div className="relative" ref={colPanelRef}>
-                <button
-                  onClick={() => setShowColPanel(v => !v)}
-                  className={`flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border transition-colors ${showColPanel
-                    ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
-                    : 'border-slate-200 text-slate-600 hover:border-slate-300'
-                    }`}
-                >
-                  <SlidersHorizontal className="h-3 w-3" /> Columns
-                </button>
-                {showColPanel && (
-                  <ColumnPanel
-                    columns={result.columns}
-                    localCfg={localCfg}
-                    onChange={handleColChange}
-                    onClose={() => setShowColPanel(false)}
-                  />
-                )}
-              </div>
-            </>
+              {showColPanel && (
+                <ColumnPanel
+                  columns={result.columns}
+                  localCfg={localCfg}
+                  onChange={handleColChange}
+                  onClose={() => setShowColPanel(false)}
+                />
+              )}
+            </div>
           )}
 
           {/* Page size, CSV, PDF — visible to all users */}

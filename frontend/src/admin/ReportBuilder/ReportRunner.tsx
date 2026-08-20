@@ -6,7 +6,6 @@ import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { reportApi } from '../../core/api/reportApi'
-import { useAuth } from '../../core/auth/AuthContext'
 import { ArrowLeft, Play, Edit2, Loader2, Filter, RefreshCw, Save, Check } from 'lucide-react'
 import InteractiveTable from './InteractiveTable'
 
@@ -128,7 +127,6 @@ export default function ReportRunner() {
   const { reportId } = useParams()
   const navigate     = useNavigate()
   const location     = useLocation()
-  const { user }     = useAuth()
   const qc           = useQueryClient()
   const isAdminCtx   = location.pathname.startsWith('/admin')
 
@@ -251,8 +249,8 @@ export default function ReportRunner() {
         </div>
 
         <div className="flex items-center gap-2">
-          {/* Save column settings button — admin/superuser only */}
-          {(isAdminCtx || user?.is_superuser) && cfgDirty && (
+          {/* Column settings, Edit, Run/Re-run — admin preview only; end users get a pure viewer */}
+          {isAdminCtx && cfgDirty && (
             <button
               onClick={handleSaveSettings}
               disabled={saving}
@@ -264,12 +262,12 @@ export default function ReportRunner() {
               {saving ? 'Saving…' : 'Save column settings'}
             </button>
           )}
-          {(isAdminCtx || user?.is_superuser) && saveOk && (
+          {isAdminCtx && saveOk && (
             <span className="flex items-center gap-1 text-xs text-green-600 font-medium">
               <Check className="h-3.5 w-3.5" /> Saved
             </span>
           )}
-          {(isAdminCtx || user?.is_superuser) && (
+          {isAdminCtx && (
             <button
               onClick={() => navigate(`/admin/reports/${reportId}`)}
               className="btn-secondary flex items-center gap-1.5 text-sm"
@@ -277,16 +275,18 @@ export default function ReportRunner() {
               <Edit2 className="h-4 w-4" /> Edit
             </button>
           )}
-          <button
-            onClick={() => handleRun()}
-            disabled={running}
-            className="bg-green-600 hover:bg-green-700 text-white px-4 py-1.5 rounded-lg font-medium flex items-center gap-2 disabled:opacity-50 text-sm transition-colors"
-          >
-            {running
-              ? <Loader2 className="h-4 w-4 animate-spin" />
-              : result ? <RefreshCw className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-            {running ? 'Running…' : result ? 'Re-run' : 'Run Report'}
-          </button>
+          {isAdminCtx && (
+            <button
+              onClick={() => handleRun()}
+              disabled={running}
+              className="bg-green-600 hover:bg-green-700 text-white px-4 py-1.5 rounded-lg font-medium flex items-center gap-2 disabled:opacity-50 text-sm transition-colors"
+            >
+              {running
+                ? <Loader2 className="h-4 w-4 animate-spin" />
+                : result ? <RefreshCw className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+              {running ? 'Running…' : result ? 'Re-run' : 'Run Report'}
+            </button>
+          )}
         </div>
       </div>
 
@@ -309,7 +309,7 @@ export default function ReportRunner() {
           reportId={reportId}
           isRunning={running}
           error={runError}
-          isAdmin={isAdminCtx || !!user?.is_superuser}
+          isAdmin={isAdminCtx}
           allowExport={report.export_allowed !== false}
         />
       </div>

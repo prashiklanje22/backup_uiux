@@ -1144,19 +1144,7 @@ function EditableColumnRow({ tableName, col, rowCount = 0 }) {
   const [defVal, setDefVal]     = useState(col.column_default || '')
   const [dtype, setDtype]       = useState(origType)
   const [dirty, setDirty]       = useState(false)
-  // After a successful save the parent query refetches and passes the fresh
-  // col through as props — but useState initialisers only fire on first mount,
-  // so without this sync the dropdown would keep showing the pre-save value
-  // even though the DB (and `col.data_type` caption above) already changed.
-  useEffect(() => {
-    if (dirty) return   // don't clobber in-progress edits mid-refetch
-    setDtype(origType)
-    setNullable(col.is_nullable === 'YES')
-    setDefVal(col.column_default || '')
-  }, [col.data_type, col.is_nullable, col.column_default])   // eslint-disable-line react-hooks/exhaustive-deps
-  // Non-empty tables no longer hard-block a type change — Postgres will refuse
-  // the ALTER if the cast is unsafe, and the error is surfaced via toast.
-  const typeRisky = rowCount > 0
+  const typeLocked = rowCount > 0
 
   const mut = useMutation({
     mutationFn: payload => dbDesignerApi.modifyColumn(tableName, col.column_name, payload),
@@ -1190,14 +1178,17 @@ function EditableColumnRow({ tableName, col, rowCount = 0 }) {
       </div>
       {/* Datatype */}
       <div className="col-span-2">
-        <select value={dtype}
-          onChange={e => { setDtype(e.target.value); setDirty(true) }}
-          title={typeRisky ? `Table has ${rowCount} row(s). Postgres will refuse the change if any row can't be cast — a clear error will be shown.` : ''}
-          className={`w-full text-[10px] px-1.5 py-1 rounded-lg border bg-white focus:outline-none font-mono ${
-            typeRisky ? 'border-amber-300 focus:border-amber-400' : 'border-slate-200 focus:border-blue-300'
-          }`}>
-          {EDIT_DATA_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
-        </select>
+        {typeLocked ? (
+          <span className="text-[10px] text-slate-400 inline-flex items-center gap-1" title={`Table has ${rowCount} row(s) — datatype locked. Clear data to change type.`}>
+            <Lock className="h-3 w-3" /> {dtype}
+          </span>
+        ) : (
+          <select value={dtype}
+            onChange={e => { setDtype(e.target.value); setDirty(true) }}
+            className="w-full text-[10px] px-1.5 py-1 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-blue-300 font-mono">
+            {EDIT_DATA_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+          </select>
+        )}
       </div>
       {/* Nullable toggle */}
       <div className="col-span-2 flex items-center gap-1.5">
@@ -1246,7 +1237,7 @@ function EditableColumnList({ tableName, existingCols, rowCount = 0 }) {
       </label>
       {rowCount > 0 && (
         <p className="text-[10px] text-amber-600 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mb-2 inline-flex items-center gap-1.5">
-          <Lock className="h-3 w-3" /> Table has {rowCount.toLocaleString()} row(s) — datatype changes will run an ALTER TYPE USING col::text::newtype; unsafe casts (e.g. text with letters → integer) are rejected by Postgres and shown as a toast.
+          <Lock className="h-3 w-3" /> Table has {rowCount.toLocaleString()} row(s) — datatype editing is locked. Nullable &amp; default can still change.
         </p>
       )}
       <div className="rounded-xl overflow-hidden border border-blue-300 bg-white shadow-sm">

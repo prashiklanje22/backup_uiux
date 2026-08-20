@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react'
 import { Outlet, useLocation, useParams } from 'react-router-dom'
 import Sidebar from './Sidebar'
 import Header from './Header'
-import GlobalSearch from './GlobalSearch'
 import { DocChecklistPanel } from '../../components/DocChecklistPanel'
 import { FileCheck, X, ChevronRight } from 'lucide-react'
 import { GENERATED_ROUTES } from '../../generated/routes'
@@ -41,36 +40,7 @@ export default function AppShell() {
   const [docDrawerOpen, setDocDrawerOpen] = useState(false)
   const [currentStage, setCurrentStage] = useState<any>(null)
   const [sidebarOpen, setSidebarOpen] = useState(false)
-  const [globalSearch, setGlobalSearch] = useState("")
-  const [searchOpen, setSearchOpen] = useState(false)
 
-useEffect(() => {
-
-  const handleShortcut = (e: KeyboardEvent) => {
-
-    if (e.ctrlKey && e.key.toLowerCase() === "f") {
-
-      e.preventDefault()
-
-      setSearchOpen(true)
-
-    }
-
-  }
-
-  window.addEventListener("keydown", handleShortcut)
-
-  return () => {
-    window.removeEventListener("keydown", handleShortcut)
-  }
-
-}, [])
-  // new added for search bar
-const allForms = GENERATED_ROUTES.map(route => ({
-    name: route.display_name,
-    module: route.module_code,
-    path: route.list_path,
-}))
   // embed=1 → render ONLY the page content, no sidebar/header
   // Used when forms are opened inside an iframe in ApplicationDetail
   const isEmbed = new URLSearchParams(location.search).get('embed') === '1'
@@ -101,25 +71,12 @@ const allForms = GENERATED_ROUTES.map(route => ({
       )}
       <Sidebar
         open={sidebarOpen}
-        globalSearch={globalSearch}
       />
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <Header
           onMenuToggle={() => setSidebarOpen(v => !v)}
-          globalSearch={globalSearch}
-          setGlobalSearch={setGlobalSearch}
-          //searchOpen={searchOpen}
-          setSearchOpen={setSearchOpen}
         />
 
-        {/* // new added for search bar */}
-        <GlobalSearch
-          open={searchOpen}
-          search={globalSearch}
-          setSearch={setGlobalSearch}
-          forms={allForms}
-          onClose={() => setSearchOpen(false)}
-        />
         <main className="flex-1 overflow-y-auto">
           <Outlet context={{ setDocStage: setCurrentStage }} />
         </main>

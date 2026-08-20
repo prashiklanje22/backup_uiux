@@ -397,12 +397,7 @@ class ModifyColumnIn(BaseModel):
     is_nullable: Optional[bool] = None
     default_value: Optional[str] = None
     drop_default: bool = False
-    data_type: Optional[str] = None   # logical type (VARCHAR/INTEGER/…)
-    # Optional explicit cast expression for tricky conversions. When omitted we
-    # fall back to `col::text::newtype`, which handles the common widening cases
-    # (int → text, varchar → text, bool → text). Pass a custom expression for
-    # narrowing/lossy casts, e.g. "regexp_replace(col, '\\D', '', 'g')::integer".
-    using_expr: Optional[str] = None
+    data_type: Optional[str] = None   # logical type (VARCHAR/INTEGER/…); only allowed on empty tables
 
 
 @router.patch("/tables/{table_name}/columns/{col_name}")
@@ -416,19 +411,19 @@ async def modify_column(
     if col_name in COMMON_COL_NAMES:
         raise HTTPException(400, f"Cannot modify system column '{col_name}'")
     statements = []
-    # ── Datatype change ───────────────────────────────────────────────────────
-    # We used to hard-block this whenever the table had any rows. That was too
-    # strict — widening casts (int→text, varchar→text, bool→text) are always
-    # safe and are the exact case triggered by making a column multi-select.
-    # Now: attempt the ALTER with a best-effort USING and let PostgreSQL decide.
-    # Unsafe casts (e.g. text→integer on non-numeric data) fail with a clear
-    # error which we surface to the caller instead of silently blocking.
+    # ── Datatype change — only when the table is empty ────────────────────────
     if payload.data_type:
+        row_count = (await db.execute(text(f'SELECT COUNT(*) FROM "{table_name}"'))).scalar() or 0
+        if row_count > 0:
+            raise HTTPException(
+                400,
+                f"Cannot change data type: table has {row_count} row(s). "
+                f"Datatype edits are only allowed while the table is empty."
+            )
         new_sql = DATA_TYPE_SQL.get(payload.data_type, payload.data_type).split(" DEFAULT ")[0]
-        using = payload.using_expr or f'"{col_name}"::text::{new_sql}'
         statements.append(
             f'ALTER TABLE "{table_name}" ALTER COLUMN "{col_name}" TYPE {new_sql} '
-            f'USING {using}'
+            f'USING "{col_name}"::text::{new_sql}'
         )
     if payload.is_nullable is not None:
         if payload.is_nullable:

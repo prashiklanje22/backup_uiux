@@ -22,10 +22,8 @@ client.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 client.interceptors.response.use(
   (res) => res,
   (err: AxiosError) => {
-    // Don't bounce to /login for the auth-flow endpoints themselves — a 401 there
-    // means "wrong credentials / bad code", handled inline by the login screen.
-    const isAuthFlow = /\/auth\/(login|mfa|config|oidc)/.test(err.config?.url || '')
-    if (err.response?.status === 401 && !isAuthFlow) {
+    const isLoginEndpoint = err.config?.url?.includes('/auth/login')
+    if (err.response?.status === 401 && !isLoginEndpoint) {
       localStorage.removeItem('access_token')
       localStorage.removeItem('user')
       window.location.href = `${BASE_PATH}/login`

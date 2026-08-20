@@ -74,7 +74,13 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
       if (!cfg.codeSnippet) return
       try {
         const result = new Function('row', cfg.codeSnippet)(headForm)
-        if (result !== undefined && result !== headForm[cfg.code]) { updates[cfg.code] = result ?? null }
+        if (result === undefined) return
+        // Normalize NaN to null and compare with Object.is so a NaN-vs-NaN
+        // "change" can't re-trigger setHeadForm every render (NaN !== NaN is
+        // always true, which previously caused an infinite update loop).
+        const normalized = (typeof result === 'number' && Number.isNaN(result)) ? null : result
+        const current = headForm[cfg.code] ?? null
+        if (!Object.is(normalized, current)) { updates[cfg.code] = normalized }
       } catch { /* ignore snippet errors */ }
     })
     if (Object.keys(updates).length) setHeadForm(f => ({ ...f, ...updates }))
@@ -200,7 +206,13 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
       if (!cfg.codeSnippet) return
       try {
         const result = new Function('row', cfg.codeSnippet)(lineDraft)
-        if (result !== undefined && result !== lineDraft[cfg.code]) { updates[cfg.code] = result ?? null }
+        if (result === undefined) return
+        // Normalize NaN to null and compare with Object.is so a NaN-vs-NaN
+        // "change" can't re-trigger setLineDraft every render (NaN !== NaN is
+        // always true, which previously caused an infinite update loop).
+        const normalized = (typeof result === 'number' && Number.isNaN(result)) ? null : result
+        const current = lineDraft[cfg.code] ?? null
+        if (!Object.is(normalized, current)) { updates[cfg.code] = normalized }
       } catch { /* ignore snippet errors */ }
     })
     if (Object.keys(updates).length) setLineDraft(d => ({ ...d, ...updates }))
@@ -214,7 +226,13 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
         if (!cfg.codeSnippet) return
         try {
           const r = new Function('row', cfg.codeSnippet)(row)
-          if (r !== undefined && r !== row[cfg.code]) upd[cfg.code] = r ?? null
+          if (r === undefined) return
+          // Normalize NaN to null and compare with Object.is so a NaN-vs-NaN
+          // "change" can't re-trigger this map every render (NaN !== NaN is
+          // always true, which previously caused an infinite update loop).
+          const rNorm = (typeof r === 'number' && Number.isNaN(r)) ? null : r
+          const rCurrent = row[cfg.code] ?? null
+          if (!Object.is(rNorm, rCurrent)) upd[cfg.code] = rNorm
         } catch { /* ignore */ }
       })
       if (Object.keys(upd).length) { changed = true; return { ...row, ...upd } }

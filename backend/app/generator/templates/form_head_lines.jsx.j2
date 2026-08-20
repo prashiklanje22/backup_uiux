@@ -87,11 +87,11 @@ const MODAL_WIDTH = { sm: 'max-w-md', md: 'max-w-xl', lg: 'max-w-3xl', xl: 'max-
 const cfgMap      = (fields) => Object.fromEntries(fields.map(c => [c.code, c]))
 const tableCols   = (fields) => { const m = fields.filter(c => c.showInTable); return m.length ? m : fields.slice(0, 4) }
 const rowDefaults = (fields) => { const d: any = {}; fields.forEach(c => { if (c.defaultValue != null) d[c.code] = c.defaultValue }); return d }
-const runSnippets = (fields, row) => {
+const runSnippets = (fields, row, header?) => {
   const updates: any = {}
   fields.forEach(c => {
     if (!c.codeSnippet) return
-    try { const r = new Function('row', c.codeSnippet)(row); if (r !== undefined && r !== row[c.code]) updates[c.code] = r ?? null } catch { /* ignore */ }
+    try { const r = new Function('row', 'header', c.codeSnippet)(row, header); if (r !== undefined && !Object.is(r, row[c.code])) updates[c.code] = r ?? null } catch { /* ignore */ }
   })
   return updates
 }
@@ -239,16 +239,16 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
     if (Object.keys(updates).length) setForm(f => ({ ...f, ...updates }))
   }, [form]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── Run computed fields on the open child draft ───────────────────────
+  // ── Run computed fields on the open child draft (header available as `header`) ─
   useEffect(() => {
     if (!childModal) return
     const cc: any = CHILD_COLLECTIONS.find(c => c.code === childModal.childCode)
     if (!cc) return
-    const updates = runSnippets(cc.fields, childModal.draft)
+    const updates = runSnippets(cc.fields, childModal.draft, form)
     if (Object.keys(updates).length) setChildModal(m => ({ ...m, draft: { ...m.draft, ...updates } }))
-  }, [childModal?.draft]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [childModal?.draft, form]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── INLINE mode: run computed fields directly on inline rows ──────────
+  // ── INLINE mode: run computed fields directly on inline rows (header available as `header`) ─
   // Mirrors the modal-draft snippet loop above, but scans every row of every
   // collection whenever childRows changes. Cheap for typical form sizes; a
   // shallow update loop bails out early when no field changes.
@@ -259,7 +259,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
     for (const cc of CHILD_COLLECTIONS) {
       const list = childRows[cc.code] || []
       const outList = list.map(row => {
-        const updates = runSnippets(cc.fields, row)
+        const updates = runSnippets(cc.fields, row, form)
         if (!Object.keys(updates).length) return row
         mutated = true
         return { ...row, ...updates }
@@ -267,7 +267,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
       if (mutated) next[cc.code] = outList
     }
     if (mutated) setChildRows(next)
-  }, [childRows])
+  }, [childRows, form])
 
   const set = (field, value) => { setForm(f => ({ ...f, [field]: value })); setErrors(e => ({ ...e, [field]: null })) }
 

@@ -192,19 +192,19 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
   const removeInlineDraft = (idx: number) => setInlineDrafts(rows => rows.filter((_, i) => i !== idx))
   const clearInlineDrafts = () => setInlineDrafts([])
 
-  // ── Run code snippets (computed LINE fields) — for the modal AND every inline row ──
+  // ── Run code snippets (computed LINE fields) — for the modal AND every inline row (header available as `header`) ──
   useEffect(() => {
     if (!lineModal) return
     const updates: any = {}
     LINE_CFG.forEach(cfg => {
       if (!cfg.codeSnippet) return
       try {
-        const result = new Function('row', cfg.codeSnippet)(lineDraft)
-        if (result !== undefined && result !== lineDraft[cfg.code]) { updates[cfg.code] = result ?? null }
+        const result = new Function('row', 'header', cfg.codeSnippet)(lineDraft, headForm)
+        if (result !== undefined && !Object.is(result, lineDraft[cfg.code])) { updates[cfg.code] = result ?? null }
       } catch { /* ignore snippet errors */ }
     })
     if (Object.keys(updates).length) setLineDraft(d => ({ ...d, ...updates }))
-  }, [lineDraft, lineModal]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [lineDraft, lineModal, headForm]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (_LINE_ENTRY_MODE !== 'INLINE' || inlineDrafts.length === 0) return
     let changed = false
@@ -213,15 +213,15 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
       LINE_CFG.forEach(cfg => {
         if (!cfg.codeSnippet) return
         try {
-          const r = new Function('row', cfg.codeSnippet)(row)
-          if (r !== undefined && r !== row[cfg.code]) upd[cfg.code] = r ?? null
+          const r = new Function('row', 'header', cfg.codeSnippet)(row, headForm)
+          if (r !== undefined && !Object.is(r, row[cfg.code])) upd[cfg.code] = r ?? null
         } catch { /* ignore */ }
       })
       if (Object.keys(upd).length) { changed = true; return { ...row, ...upd } }
       return row
     })
     if (changed) setInlineDrafts(next)
-  }, [inlineDrafts]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [inlineDrafts, headForm]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Required-field validation for one row (returns array of missing labels).
   const _missingRequired = (row: any) => LINE_CFG

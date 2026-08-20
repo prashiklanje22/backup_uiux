@@ -1989,7 +1989,7 @@ function MaskingTab({ col, onSave, isSaving }: any) {
 }
 
 
-function CodeTab({ col, onSave, isSaving }) {
+function CodeTab({ col, onSave, isSaving, isLinesColumn = false }) {
   const [snippet, setSnippet] = useState(col.code_snippet || '')
   const dirty = snippet !== (col.code_snippet || '')
 
@@ -2006,6 +2006,12 @@ function CodeTab({ col, onSave, isSaving }) {
           Use <code className="bg-indigo-100 px-1 rounded font-mono">row.field_name</code> to read other fields,
           and <code className="bg-indigo-100 px-1 rounded font-mono">return</code> a value to compute this field automatically.
         </p>
+        {isLinesColumn && (
+          <p className="text-indigo-600 leading-relaxed">
+            On a line item, <code className="bg-indigo-100 px-1 rounded font-mono">row.field_name</code> reads the current line's own fields,
+            and <code className="bg-indigo-100 px-1 rounded font-mono">header.field_name</code> reads the parent header field (undefined outside line items).
+          </p>
+        )}
       </div>
 
       {/* Code editor */}
@@ -2026,7 +2032,9 @@ function CodeTab({ col, onSave, isSaving }) {
           spellCheck={false}
           value={snippet}
           onChange={e => setSnippet(e.target.value)}
-          placeholder={`// Computed field example:\n// return row.quantity * row.unit_price;\n\n// Conditional:\n// return row.amount > 100000 ? 'High' : 'Normal';\n\n// From current user:\n// return ctx.user.department_id;`}
+          placeholder={isLinesColumn
+            ? `// Computed field example:\n// return row.quantity * row.unit_price;\n\n// Header → Line example:\n// return (header?.purchase_rate || 0) * (row?.quantity || 0);\n\n// Conditional:\n// return row.amount > 100000 ? 'High' : 'Normal';`
+            : `// Computed field example:\n// return row.quantity * row.unit_price;\n\n// Conditional:\n// return row.amount > 100000 ? 'High' : 'Normal';`}
         />
       </div>
 
@@ -2037,7 +2045,7 @@ function CodeTab({ col, onSave, isSaving }) {
           { label: 'Multiply two fields',  code: 'return row.quantity * row.unit_price;' },
           { label: 'Sum of fields',        code: 'return row.basic + row.allowance + row.bonus;' },
           { label: 'Conditional value',    code: "return row.amount > 100000 ? 'High' : 'Normal';" },
-          { label: "User's department",    code: 'return ctx.user.department_id;' },
+          ...(isLinesColumn ? [{ label: 'Header field × Line field', code: 'return (header?.purchase_rate || 0) * (row?.quantity || 0);' }] : []),
         ].map(ex => (
           <button
             key={ex.label}
@@ -2192,7 +2200,7 @@ export default function FieldConfigPanel({ col, tableCode, allColumns, onSave, i
           <DependenciesTab col={col} tableCode={tableCode} allColumns={allColumns} />
         )}
         {activeTab === 'code' && (
-          <CodeTab col={col} onSave={onSave} isSaving={isSaving} />
+          <CodeTab col={col} onSave={onSave} isSaving={isSaving} isLinesColumn={isLinesColumn} />
         )}
       </div>
     </div>

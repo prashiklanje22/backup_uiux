@@ -630,6 +630,279 @@ async def drop_view(
     return {"dropped": view_name}
 
 
+# ─── Triggers ─────────────────────────────────────────────────────────────────
+#
+# Postgres trigger metadata lives in pg_trigger (bit-packed tgtype flags) and
+# the trigger function in pg_proc.prosrc. We expose four endpoints in the same
+# shape as Views: list / get / create-or-replace / drop. Create supports both
+# a builder mode (assemble CREATE FUNCTION + CREATE TRIGGER from parts) and a
+# raw-SQL mode (execute user-supplied DDL as-is).
+
+# tgtype bit layout (see src/include/catalog/pg_trigger.h):
+#   1  = FOR EACH ROW (else STATEMENT)   2  = BEFORE
+#   4  = INSERT                          8  = DELETE
+#   16 = UPDATE                          32 = TRUNCATE
+#   64 = INSTEAD OF
+_TRIGGER_LIST_SQL = """
+    SELECT t.tgname                                    AS trigger_name,
+           c.relname                                   AS table_name,
+           CASE WHEN (t.tgtype &  2) =  2 THEN 'BEFORE'
+                WHEN (t.tgtype & 64) = 64 THEN 'INSTEAD OF'
+                ELSE                          'AFTER'  END AS timing,
+           ARRAY_REMOVE(ARRAY[
+             CASE WHEN (t.tgtype &  4) =  4 THEN 'INSERT'   END,
+             CASE WHEN (t.tgtype &  8) =  8 THEN 'DELETE'   END,
+             CASE WHEN (t.tgtype & 16) = 16 THEN 'UPDATE'   END,
+             CASE WHEN (t.tgtype & 32) = 32 THEN 'TRUNCATE' END
+           ], NULL)                                    AS events,
+           CASE WHEN (t.tgtype & 1) = 1 THEN 'ROW' ELSE 'STATEMENT' END AS level,
+           p.proname                                   AS function_name,
+           t.tgenabled                                 AS enabled_flag
+    FROM   pg_trigger  t
+    JOIN   pg_class    c ON c.oid = t.tgrelid
+    JOIN   pg_namespace n ON n.oid = c.relnamespace
+    JOIN   pg_proc     p ON p.oid = t.tgfoid
+    WHERE  NOT t.tgisinternal
+      AND  n.nspname = 'public'
+"""
+
+
+@router.get("/triggers")
+async def list_triggers(db: AsyncSession = Depends(get_db), user=Depends(get_current_user)):
+    result = await db.execute(text(_TRIGGER_LIST_SQL + " ORDER BY c.relname, t.tgname"))
+    return [
+        {
+            "trigger_name":  r.trigger_name,
+            "table_name":    r.table_name,
+            "timing":        r.timing,
+            "events":        list(r.events or []),
+            "level":         r.level,
+            "function_name": r.function_name,
+            "enabled":       r.enabled_flag != 'D',   # 'D' = disabled
+        }
+        for r in result.all()
+    ]
+
+
+@router.get("/triggers/{trigger_name}")
+async def get_trigger(
+    trigger_name: str,
+    table: str,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """Return one trigger's full detail — including the PL/pgSQL function body
+    (from pg_proc.prosrc) and the reproducible DDL (via pg_get_triggerdef)."""
+    row = (await db.execute(text(_TRIGGER_LIST_SQL + """
+          AND t.tgname  = :tname
+          AND c.relname = :table
+    """), {"tname": trigger_name, "table": table})).fetchone()
+    if not row:
+        raise HTTPException(404, "Trigger not found")
+
+    fn = (await db.execute(text("""
+        SELECT p.prosrc AS function_body,
+               pg_get_triggerdef(t.oid) AS definition
+        FROM   pg_trigger t
+        JOIN   pg_class   c ON c.oid = t.tgrelid
+        JOIN   pg_proc    p ON p.oid = t.tgfoid
+        WHERE  t.tgname  = :tname AND c.relname = :table
+        LIMIT 1
+    """), {"tname": trigger_name, "table": table})).fetchone()
+
+    return {
+        "trigger_name":  row.trigger_name,
+        "table_name":    row.table_name,
+        "timing":        row.timing,
+        "events":        list(row.events or []),
+        "level":         row.level,
+        "function_name": row.function_name,
+        "function_body": (fn.function_body if fn else "") or "",
+        "definition":    (fn.definition    if fn else "") or "",
+        "enabled":       row.enabled_flag != 'D',
+    }
+
+
+@router.get("/trigger-functions")
+async def list_trigger_functions(db: AsyncSession = Depends(get_db), user=Depends(get_current_user)):
+    """Functions returning `trigger` — offered in the 'reuse existing' picker."""
+    result = await db.execute(text("""
+        SELECT p.proname                              AS function_name,
+               COUNT(t.oid) FILTER (WHERE NOT COALESCE(t.tgisinternal, FALSE))
+                                                     AS usage_count
+        FROM   pg_proc     p
+        JOIN   pg_namespace n ON n.oid = p.pronamespace
+        JOIN   pg_type     ty ON ty.oid = p.prorettype
+        LEFT JOIN pg_trigger t ON t.tgfoid = p.oid
+        WHERE  n.nspname = 'public'
+          AND  ty.typname = 'trigger'
+        GROUP  BY p.proname
+        ORDER  BY p.proname
+    """))
+    return [{"function_name": r.function_name, "usage_count": int(r.usage_count or 0)} for r in result.all()]
+
+
+_VALID_TIMING = {"BEFORE", "AFTER", "INSTEAD OF"}
+_VALID_EVENTS = {"INSERT", "UPDATE", "DELETE", "TRUNCATE"}
+_VALID_LEVEL  = {"ROW", "STATEMENT"}
+_IDENT_RE = __import__("re").compile(r"^[a-zA-Z_][a-zA-Z0-9_]{0,62}$")
+
+
+class CreateTriggerIn(BaseModel):
+    mode:           str = "builder"           # 'builder' | 'raw'
+    # ── builder mode ──
+    trigger_name:   Optional[str]       = None
+    table_name:     Optional[str]       = None
+    timing:         Optional[str]       = None       # BEFORE / AFTER / INSTEAD OF
+    events:         Optional[List[str]] = None       # subset of INSERT/UPDATE/DELETE/TRUNCATE
+    level:          Optional[str]       = "ROW"      # ROW / STATEMENT
+    when_condition: Optional[str]       = None       # SQL expression, unwrapped
+    function_mode:  Optional[str]       = "inline"   # 'inline' | 'existing'
+    function_name:  Optional[str]       = None       # target function name (both modes)
+    function_body:  Optional[str]       = None       # PL/pgSQL body, inline mode only
+    # ── raw mode ──
+    raw_sql:        Optional[str]       = None
+
+
+def _quote_ident(name: str) -> str:
+    if not _IDENT_RE.match(name or ""):
+        raise HTTPException(400, f"Invalid identifier: {name!r} (letters/digits/underscore, ≤63 chars)")
+    return f'"{name}"'
+
+
+def _build_trigger_ddl(p: CreateTriggerIn) -> tuple[str, str]:
+    """Return (function_ddl, trigger_ddl) for a builder-mode payload.
+    function_ddl is empty string when function_mode='existing'."""
+    if not p.trigger_name or not p.table_name:
+        raise HTTPException(400, "trigger_name and table_name are required")
+    timing = (p.timing or "").upper().strip()
+    if timing not in _VALID_TIMING:
+        raise HTTPException(400, f"Invalid timing {p.timing!r}; expected one of {sorted(_VALID_TIMING)}")
+    events = [e.upper().strip() for e in (p.events or [])]
+    if not events or any(e not in _VALID_EVENTS for e in events):
+        raise HTTPException(400, f"events must be a non-empty subset of {sorted(_VALID_EVENTS)}")
+    level = (p.level or "ROW").upper().strip()
+    if level not in _VALID_LEVEL:
+        raise HTTPException(400, f"level must be one of {sorted(_VALID_LEVEL)}")
+
+    trig_q  = _quote_ident(p.trigger_name)
+    table_q = _quote_ident(p.table_name)
+    fn_name = (p.function_name or f"fn_{p.trigger_name}").strip()
+    fn_q    = _quote_ident(fn_name)
+
+    fn_ddl = ""
+    if (p.function_mode or "inline") == "inline":
+        body = (p.function_body or "").strip()
+        if not body:
+            raise HTTPException(400, "function_body is required in inline mode")
+        # Users may or may not include BEGIN/END — accept either. Trim trailing ';'.
+        if not body.upper().lstrip().startswith("BEGIN"):
+            body = f"BEGIN\n{body.rstrip().rstrip(';')};\nEND;"
+        fn_ddl = (
+            f"CREATE OR REPLACE FUNCTION {fn_q}() RETURNS trigger AS $trg$\n"
+            f"{body}\n"
+            f"$trg$ LANGUAGE plpgsql;"
+        )
+
+    when_clause = f"\nWHEN ({p.when_condition.strip()})" if (p.when_condition and p.when_condition.strip()) else ""
+    trig_ddl = (
+        f"DROP TRIGGER IF EXISTS {trig_q} ON {table_q};\n"
+        f"CREATE TRIGGER {trig_q}\n"
+        f"{timing} {' OR '.join(events)} ON {table_q}\n"
+        f"FOR EACH {level}"
+        f"{when_clause}\n"
+        f"EXECUTE FUNCTION {fn_q}();"
+    )
+    return fn_ddl, trig_ddl
+
+
+@router.post("/triggers", status_code=201)
+async def create_or_replace_trigger(
+    payload: CreateTriggerIn,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    mode = (payload.mode or "builder").lower()
+    try:
+        if mode == "raw":
+            sql = (payload.raw_sql or "").strip()
+            if not sql:
+                raise HTTPException(400, "raw_sql is required in raw mode")
+            # Execute as one script — Postgres accepts multiple statements per exec.
+            await db.execute(text(sql))
+            await db.commit()
+            return {"created": True, "mode": "raw"}
+
+        fn_ddl, trig_ddl = _build_trigger_ddl(payload)
+        if fn_ddl:
+            await db.execute(text(fn_ddl))
+        # DROP + CREATE run as two statements; both share the transaction.
+        for stmt in [s for s in trig_ddl.split(";") if s.strip()]:
+            await db.execute(text(stmt))
+        await db.commit()
+        return {
+            "created":       True,
+            "mode":          "builder",
+            "trigger_name":  payload.trigger_name,
+            "table_name":    payload.table_name,
+            "function_name": payload.function_name or f"fn_{payload.trigger_name}",
+            "ddl":           (fn_ddl + "\n\n" if fn_ddl else "") + trig_ddl,
+        }
+    except HTTPException:
+        await db.rollback()
+        raise
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(400, f"Trigger creation failed: {str(e)[:500]}")
+
+
+@router.delete("/triggers/{trigger_name}")
+async def drop_trigger(
+    trigger_name: str,
+    table: str,
+    drop_function: bool = False,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """Drop a trigger. If drop_function=true and the function is no longer used
+    by any other trigger, the trigger function is dropped too."""
+    trig_q  = _quote_ident(trigger_name)
+    table_q = _quote_ident(table)
+
+    # Look up the function name first (needed for cascade drop decision).
+    row = (await db.execute(text("""
+        SELECT p.proname AS function_name
+        FROM   pg_trigger  t
+        JOIN   pg_class    c ON c.oid = t.tgrelid
+        JOIN   pg_proc     p ON p.oid = t.tgfoid
+        JOIN   pg_namespace n ON n.oid = c.relnamespace
+        WHERE  t.tgname = :tname AND c.relname = :table AND n.nspname = 'public'
+        LIMIT 1
+    """), {"tname": trigger_name, "table": table})).fetchone()
+
+    try:
+        await db.execute(text(f'DROP TRIGGER IF EXISTS {trig_q} ON {table_q}'))
+
+        dropped_fn = None
+        if drop_function and row:
+            fn_name = row.function_name
+            usage = (await db.execute(text("""
+                SELECT COUNT(*) AS n
+                FROM   pg_trigger t
+                JOIN   pg_proc    p ON p.oid = t.tgfoid
+                WHERE  p.proname = :fn AND NOT t.tgisinternal
+            """), {"fn": fn_name})).scalar()
+            if not usage:  # zero remaining triggers use it → safe to drop
+                await db.execute(text(f'DROP FUNCTION IF EXISTS {_quote_ident(fn_name)}()'))
+                dropped_fn = fn_name
+
+        await db.commit()
+        return {"dropped": trigger_name, "table": table, "dropped_function": dropped_fn}
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(400, str(e)[:300])
+
+
 # ─── Available tables for ERD / joining ──────────────────────────────────────
 
 @router.get("/available-tables")
@@ -786,6 +1059,14 @@ async def ask_ai(
         ctx_note = "The user is currently designing a database TABLE (tb_ prefix)."
     elif payload.context == "views":
         ctx_note = "The user is currently designing a database VIEW (vw_ prefix)."
+    elif payload.context == "triggers":
+        ctx_note = (
+            "The user is currently designing a Postgres TRIGGER (trg_ prefix) plus its "
+            "PL/pgSQL trigger function (fn_ prefix). When suggesting logic, use NEW/OLD/"
+            "TG_OP/TG_TABLE_NAME conventions and return the trigger body PL/pgSQL that "
+            "belongs inside BEGIN…END. Prefer AFTER triggers for auditing/logging and "
+            "BEFORE triggers for value coercion (e.g. updated_at)."
+        )
 
     if payload.current_content:
         ctx_note += f"\n\nCurrent design:\n{payload.current_content}"

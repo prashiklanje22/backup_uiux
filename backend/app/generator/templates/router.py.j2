@@ -440,6 +440,12 @@ async def create_record(
     # Post-save rules (configured via Admin → Form Rules)
     from app.core.rule_engine import run_form_rules as _run_rules
     await _run_rules("{{ table.table_code }}", "after_create", db, record)
+    # Search index outbox — one row per record, drained by the LISTEN worker.
+    # Insert is a no-op if the outbox table doesn't exist (search feature off).
+    await db.execute(_text(
+        "INSERT INTO gfp_search_outbox (form_code, record_id, op) VALUES (:fc, :rid, 'upsert')"
+    ), {"fc": "{{ table.table_code }}", "rid": record.id})
+    await db.commit()
     return _to_dict(record)
 
 
@@ -531,6 +537,10 @@ async def update_record(
     from app.services.audit_service import log_audit as _la; await _la(db, "{{ table.table_code }}", record.id, "UPDATE", user)
     from app.core.rule_engine import run_form_rules as _run_rules
     await _run_rules("{{ table.table_code }}", "after_update", db, record)
+    await db.execute(_text(
+        "INSERT INTO gfp_search_outbox (form_code, record_id, op) VALUES (:fc, :rid, 'upsert')"
+    ), {"fc": "{{ table.table_code }}", "rid": record.id})
+    await db.commit()
     return _to_dict(record)
 
 
@@ -558,7 +568,11 @@ async def delete_record(
             raise HTTPException(status_code=400, detail="Cannot delete record in current status")
 {% endif %}
     from app.services.audit_service import log_audit as _la; await _la(db, "{{ table.table_code }}", record.id, "DELETE", user)
+    _rid = record.id
     await db.delete(record)
+    await db.execute(_text(
+        "INSERT INTO gfp_search_outbox (form_code, record_id, op) VALUES (:fc, :rid, 'delete')"
+    ), {"fc": "{{ table.table_code }}", "rid": _rid})
     await db.commit()
 
 

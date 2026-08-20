@@ -4,8 +4,10 @@ import { useNavigate } from 'react-router-dom'
 import { FolderPlus, Loader2, ArrowRight, AlertCircle } from 'lucide-react'
 
 import client from '../core/api/client'
+import { useI18n } from '../core/i18n'
 
 export default function NewApplicationPage() {
+  const { t } = useI18n()
   const navigate  = useNavigate()
   const [selected, setSelected] = useState('')
   const [error, setError]       = useState('')
@@ -32,7 +34,7 @@ export default function NewApplicationPage() {
           <FolderPlus className="h-5 w-5 text-indigo-500" />
           New Application
         </h1>
-        <p className="text-sm text-slate-500 mt-0.5">Select a workflow to start a new application</p>
+        <p className="text-sm text-slate-500 mt-0.5">{t('newapp_subtitle')}</p>
       </div>
 
       {isLoading ? (

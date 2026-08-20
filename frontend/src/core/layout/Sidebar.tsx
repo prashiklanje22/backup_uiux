@@ -7,6 +7,7 @@ import {
   Sparkles, LogOut, FileCode2, Shield,
 } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext'
+import { useI18n } from '../i18n'
 import { adminApi } from '../api/adminApi'
 import { formWorkflowApi } from '../api/moduleApi'
 import { reportApi } from '../api/reportApi'
@@ -157,6 +158,7 @@ function ModuleGroup({ module, forms, customPages = [], collapsed = false }: any
 
 // ── Reports accordion ──────────────────────────────────────────────────────────
 function ReportsGroup({ reports, collapsed = false }) {
+  const { t } = useI18n()
   const [open, setOpen] = useState(false)
   if (!reports.length) return null
   if (collapsed) {
@@ -181,7 +183,7 @@ function ReportsGroup({ reports, collapsed = false }) {
             style={{ background: 'var(--nav-icon-bg)' }}>
             <BarChart2 className="h-3.5 w-3.5" style={{ color: 'var(--nav-icon-color)' }} />
           </span>
-          <span className="truncate">Reports</span>
+          <span className="truncate">{t('sidebar_reports')}</span>
           <span className="text-[10px] font-semibold" style={{ color: 'var(--nav-icon-color)' }}>{reports.length}</span>
         </span>
         {open
@@ -246,10 +248,15 @@ function ThemeSwitcher() {
 }
 
 // ── Main sidebar ───────────────────────────────────────────────────────────────
+<<<<<<< HEAD
 export default function Sidebar({
   open = false,
   globalSearch = "",
 }) {
+=======
+export default function Sidebar({ open = false }) {
+  const { t } = useI18n()
+>>>>>>> origin/main
   const { user, logout, isEntityAdmin, isPortalUser, userType } = useAuth()
   const navigate = useNavigate()
 
@@ -430,7 +437,7 @@ export default function Sidebar({
         </div>
 
         {/* Applications */}
-        <SectionLabel collapsed={collapsed}>Applications</SectionLabel>
+        <SectionLabel collapsed={collapsed}>{t('sidebar_applications')}</SectionLabel>
         <div className="space-y-0.5">
           <NavItem to="/inbox" icon={Inbox} label="My Inbox"
             badge={inboxCount} badgeUrgent={inboxUrgent > 0} collapsed={collapsed} />
@@ -441,7 +448,7 @@ export default function Sidebar({
         {/* Generated modules */}
         {activeModules.length > 0 && (
           <>
-            <SectionLabel collapsed={collapsed}>Modules</SectionLabel>
+            <SectionLabel collapsed={collapsed}>{t('sidebar_modules')}</SectionLabel>
             <div className="space-y-0.5">
               {activeModules.map(m => (
                 <ModuleGroup
@@ -465,7 +472,7 @@ export default function Sidebar({
           if (!unattached.length) return null
           return (
             <>
-              <SectionLabel collapsed={collapsed}>Pages</SectionLabel>
+              <SectionLabel collapsed={collapsed}>{t('sidebar_pages')}</SectionLabel>
               <div className="space-y-0.5 px-2">
                 {unattached
                   .sort((a, b) => (a.order_index ?? 50) - (b.order_index ?? 50))
@@ -507,7 +514,7 @@ export default function Sidebar({
         {/* Reports */}
         {myReports.length > 0 && (
           <>
-            <SectionLabel collapsed={collapsed}>Reports</SectionLabel>
+            <SectionLabel collapsed={collapsed}>{t('sidebar_reports')}</SectionLabel>
             <div className="space-y-0.5">
               <ReportsGroup reports={myReports} collapsed={collapsed} />
             </div>
@@ -517,7 +524,7 @@ export default function Sidebar({
         {/* Entity admin: Access Control link */}
         {isEntityAdmin && (
           <>
-            <SectionLabel collapsed={collapsed}>Management</SectionLabel>
+            <SectionLabel collapsed={collapsed}>{t('sidebar_management')}</SectionLabel>
             <div className="space-y-0.5">
               <NavItem to="/portal-access" icon={Shield} label="Access Control" collapsed={collapsed} />
             </div>
@@ -527,7 +534,7 @@ export default function Sidebar({
         {/* Admin panel — superusers and developers */}
         {(user?.is_superuser || userType === 'DEVELOPER') && (
           <>
-            <SectionLabel collapsed={collapsed}>Admin</SectionLabel>
+            <SectionLabel collapsed={collapsed}>{t('sidebar_admin')}</SectionLabel>
             <div className="space-y-0.5">
               <NavItem to="/admin" icon={Settings} label="Admin Panel" collapsed={collapsed} />
             </div>
@@ -546,7 +553,7 @@ export default function Sidebar({
             style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)', boxShadow: '0 2px 8px rgba(99,102,241,0.4)', letterSpacing: '0.05em' }}>
             {initials}
           </div>
-          <button onClick={handleLogout} title="Logout"
+          <button onClick={handleLogout} title={t('header_logout')}
             className="p-1.5 rounded-lg transition-all flex-shrink-0"
             style={{ color: 'var(--nav-icon-color)' }}
             onMouseEnter={e => { e.currentTarget.style.color = '#ef4444'; e.currentTarget.style.background = 'rgba(239,68,68,0.08)' }}
@@ -576,7 +583,7 @@ export default function Sidebar({
                 <ThemeSwitcher />
               </div>
             </div>
-            <button onClick={handleLogout} title="Logout"
+            <button onClick={handleLogout} title={t('header_logout')}
               className="p-1.5 rounded-lg transition-all flex-shrink-0"
               style={{ color: 'var(--nav-icon-color)' }}
               onMouseEnter={e => { e.currentTarget.style.color = '#ef4444'; e.currentTarget.style.background = 'rgba(239,68,68,0.08)' }}

@@ -20,6 +20,7 @@ import { adminApi } from '../../core/api/adminApi'
 import { resolveDate } from '../../engines/useFormValidation'
 import CodeGroupPicker from '../shared/CodeGroupPicker'
 import { MASK_TYPE_OPTIONS, MASK_PRESETS, DATA_MASK_MODES, applyInputMask, applyDisplayMask } from '../../engines/masking'
+import TranslationsInput from '../i18n/TranslationsInput'
 
 const TABS = [
   { id: 'display',   label: 'Display',    icon: AlignLeft },
@@ -126,6 +127,16 @@ function SearchableSelect({ value, onChange, options, placeholder = '— Select 
 // ─── Tab 1: Display ───────────────────────────────────────────────────────────
 
 function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formType, allColumns, pendingSteps = [], pendingSubSections = {}, isLinesColumn = false }: any) {
+  // Enabled UI locales for the Translations widget. Fetched once from
+  // /auth/config so a deployment can add a locale to LOCALES_ENABLED
+  // without any frontend edit.
+  const [_i18nLocales, _setI18nLocales] = useState<string[]>(['en', 'hi'])
+  useEffect(() => {
+    client.get('/auth/config').then(r => {
+      const arr = r.data?.locales_enabled
+      if (Array.isArray(arr) && arr.length) _setI18nLocales(arr)
+    }).catch(() => { /* keep default */ })
+  }, [])
   const DISPLAY_DIRTY = ['column_label','help_text','placeholder','col_span',
                          'is_required','show_in_form','show_in_list','is_list_filter','filter_operator',
                          'filter_option_source','filter_option_sql','filter_seeds','filter_seed_lock',
@@ -172,8 +183,13 @@ function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formTy
   return (
     <div className="space-y-4">
       <FieldRow label="Display Label *">
-        <input className="input text-sm" value={form.column_label}
-          onChange={e => set('column_label', e.target.value)} />
+        <TranslationsInput
+          value={form.column_label}
+          onChange={v => set('column_label', v)}
+          locales={_i18nLocales}
+          fromLocale="en"
+          placeholder="Field label users will see"
+        />
       </FieldRow>
 
       {!['BOOLEAN','DATE'].includes(col.data_type) && !col.ref_type && (
@@ -185,9 +201,13 @@ function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formTy
       )}
 
       <FieldRow label="Help Text">
-        <input className="input text-sm" value={form.help_text || ''}
-          onChange={e => set('help_text', e.target.value)}
-          placeholder="Description shown below the field…" />
+        <TranslationsInput
+          value={form.help_text || ''}
+          onChange={v => set('help_text', v)}
+          locales={_i18nLocales}
+          fromLocale="en"
+          placeholder="Description shown below the field…"
+        />
       </FieldRow>
 
       <FieldRow label="Field Width">
@@ -254,18 +274,16 @@ function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formTy
         </div>
       ) : (
         <FieldRow label="Section">
-          <input
-            className="input text-sm"
-            list="section-suggestions"
+          <TranslationsInput
             value={form.section_name || 'Details'}
-            onChange={e => set('section_name', e.target.value)}
+            onChange={v => set('section_name', v)}
+            locales={_i18nLocales}
+            fromLocale="en"
             placeholder="e.g. Header, Details, Remarks"
           />
-          <datalist id="section-suggestions">
-            {(existingSections || []).map(s => <option key={s} value={s} />)}
-          </datalist>
           <p className="text-[10px] text-slate-400 mt-1">
-            Pick an existing section or type a new name to create one
+            Section name (English) appears in the field library. Existing sections in this form:
+            {(existingSections || []).length ? ' ' + (existingSections || []).join(', ') : ' —'}
           </p>
         </FieldRow>
       )}

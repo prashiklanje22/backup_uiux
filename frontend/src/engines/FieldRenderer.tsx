@@ -4,6 +4,7 @@ import MultiSelectDropdown from './MultiSelectDropdown'
 import LovGridDropdown from './LovGridDropdown'
 import client from '../core/api/client'
 import { useAuth } from '../core/auth/AuthContext'
+import { useI18n } from '../core/i18n'
 import { maskPatternFor, formatByPattern, stripToRaw, applyDisplayMask } from './masking'
 
 /**
@@ -73,6 +74,12 @@ export default function FieldRenderer({
   icon = null,
 }: FieldRendererProps) {
   const { user } = (useAuth() || {}) as any
+  // Resolve label / section to the current locale up-front. Labels are stored
+  // either as a plain string (legacy) or a JSON translations dict — pickLabel
+  // returns the right string either way. Every downstream `config.label`
+  // reference in this function now gets the resolved text automatically.
+  const { pickLabel } = useI18n()
+  config = { ...config, label: pickLabel(config.label), section: pickLabel(config.section) }
   const { dataType, refType, refTarget, refFilter, refDisplayFields, staticOptions, isMultiSelect, lookupLimit, uiWidget } = config
   // Widget types set directly as data_type take precedence; ui_widget is a legacy fallback
   const WIDGET_TYPES = new Set(['EMAIL','MOBILE','URL','PASSWORD','COLOR','DATETIME','TIME','RANGE','TOGGLE','RADIO','CHECKBOX'])

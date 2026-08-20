@@ -191,13 +191,19 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
   const availableActions = actionsData.actions ?? []
   const hasWorkflow      = actionsData.has_workflow ?? false
 
+  // Existing record → fetches the row. New + display_sql → returns the
+  // display-only context so the form can prefill computed values.
   const { data: record, isLoading } = useQuery({
-    queryKey: ['{{ table.table_code }}', id],
-    queryFn:  () => {{ camel_name }}Api.get(id),
-    enabled:  !isNew,
+    queryKey: ['{{ table.table_code }}', id, _appId],
+    queryFn:  () => {{ camel_name }}Api.get(isNew ? 'new' : id, _appId),
+    enabled:  !isNew{% if table.display_sql %} || isNew{% endif %},
   })
 
-  useEffect(() => { if (record) setForm(record) }, [record])
+  // New: merge under user input / defaults. Existing: replace form entirely.
+  useEffect(() => {
+    if (!record) return
+    setForm(f => isNew ? { ...record, ...f } : record)
+  }, [record])
 
   const isReadonly = _isReadonly || (!isNew && hasWorkflow && READONLY_STATUSES.includes(record?.status))
 

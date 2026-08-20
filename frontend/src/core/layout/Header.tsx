@@ -3,6 +3,13 @@ import { useNavigate } from 'react-router-dom'
 import { LogOut, Menu, Bell, BellDot, Check, CheckCheck, X } from 'lucide-react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../auth/AuthContext'
+<<<<<<< HEAD
+=======
+import HeaderMfaButton from '../auth/HeaderMfaButton'
+import LocaleSwitcher from '../i18n/LocaleSwitcher'
+import CmdKBar from '../search/CmdKBar'
+import { useI18n } from '../i18n'
+>>>>>>> origin/main
 import notificationsApi from '../api/notificationsApi'
 
 export default function Header({
@@ -12,6 +19,7 @@ export default function Header({
   setSearchOpen
 }) {
   const { user, logout } = useAuth()
+  const { t } = useI18n()
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [open, setOpen] = useState(false)
@@ -102,6 +110,7 @@ export default function Header({
       {/* ── Right: actions ── */}
       <div className="flex items-center gap-1.5">
 
+<<<<<<< HEAD
         {/* Global Search */}
         <input
           type="text"
@@ -117,6 +126,17 @@ export default function Header({
           }}
         />
         
+=======
+        {/* Global search (⌘K / Ctrl+K) */}
+        <CmdKBar />
+
+        {/* Language switcher */}
+        <LocaleSwitcher />
+
+        {/* Two-factor setup */}
+        <HeaderMfaButton />
+
+>>>>>>> origin/main
         {/* Bell + dropdown */}
         <div className="relative" ref={dropRef}>
           <button
@@ -263,7 +283,7 @@ export default function Header({
             e.currentTarget.style.color = 'rgba(255,255,255,0.65)'
           }}>
           <LogOut style={{ width: 14, height: 14 }} />
-          <span className="hidden sm:inline">Logout</span>
+          <span className="hidden sm:inline">{t('header_logout')}</span>
         </button>
 
       </div>

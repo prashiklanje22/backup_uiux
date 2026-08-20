@@ -373,6 +373,63 @@ async def run_migrations():
         # ── Auth: local TOTP MFA enrolment + OIDC account linking ─────────────
         "ALTER TABLE app_users ADD COLUMN IF NOT EXISTS mfa_pending_secret VARCHAR(64) DEFAULT NULL",
         "ALTER TABLE app_users ADD COLUMN IF NOT EXISTS external_subject VARCHAR(255) DEFAULT NULL",
+        # ── i18n: per-user preferred UI locale ────────────────────────────────
+        "ALTER TABLE app_users ADD COLUMN IF NOT EXISTS locale VARCHAR(8) DEFAULT NULL",
+        # ── i18n: widen label columns so they can hold a JSON translations dict
+        # ('{"en":"Vendor","hi":"विक्रेता"}') alongside the legacy plain-string
+        # form. Non-breaking — a plain string still fits and is read as-is.
+        "ALTER TABLE cfg_gen_columns ALTER COLUMN column_label   TYPE TEXT USING column_label::text",
+        "ALTER TABLE cfg_gen_columns ALTER COLUMN section_name   TYPE TEXT USING section_name::text",
+        "ALTER TABLE cfg_gen_tables  ALTER COLUMN display_name   TYPE TEXT USING display_name::text",
+        # Field library's reusable label — same JSONB-dict-in-TEXT convention.
+        # Widened once, so admins can enter translations once at the library
+        # level and every form that references the field inherits them.
+        "ALTER TABLE cfg_field_library ALTER COLUMN field_label TYPE TEXT USING field_label::text",
+        # ── i18n: translation memory — deployment-wide reuse of admin/AI
+        # translations. Every /admin/ai/translate result is upserted here so
+        # the next time the same English text is translated to the same
+        # target locale we return the cached value (no LLM call, deterministic
+        # phrasing across the app). use_count / last_used_at let a future UI
+        # surface "used in N places" hints.
+        """CREATE TABLE IF NOT EXISTS cfg_translation_memory (
+            id            BIGSERIAL PRIMARY KEY,
+            source_locale VARCHAR(8)  NOT NULL,
+            target_locale VARCHAR(8)  NOT NULL,
+            source_text   TEXT        NOT NULL,
+            target_text   TEXT        NOT NULL,
+            source        VARCHAR(16) NOT NULL DEFAULT 'ai',   -- 'ai' | 'human'
+            use_count     INTEGER     NOT NULL DEFAULT 1,
+            last_used_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            CONSTRAINT uq_i18n_mem UNIQUE (source_locale, target_locale, source_text)
+        )""",
+        "CREATE INDEX IF NOT EXISTS ix_i18n_mem_lookup ON cfg_translation_memory (source_locale, target_locale, source_text)",
+        # ── Search: transactional outbox for OpenSearch indexing ──────────────
+        # Every form write inserts one row here in the SAME transaction as the
+        # record — impossible for a saved record to lack an outbox row. A tiny
+        # AFTER INSERT trigger emits pg_notify('gfp_search_index') so the
+        # backend's LISTEN worker wakes and drains. Zero periodic queries.
+        """CREATE TABLE IF NOT EXISTS gfp_search_outbox (
+            id           BIGSERIAL PRIMARY KEY,
+            form_code    VARCHAR(100) NOT NULL,
+            record_id    BIGINT       NOT NULL,
+            op           VARCHAR(10)  NOT NULL,  -- upsert | delete
+            enqueued_at  TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+            attempts     INTEGER      NOT NULL DEFAULT 0,
+            last_error   TEXT
+        )""",
+        "CREATE INDEX IF NOT EXISTS ix_search_outbox_enqueued ON gfp_search_outbox (enqueued_at)",
+        """CREATE OR REPLACE FUNCTION gfp_search_outbox_notify() RETURNS trigger AS $$
+            BEGIN
+              PERFORM pg_notify('gfp_search_index', '');
+              RETURN NEW;
+            END;
+        $$ LANGUAGE plpgsql""",
+        "DROP TRIGGER IF EXISTS gfp_search_outbox_notify_trg ON gfp_search_outbox",
+        """CREATE TRIGGER gfp_search_outbox_notify_trg
+             AFTER INSERT ON gfp_search_outbox
+             FOR EACH STATEMENT
+             EXECUTE FUNCTION gfp_search_outbox_notify()""",
     ]
     async with engine.begin() as conn:
         for sql in migrations:

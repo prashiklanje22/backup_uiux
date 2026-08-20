@@ -1,4 +1,4 @@
-﻿import React, { useState, useRef } from 'react'
+﻿import React, { useState, useRef, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Plus, Edit2, X, Loader2, BookOpen, Check, Star, Search, Trash2, ChevronRight, Database, Filter, HelpCircle } from 'lucide-react'
 import { driver } from 'driver.js'
@@ -7,6 +7,7 @@ import client from '../../core/api/client'
 import { adminApi } from '../../core/api/adminApi'
 import featureFlags from '../../config/featureFlags'
 import CodeGroupPicker from '../shared/CodeGroupPicker'
+import TranslationsInput from '../i18n/TranslationsInput'
 
 const DATA_TYPES = [
   'VARCHAR', 'TEXT', 'INTEGER', 'NUMERIC', 'BOOLEAN', 'DATE', 'TIMESTAMP',
@@ -87,6 +88,15 @@ function StaticOptionsBuilder({ rows, onChange }) {
 function FieldModal({ field, onClose }) {
   const qc = useQueryClient()
   const isEdit = !!field
+  // Enabled UI locales for the Translations widget — fetched once from
+  // /auth/config so a deployment can add another locale by editing .env only.
+  const [_i18nLocales, _setI18nLocales] = useState<string[]>(['en', 'hi'])
+  useEffect(() => {
+    client.get('/auth/config').then(r => {
+      const arr = r.data?.locales_enabled
+      if (Array.isArray(arr) && arr.length) _setI18nLocales(arr)
+    }).catch(() => { /* keep default */ })
+  }, [])
 
   // Same data sources as ColumnEditor
   const { data: masterTables = [] } = useQuery({
@@ -202,15 +212,17 @@ function FieldModal({ field, onClose }) {
             </div>
           </div>
 
-          {/* Label */}
+          {/* Label — with per-locale translations. Any form that later drops
+              this field in inherits both the source label AND the translations
+              (unless the Form Designer overrides them per form). */}
           <div id="fl-modal-label">
             <label className="label">Field Label *</label>
-            <input
-              className="input"
+            <TranslationsInput
               value={form.field_label}
-              onChange={e => set('field_label', e.target.value)}
+              onChange={v => set('field_label', v)}
+              locales={_i18nLocales}
+              fromLocale="en"
               placeholder="e.g. Financial Year"
-              required
             />
           </div>
 

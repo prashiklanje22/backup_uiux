@@ -22,6 +22,8 @@ class AppUser(Base):
     # user_type: DEVELOPER (default) | ENTITY_ADMIN
     # is_superuser=True users are implicitly SUPER_ADMIN
     user_type: Mapped[Optional[str]] = mapped_column(String(20), nullable=True, default="DEVELOPER")
+    # Preferred UI locale ('en', 'hi', ...). Falls back to DEFAULT_LOCALE.
+    locale: Mapped[Optional[str]] = mapped_column(String(8), nullable=True)
     mfa_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     mfa_secret: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     # Secret held during enrolment — promoted to mfa_secret once the first code is confirmed.

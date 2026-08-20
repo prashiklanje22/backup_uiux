@@ -7,6 +7,7 @@ import { workflowAdminApi } from '../../core/api/workflowAdminApi'
 import client from '../../core/api/client'
 import ColumnEditor from './ColumnEditor'
 import SearchableSelect from '../../components/SearchableSelect'
+import TranslationsInput from '../i18n/TranslationsInput'
 import {
   ArrowLeft, Plus, Edit2, Trash2, ArrowUp, ArrowDown, GitBranch,
   Zap, Eye, Loader2, CheckCircle, Layout, BookOpen, Check, X, Layers, Search,
@@ -635,6 +636,14 @@ export default function TableEditor() {
   const navigate = useNavigate()
   const location = useLocation()
   const qc = useQueryClient()
+  // Enabled UI locales for the TranslationsInput widgets on this screen.
+  const [_i18nLocales, _setI18nLocales] = useState<string[]>(['en', 'hi'])
+  useEffect(() => {
+    client.get('/auth/config').then(r => {
+      const arr = r.data?.locales_enabled
+      if (Array.isArray(arr) && arr.length) _setI18nLocales(arr)
+    }).catch(() => { /* keep default */ })
+  }, [])
 
   // Pre-fill from New Form setup modal (locks form_type + table_code)
   const presetData   = location.state?.preset_data  || null
@@ -1802,7 +1811,13 @@ export default function TableEditor() {
             </div>
             <div>
               <label className="label">Display Name *</label>
-              <input className="input" value={tableForm.display_name} onChange={e => setT('display_name', e.target.value)} placeholder="e.g. Budget Allocation" />
+              <TranslationsInput
+                value={tableForm.display_name}
+                onChange={v => setT('display_name', v)}
+                locales={_i18nLocales}
+                fromLocale="en"
+                placeholder="e.g. Budget Allocation"
+              />
             </div>
             <div>
               <label className="label">Form Name</label>

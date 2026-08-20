@@ -45,6 +45,20 @@ async def lifespan(app: FastAPI):
     # Cache: connect Redis if REDIS_ENABLED=true, else in-process memory fallback.
     from app.core.cache import init_cache, close_cache
     await init_cache()
+    # Search indexer: fire-and-forget background task. Idle until Postgres
+    # pushes a NOTIFY on 'gfp_search_index' — zero periodic queries. Guarded:
+    # a crash in the loop just logs and reconnects; it never blocks startup.
+    _search_task = None
+    try:
+        from app.core import search as _search_cfg
+        if _search_cfg.is_enabled():
+            import asyncio
+            from app.core.search_indexer import run_indexer_forever
+            _search_task = asyncio.create_task(run_indexer_forever(),
+                                               name="gfp-search-indexer")
+    except Exception as _e:  # noqa: BLE001
+        import logging
+        logging.getLogger(__name__).warning("Search indexer not started: %s", _e)
     # Document engine: seed a sample template on a fresh DB.
     try:
         from app.core.database import AsyncSessionLocal
@@ -55,6 +69,18 @@ async def lifespan(app: FastAPI):
         import logging
         logging.getLogger(__name__).warning("Doc template seed skipped: %s", e)
     yield
+    # Graceful shutdown of the search indexer task.
+    if _search_task is not None:
+        _search_task.cancel()
+        try:
+            await _search_task
+        except Exception:
+            pass
+        try:
+            from app.core.search import close_client
+            await close_client()
+        except Exception:
+            pass
     await close_cache()
 
 
@@ -724,6 +750,7 @@ app.add_middleware(
 
 # ─── Register core routers ────────────────────────────────────────────────────
 from app.routers.auth_router import router as auth_router
+from app.routers.search_router import router as search_router
 from app.routers.admin_router import router as admin_router
 from app.routers.masters_router import router as masters_router
 from app.routers.master_crud_router import router as master_crud_router
@@ -762,6 +789,7 @@ from app.routers.code_master_router import router as code_master_router
 from app.routers.audit_admin_router import router as audit_admin_router
 from app.routers.budget_control_router import router as budget_control_router
 app.include_router(auth_router, prefix="/api")
+app.include_router(search_router, prefix="/api")
 app.include_router(budget_control_router, prefix="/api")
 app.include_router(admin_router, prefix="/api")
 app.include_router(masters_router, prefix="/api")

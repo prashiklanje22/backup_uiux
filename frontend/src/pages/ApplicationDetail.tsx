@@ -8,6 +8,7 @@ import {
   History, Paperclip, Upload, Trash2,
 } from 'lucide-react'
 import client from '../core/api/client'
+import { useI18n } from '../core/i18n'
 import { DocChecklistPanel } from '../components/DocChecklistPanel'
 import { listAppUploads, uploadStageDoc, deleteUpload } from '../core/api/docChecklistApi'
 import { DocFileButton } from '../components/DocFileButton'
@@ -55,6 +56,7 @@ const STATUS_COLORS = {
 // ─── Submit Modal ─────────────────────────────────────────────────────────────
 
 function SubmitModal({ app, onClose, onDone }) {
+  const { t } = useI18n()
   const [remarks, setRemarks]           = useState('')
   const [assigneeId, setAssigneeId]     = useState('')
   const [transitionId, setTransitionId] = useState(
@@ -145,10 +147,10 @@ function SubmitModal({ app, onClose, onDone }) {
           <div>
             <label className="label">Remarks {chosen?.requires_remarks ? '*' : ''}</label>
             <textarea className="input" rows={2} value={remarks}
-              onChange={e => setRemarks(e.target.value)} placeholder="Optional remarks" />
+              onChange={e => setRemarks(e.target.value)} placeholder={t('newapp_remarks')} />
           </div>
           <div className="flex gap-2 justify-end">
-            <button onClick={onClose} className="btn-secondary">Cancel</button>
+            <button onClick={onClose} className="btn-secondary">{t('common_cancel')}</button>
             <button
               onClick={() => mutation.mutate({ assignee_id: Number(assigneeId), remarks, transition_id: transitionId })}
               disabled={!assigneeId || mutation.isPending || (chosen?.requires_remarks && !remarks.trim()) || !nextStage}
@@ -166,6 +168,7 @@ function SubmitModal({ app, onClose, onDone }) {
 // ─── Action Modal ─────────────────────────────────────────────────────────────
 
 function ActionModal({ app, action, requiresRemarks = false, onClose, onDone }) {
+  const { t } = useI18n()
   const [remarks, setRemarks]           = useState('')
   const [nextAssignee, setNextAssignee] = useState('')
   const qc = useQueryClient()
@@ -219,7 +222,7 @@ function ActionModal({ app, action, requiresRemarks = false, onClose, onDone }) 
               placeholder={action === 'RETURN' ? 'Explain what needs correction…' : 'Optional'} />
           </div>
           <div className="flex gap-2 justify-end">
-            <button onClick={onClose} className="btn-secondary">Cancel</button>
+            <button onClick={onClose} className="btn-secondary">{t('common_cancel')}</button>
             <button
               onClick={() => mutation.mutate({ action_code: action, remarks, next_assignee_id: nextAssignee ? Number(nextAssignee) : undefined })}
               disabled={mutation.isPending || (action === 'FORWARD' && !nextAssignee) || (needsRemarks && !remarks.trim())}
@@ -642,6 +645,7 @@ function StageGroup({ stageCode, forms, records, isCompleted, isCurrent, canEdit
 // ─── Main ─────────────────────────────────────────────────────────────────────
 
 export default function ApplicationDetail() {
+  const { t } = useI18n()
   const { appId }  = useParams()
   const navigate   = useNavigate()
   const qc         = useQueryClient()
@@ -704,8 +708,8 @@ export default function ApplicationDetail() {
   if (error || !app) return (
     <div className="p-6 text-center text-slate-400">
       <AlertCircle className="h-10 w-10 mx-auto mb-3 text-slate-200" />
-      <p className="text-sm">Application not found or access denied</p>
-      <button onClick={() => navigate(-1)} className="btn-secondary mt-3">Go Back</button>
+      <p className="text-sm">{t('appdet_not_found')}</p>
+      <button onClick={() => navigate(-1)} className="btn-secondary mt-3">{t('appdet_go_back')}</button>
     </div>
   )
 
@@ -873,7 +877,7 @@ export default function ApplicationDetail() {
             <button
               onClick={() => setModal('history')}
               className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold"
-              title="Workflow History"
+              title={t('appdet_workflow_history')}
             >
               <History className="h-3.5 w-3.5" /> History
             </button>
@@ -882,7 +886,7 @@ export default function ApplicationDetail() {
             <button
               onClick={() => setModal('docs')}
               className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 text-xs font-semibold"
-              title="Upload Documents"
+              title={t('appdet_upload_documents')}
             >
               <Paperclip className="h-3.5 w-3.5" /> Documents
             </button>
@@ -938,7 +942,7 @@ export default function ApplicationDetail() {
             onClick={() => setTimelineOpen(v => !v)}
             className="w-full flex items-center gap-2 px-4 py-1.5 text-left hover:bg-slate-50 transition-colors"
           >
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Stage Timeline</span>
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{t('appdet_stage_timeline')}</span>
             {timelineOpen ? <ChevronUp className="h-3 w-3 text-slate-300" /> : <ChevronDown className="h-3 w-3 text-slate-300" />}
             {!timelineOpen && (
               <span className="ml-2 flex items-center gap-3">
@@ -978,7 +982,7 @@ export default function ApplicationDetail() {
 
           {/* Header */}
           <div className="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between flex-shrink-0">
-            <span className="text-xs font-bold text-slate-700">Forms</span>
+            <span className="text-xs font-bold text-slate-700">{t('appdet_forms')}</span>
             <span className="text-[10px] text-slate-400 font-medium">{totalFilled}/{totalForms} filled</span>
           </div>
 
@@ -987,7 +991,7 @@ export default function ApplicationDetail() {
             {visibleStageCodes.length === 0 ? (
               <div className="text-center py-8 text-slate-400">
                 <FileText className="h-8 w-8 mx-auto mb-2 text-slate-200" />
-                <p className="text-xs">No stages yet</p>
+                <p className="text-xs">{t('appdet_no_stages')}</p>
               </div>
             ) : visibleStageCodes.map(sc => (
               <StageGroup
@@ -1020,7 +1024,7 @@ export default function ApplicationDetail() {
           {!selectedForm ? (
             <div className="flex flex-col items-center justify-center h-full text-slate-400 gap-3">
               <FileText className="h-12 w-12 text-slate-200" />
-              <p className="text-sm font-medium">Select a form from the left panel</p>
+              <p className="text-sm font-medium">{t('appdet_select_form')}</p>
               <p className="text-xs text-slate-300">
                 {isUserCurrent
                   ? 'Click a form to view or fill it'

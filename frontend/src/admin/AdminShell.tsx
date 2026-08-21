@@ -6,7 +6,7 @@ import {
   GitBranch, BarChart2, Plug, Database, Box,
   BookOpen, Layers, KeyRound, ShieldCheck, Wrench,
   PanelTop, FileText, List, Code2, Zap, Sparkles, ArrowLeft, FileCode2, ChevronLeft,
-  Building2, Hash, Rocket, Activity, HardDrive, Bell, Lock,
+  Building2, Hash, Rocket, Activity, HardDrive, Bell, Lock, ScrollText,
 } from 'lucide-react'
 
 const NAV_SECTIONS = [
@@ -61,6 +61,7 @@ const NAV_SECTIONS = [
       { to: '/admin/dev-tools',    end: false, icon: Wrench,    label: 'Dev Tools',        color: '#64748b', toolCode: 'DEV_TOOLS'        },
       { to: '/admin/deploy',       end: false, icon: Rocket,    label: 'Deploy',           color: '#6366f1', toolCode: 'DEPLOY'           },
       { to: '/admin/audit-trail',    end: false, icon: Activity,  label: 'Audit Trail',    color: '#8b5cf6', toolCode: 'AUDIT_TRAIL'    },
+      { to: '/admin/audit-activity', end: false, icon: ScrollText, label: 'Audit Activity', color: '#14b8a6', toolCode: 'AUDIT_TRAIL'   },
       { to: '/admin/notifications',  end: false, icon: Bell,      label: 'Notifications',  color: '#6366f1'                                  },
       { to: '/admin/esign',          end: false, icon: ShieldCheck, label: 'E-Signing',    color: '#e11d48'                                  },
     ],

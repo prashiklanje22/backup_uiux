@@ -2,10 +2,7 @@ import React, { useState, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import {
-  ShieldCheck, Activity, Calendar, FileText, GitBranch, Upload,
-  ChevronDown, ChevronUp, Search, Filter, RefreshCw, Clock,
-  CheckCircle2, XCircle, AlertCircle, Eye, EyeOff,
-  ArrowRight, User, Layers, Hash,
+  ShieldCheck, Activity, Calendar, Search, Layers,
 } from 'lucide-react'
 import client from '../../core/api/client'
 import SearchableSelect from '../../components/SearchableSelect'
@@ -17,19 +14,9 @@ const api = {
   configs:     ()                    => client.get('/admin/audit/configs').then(r => r.data),
   upsert:      (tableCode, data)     => client.put(`/admin/audit/configs/${tableCode}`, data).then(r => r.data),
   tables:      ()                    => client.get('/admin/tables').then(r => r.data),
-  logs:        (params)              => client.get('/admin/audit/logs', { params }).then(r => r.data),
 }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
-
-const ACTION_META = {
-  CREATE:       { label: 'Created',        color: 'emerald', icon: CheckCircle2 },
-  UPDATE:       { label: 'Updated',        color: 'blue',    icon: Activity },
-  DELETE:       { label: 'Deleted',        color: 'red',     icon: XCircle },
-  STAGE_CHANGE: { label: 'Stage Change',   color: 'purple',  icon: GitBranch },
-  DOC_UPLOAD:   { label: 'Doc Uploaded',   color: 'amber',   icon: Upload },
-  DOC_VERIFY:   { label: 'Doc Verified',   color: 'teal',    icon: CheckCircle2 },
-}
 
 const RETENTION_OPTIONS = [
   { value: null,  label: 'Forever' },
@@ -116,26 +103,6 @@ function CaptureChip({ label, icon: Icon, enabled, onChange, color }) {
   )
 }
 
-function ActionBadge({ action }) {
-  const meta = ACTION_META[action] || { label: action, color: 'slate', icon: Activity }
-  const Icon = meta.icon
-  const colors = {
-    emerald: 'bg-emerald-50 text-emerald-700 border-emerald-100',
-    blue:    'bg-blue-50 text-blue-700 border-blue-100',
-    red:     'bg-red-50 text-red-700 border-red-100',
-    purple:  'bg-purple-50 text-purple-700 border-purple-100',
-    amber:   'bg-amber-50 text-amber-700 border-amber-100',
-    teal:    'bg-teal-50 text-teal-700 border-teal-100',
-    slate:   'bg-slate-50 text-slate-700 border-slate-100',
-  }
-  return (
-    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold border ${colors[meta.color]}`}>
-      <Icon className="h-3 w-3" />
-      {meta.label}
-    </span>
-  )
-}
-
 function FormAvatar({ name, tableCode }) {
   const initials = name?.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() || '??'
   const hue = ((tableCode?.charCodeAt(0) || 0) * 137) % 360
@@ -208,83 +175,16 @@ function FormConfigRow({ form, config, onUpdate }) {
   )
 }
 
-// ─── Log Entry ────────────────────────────────────────────────────────────────
-
-function LogEntry({ log, forms }) {
-  const [expanded, setExpanded] = useState(false)
-  const formName = forms?.find(f => f.table_code === log.table_code)?.table_name || log.table_code
-  const date = log.changed_at ? new Date(log.changed_at) : null
-  const changes = log.changes || []
-
-  return (
-    <div className="border border-slate-100 rounded-xl overflow-hidden bg-white hover:border-slate-200 transition-colors">
-      <div
-        className="flex items-center gap-3 px-4 py-3 cursor-pointer select-none"
-        onClick={() => changes.length > 0 && setExpanded(v => !v)}
-      >
-        {/* Action badge */}
-        <ActionBadge action={log.action} />
-
-        {/* Form + record */}
-        <div className="flex-1 min-w-0">
-          <span className="text-sm font-medium text-slate-700 truncate">{formName}</span>
-          <span className="text-xs text-slate-400 ml-1.5">#{log.record_id}</span>
-        </div>
-
-        {/* User */}
-        <div className="hidden sm:flex items-center gap-1.5 text-xs text-slate-500">
-          <div className="h-5 w-5 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 font-bold text-[10px]">
-            {log.changed_by_name?.charAt(0)?.toUpperCase() || '?'}
-          </div>
-          <span className="truncate max-w-[100px]">{log.changed_by_name || 'System'}</span>
-        </div>
-
-        {/* Time */}
-        <div className="flex items-center gap-1 text-xs text-slate-400 flex-shrink-0">
-          <Clock className="h-3 w-3" />
-          {date ? date.toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }) : '—'}
-        </div>
-
-        {/* Expand icon */}
-        {changes.length > 0 && (
-          <span className="text-slate-300">
-            {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-          </span>
-        )}
-      </div>
-
-      {/* Expanded field diff */}
-      {expanded && changes.length > 0 && (
-        <div className="border-t border-slate-100 px-4 py-3 bg-slate-50/50 space-y-2">
-          {changes.map((c, i) => (
-            <div key={i} className="flex items-start gap-2 text-xs">
-              <span className="font-medium text-slate-600 min-w-[120px]">{c.label || c.field}</span>
-              <span className="text-red-500 line-through">{String(c.old ?? '—')}</span>
-              <ArrowRight className="h-3 w-3 text-slate-400 mt-0.5 flex-shrink-0" />
-              <span className="text-emerald-600 font-medium">{String(c.new ?? '—')}</span>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function AuditTrailAdmin() {
   const qc = useQueryClient()
   const [search, setSearch] = useState('')
   const [configModule, setConfigModule] = useState('')
-  const [logFilter, setLogFilter] = useState({ module_code: '', table_code: '', action: '', date_from: '', date_to: '' })
 
   const { data: stats } = useQuery({ queryKey: ['audit-stats'], queryFn: api.stats, refetchInterval: 30000 })
   const { data: tables = [] } = useQuery({ queryKey: ['admin-tables'], queryFn: api.tables })
   const { data: configs = [] } = useQuery({ queryKey: ['audit-configs'], queryFn: api.configs })
-  const { data: logs = [], isLoading: logsLoading, refetch: refetchLogs } = useQuery({
-    queryKey: ['audit-logs', logFilter],
-    queryFn: () => api.logs({ ...logFilter, limit: 50 }),
-  })
 
   const upsertMut = useMutation({
     mutationFn: ({ tableCode, data }: any) => api.upsert(tableCode, data),
@@ -317,11 +217,6 @@ export default function AuditTrailAdmin() {
       (!q || t.table_name?.toLowerCase().includes(q) || t.table_code?.toLowerCase().includes(q))
     )
   }, [tables, search, configModule])
-
-  // Forms available in the activity filter — narrowed to the chosen module
-  const activityForms = useMemo<any>(() =>
-    logFilter.module_code ? tables.filter(t => t.module_code === logFilter.module_code) : tables,
-  [tables, logFilter.module_code])
 
   const enabledCount = configs.filter(c => c.is_enabled).length
 
@@ -413,96 +308,6 @@ export default function AuditTrailAdmin() {
               />
             ))}
           </div>
-        </section>
-
-        {/* ── Recent Audit Logs ────────────────────────────────────────────── */}
-        <section>
-          <div className="flex items-center justify-between mb-3">
-            <div>
-              <h2 className="text-base font-semibold text-slate-800 flex items-center gap-2">
-                <Activity className="h-4 w-4 text-indigo-500" />
-                Recent Activity
-              </h2>
-              <p className="text-xs text-slate-400 mt-0.5">Last 50 audit events across all forms</p>
-            </div>
-            <div className="flex items-center gap-2 flex-wrap justify-end">
-              {/* Module filter (searchable) — cascades to the form list */}
-              <div className="w-40">
-                <SearchableSelect
-                  value={logFilter.module_code}
-                  onChange={v => setLogFilter(f => ({ ...f, module_code: v, table_code: '' }))}
-                  options={moduleOptions}
-                  placeholder="All modules"
-                  className="text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-white"
-                />
-              </div>
-              {/* Form filter — narrowed to the chosen module */}
-              <div className="w-44">
-                <SearchableSelect
-                  value={logFilter.table_code}
-                  onChange={v => setLogFilter(f => ({ ...f, table_code: v }))}
-                  options={[{ value: '', label: 'All forms' }, ...activityForms.map(t => ({ value: t.table_code, label: t.table_name }))]}
-                  placeholder="All forms"
-                  className="text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-white"
-                />
-              </div>
-              {/* Action filter */}
-              <select
-                value={logFilter.action}
-                onChange={e => setLogFilter(f => ({ ...f, action: e.target.value }))}
-                className="text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-white text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-300"
-              >
-                <option value="">All actions</option>
-                {Object.entries(ACTION_META).map(([k, v]) => (
-                  <option key={k} value={k}>{v.label}</option>
-                ))}
-              </select>
-              {/* Date range */}
-              <div className="flex items-center gap-1 text-xs text-slate-500">
-                <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                <input type="date" value={logFilter.date_from}
-                  onChange={e => setLogFilter(f => ({ ...f, date_from: e.target.value }))}
-                  className="text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-white text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-300" />
-                <span className="text-slate-300">→</span>
-                <input type="date" value={logFilter.date_to}
-                  onChange={e => setLogFilter(f => ({ ...f, date_to: e.target.value }))}
-                  className="text-xs border border-slate-200 rounded-lg px-2 py-1.5 bg-white text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-300" />
-              </div>
-              {(logFilter.module_code || logFilter.table_code || logFilter.action || logFilter.date_from || logFilter.date_to) && (
-                <button
-                  onClick={() => setLogFilter({ module_code: '', table_code: '', action: '', date_from: '', date_to: '' })}
-                  className="flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-red-600 px-2 py-1.5 border border-slate-200 rounded-lg hover:border-red-200 hover:bg-red-50 transition-all">
-                  <XCircle className="h-3.5 w-3.5" /> Clear
-                </button>
-              )}
-              <button
-                onClick={() => refetchLogs()}
-                className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
-              >
-                <RefreshCw className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-
-          {logsLoading ? (
-            <div className="flex items-center justify-center py-12">
-              <div className="w-6 h-6 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
-            </div>
-          ) : logs.length === 0 ? (
-            <div className="text-center py-16 bg-white rounded-2xl border border-slate-100">
-              <div className="w-14 h-14 mx-auto mb-4 rounded-2xl flex items-center justify-center" style={{ background: 'linear-gradient(135deg, #ede9fe, #ddd6fe)' }}>
-                <Activity className="h-6 w-6 text-violet-500" />
-              </div>
-              <p className="text-slate-600 font-medium">No audit events yet</p>
-              <p className="text-slate-400 text-sm mt-1">Events will appear here once audit logging is enabled and forms are used</p>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {logs.map(log => (
-                <LogEntry key={log.id} log={log} forms={tables} />
-              ))}
-            </div>
-          )}
         </section>
 
       </div>

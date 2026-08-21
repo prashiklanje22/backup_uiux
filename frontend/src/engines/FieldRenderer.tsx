@@ -55,6 +55,8 @@ export interface FieldRendererProps {
   fieldConfigs?: any
   labelPosition?: string
   icon?: any
+  highlighted?: boolean
+  highlightInfo?: { old?: any; new?: any }
 }
 
 export default function FieldRenderer({
@@ -72,6 +74,8 @@ export default function FieldRenderer({
   fieldConfigs = {},
   labelPosition = 'top',
   icon = null,
+  highlighted = false,
+  highlightInfo = undefined,
 }: FieldRendererProps) {
   const { user } = (useAuth() || {}) as any
   // Resolve label / section to the current locale up-front. Labels are stored
@@ -109,8 +113,9 @@ export default function FieldRenderer({
     ? applyDisplayMask(value, privacyMode, config.dataMaskVisible, config.dataMaskChar)
     : (maskPat ? maskDisplay(value) : (value ?? ''))
 
-  // ── MASTER reference → searchable dropdown ────────────────────────────────
-  if (refType === 'MASTER' && refTarget) {
+  const renderContent = () => {
+    // ── MASTER reference → searchable dropdown ────────────────────────────────
+    if (refType === 'MASTER' && refTarget) {
     // Compute cascade filter URL if this field is a CASCADE_FILTER target
     const cascadeRule = cascadeRules.find(
       r => r.action === 'CASCADE_FILTER' && r.target_column === config.code
@@ -707,20 +712,44 @@ export default function FieldRenderer({
   }
 
   // ── Default: text input ───────────────────────────────────────────────────
-  return (
-    <FieldWrap config={config} error={error} disabled={disabled}>
-      <input
-        type="text"
-        value={textValue}
-        onChange={e => onChange(applyInput(e.target.value))}
-        readOnly={showMasked}
-        disabled={disabled}
-        className="input"
-        placeholder={maskPat ? (config.maskPlaceholder || config.label) : config.label}
-        style={caseStyle}
-      />
-    </FieldWrap>
-  )
+    return (
+      <FieldWrap config={config} error={error} disabled={disabled}>
+        <input
+          type="text"
+          value={textValue}
+          onChange={e => onChange(applyInput(e.target.value))}
+          readOnly={showMasked}
+          disabled={disabled}
+          className="input"
+          placeholder={maskPat ? (config.maskPlaceholder || config.label) : config.label}
+          style={caseStyle}
+        />
+      </FieldWrap>
+    )
+  }
+
+  const content = renderContent()
+
+  if (highlighted) {
+    return (
+      <div className="relative rounded-xl p-3 bg-amber-50/70 border-2 border-amber-400 ring-4 ring-amber-200/50 shadow-sm transition-all duration-300">
+        {highlightInfo && (
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-900 bg-amber-200/80 border border-amber-300 px-2 py-0.5 rounded-md mb-2 w-fit">
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-600 animate-pulse" />
+            <span>Changed:</span>
+            {highlightInfo.old !== undefined && (
+              <span className="line-through text-slate-500 font-normal">{String(highlightInfo.old ?? '—')}</span>
+            )}
+            <span className="text-amber-700">→</span>
+            <span className="font-bold text-amber-950">{String(highlightInfo.new ?? '—')}</span>
+          </div>
+        )}
+        {content}
+      </div>
+    )
+  }
+
+  return content
 }
 
 // ─── Label + help + error wrapper ────────────────────────────────────────────

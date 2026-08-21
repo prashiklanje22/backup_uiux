@@ -132,10 +132,16 @@ async def list_logs(
         try:
             if len(s) == 10:  # date only (YYYY-MM-DD)
                 d = datetime.fromisoformat(s)
-                return d.replace(hour=23, minute=59, second=59) if end else d
+                return d.replace(hour=23, minute=59, second=59, microsecond=999999) if end else d.replace(hour=0, minute=0, second=0, microsecond=0)
             return datetime.fromisoformat(s)
         except (ValueError, TypeError):
             return None
+
+    if date_from and date_to:
+        d_f = _parse(date_from, end=False)
+        d_t = _parse(date_to, end=True)
+        if d_f is not None and d_t is not None and d_f > d_t:
+            return []
 
     if date_from:
         d = _parse(date_from, end=False)
@@ -149,6 +155,19 @@ async def list_logs(
     q = q.order_by(desc(AuditLog.changed_at)).offset(offset).limit(limit)
     result = await db.execute(q)
     return [_log(r) for r in result.scalars().all()]
+
+
+@router.get("/logs/{log_id}")
+async def get_log_by_id(
+    log_id: int,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    result = await db.execute(select(AuditLog).where(AuditLog.id == log_id))
+    log = result.scalar_one_or_none()
+    if not log:
+        raise HTTPException(404, detail="Audit log not found")
+    return _log(log)
 
 
 # ─── Stats ────────────────────────────────────────────────────────────────────

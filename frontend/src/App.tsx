@@ -62,6 +62,7 @@ import DocumentSeries from './admin/DocumentSeries/DocumentSeries'
 import DeployPage from './admin/Deploy/DeployPage'
 import CodeMaster from './admin/CodeMaster/CodeMaster'
 import AuditTrailAdmin from './admin/AuditTrail/AuditTrailAdmin'
+import AuditActivity from './admin/AuditTrail/AuditActivity'
 import EntityAccessControl from './portal/EntityAccessControl'
 import PlatformAdmin from './admin/Platform/PlatformAdmin'
 import NotificationsAdmin from './admin/Notifications/NotificationsAdmin'
@@ -320,6 +321,7 @@ export default function App() {
             <Route path="doc-series"      element={<DocumentSeries />} />
             <Route path="code-master"     element={<CodeMaster />} />
             <Route path="audit-trail"     element={<AuditTrailAdmin />} />
+            <Route path="audit-activity"  element={<AuditActivity />} />
             <Route path="deploy"          element={<DeployPage />} />
             <Route path="platform"        element={<PlatformAdmin />} />
             <Route path="security"        element={<SecuritySettings />} />

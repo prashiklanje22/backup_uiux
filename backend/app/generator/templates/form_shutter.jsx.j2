@@ -167,7 +167,14 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
       try {
         // eslint-disable-next-line no-new-func
         const result = new Function('row', cfg.codeSnippet)(form)
-        if (result !== undefined && result !== form[cfg.code]) updates[cfg.code] = result ?? null
+        if (result === undefined) return
+        // Normalize NaN (e.g. qty*rate with a blank operand) to null so it never
+        // reaches a controlled input, and compare with Object.is so a NaN-vs-NaN
+        // "change" can't re-trigger setForm every render (NaN !== NaN is always
+        // true, which previously caused an infinite update loop).
+        const normalized = (typeof result === 'number' && Number.isNaN(result)) ? null : result
+        const current = form[cfg.code] ?? null
+        if (!Object.is(normalized, current)) updates[cfg.code] = normalized
       } catch { /* ignore */ }
     })
     if (Object.keys(updates).length) setForm(f => ({ ...f, ...updates }))

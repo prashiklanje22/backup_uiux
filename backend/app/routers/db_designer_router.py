@@ -34,9 +34,21 @@ COMMON_COL_NAMES = {"id", "row_id", "tenant_id", "entity_id", "branch_id", "is_a
 
 # ─── Tables ───────────────────────────────────────────────────────────────────
 
+# Legacy core masters that predate the master_ convention. They stay under their original
+# names to avoid breaking every existing ref_target, but the DB Designer surfaces them as
+# masters so admins can manage them alongside master_* tables.
+CORE_MASTER_TABLES = {
+    'financial_years', 'departments', 'offices',
+    'countries', 'states', 'cities',
+    't_codes', 'master_t_codes',   # transaction codes (both possible names)
+}
+
+
 @router.get("/tables")
 async def list_tables(db: AsyncSession = Depends(get_db), user=Depends(get_current_user)):
-    result = await db.execute(text("""
+    # Build the IN list for core masters at query time so the SQL stays a single round trip.
+    core_list = "','".join(sorted(CORE_MASTER_TABLES))
+    result = await db.execute(text(f"""
         SELECT t.table_name,
                COUNT(c.column_name) AS column_count
         FROM information_schema.tables t
@@ -44,7 +56,9 @@ async def list_tables(db: AsyncSession = Depends(get_db), user=Depends(get_curre
                ON c.table_name = t.table_name AND c.table_schema = 'public'
         WHERE t.table_schema = 'public'
           AND t.table_type = 'BASE TABLE'
-          AND t.table_name LIKE 'tb_%'
+          AND (t.table_name LIKE 'tb_%'
+               OR t.table_name LIKE 'master_%'
+               OR t.table_name IN ('{core_list}'))
         GROUP BY t.table_name
         ORDER BY t.table_name
     """))
@@ -56,10 +70,18 @@ async def list_tables(db: AsyncSession = Depends(get_db), user=Depends(get_curre
             row_count = cnt.scalar() or 0
         except Exception:
             row_count = 0
+        # Kind is inferred from the naming convention (or the legacy CORE list) so the
+        # frontend can badge/filter without a separate config table.
+        if r.table_name.startswith('master_') or r.table_name in CORE_MASTER_TABLES:
+            kind = 'MASTER'
+        else:
+            kind = 'TRANSACTION'
         out.append({
             "table_name": r.table_name,
             "column_count": int(r.column_count or 0),
             "row_count": row_count,
+            "table_kind": kind,
+            "is_core_master": r.table_name in CORE_MASTER_TABLES,
         })
     return out
 
@@ -106,6 +128,7 @@ class IndexIn(BaseModel):
 
 class CreateTableIn(BaseModel):
     table_name: str
+    table_kind: str = 'TRANSACTION'  # MASTER | TRANSACTION — drives the prefix (master_ vs tb_)
     columns: List[dict]           # [{field_code, sql_type, is_nullable, default_value}]
     include_is_active: bool = True
     system_columns: List[str] = []  # optional system columns to include (see OPTIONAL_SYSTEM_COLUMNS)
@@ -121,7 +144,17 @@ async def create_table(
     user=Depends(get_current_user),
 ):
     raw = payload.table_name.strip().lower().replace(" ", "_")
-    tname = raw if raw.startswith("tb_") else f"tb_{raw}"
+    # Kind decides the prefix. Strip any prefix the admin typed to avoid double-prefixing
+    # (e.g. typing 'master_departments' for a MASTER kind should still yield 'master_departments',
+    # not 'master_master_departments').
+    kind = (payload.table_kind or 'TRANSACTION').upper()
+    _stripped = raw
+    for _p in ('master_', 'tb_'):
+        if _stripped.startswith(_p):
+            _stripped = _stripped[len(_p):]
+            break
+    prefix = 'master_' if kind == 'MASTER' else 'tb_'
+    tname = f"{prefix}{_stripped}"
 
     check = await db.execute(text(
         "SELECT 1 FROM information_schema.tables WHERE table_name = :t AND table_schema = 'public'"

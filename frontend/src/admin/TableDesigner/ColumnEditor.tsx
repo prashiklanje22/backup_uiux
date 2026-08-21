@@ -4,6 +4,7 @@ import { adminApi } from '../../core/api/adminApi'
 import client from '../../core/api/client'
 import { X, BookOpen, Search, Plus, Trash2 } from 'lucide-react'
 import CodeGroupPicker from '../shared/CodeGroupPicker'
+import SearchableSelect from '../../components/SearchableSelect'
 
 const DATA_TYPES = [
   'VARCHAR', 'TEXT', 'INTEGER', 'NUMERIC', 'DATE', 'BOOLEAN', 'TIMESTAMP',
@@ -80,7 +81,7 @@ const EMPTY = {
   is_required: false, is_nullable: true, default_value: '',
   ref_type: '', ref_target: '', ref_filter: '', ref_display_fields: '',
   static_options: null, show_in_list: false, show_in_form: true,
-  section_name: 'Details', help_text: '', order_index: 0, col_span: 2, code_snippet: '',
+  section_name: 'Details', help_text: '', order_index: 0, col_span: 2, code_snippet: '', pad_length: 0,
   is_multi_select: false,
   is_shuttle_field: false,
   lookup_limit: null,
@@ -113,6 +114,8 @@ export default function ColumnEditor({ column, tableCode, formType, existingColu
   const { data: masterTables = [] } = useQuery({
     queryKey: ['master-tables'],
     queryFn: adminApi.getMasterTables,
+    staleTime: 10_000,
+    refetchOnWindowFocus: true,
   })
 
   const { data: genTables = [] } = useQuery({
@@ -522,9 +525,12 @@ export default function ColumnEditor({ column, tableCode, formType, existingColu
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="label">Data Type</label>
-              <select className="input" value={form.data_type} onChange={e => set('data_type', e.target.value)}>
-                {DATA_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
-              </select>
+              <SearchableSelect
+                value={form.data_type}
+                onChange={v => set('data_type', v)}
+                options={DATA_TYPES.map(t => ({ value: t, label: t }))}
+                placeholder="Select data type…"
+              />
             </div>
             <div>
                 <label className="label">Section Name</label>
@@ -535,6 +541,22 @@ export default function ColumnEditor({ column, tableCode, formType, existingColu
                   placeholder="Details"
                 />
               </div>
+          </div>
+
+          {/* Zero-pad length — for numeric code fields (major head 4-digit, minor 2, etc.) */}
+          <div>
+            <label className="label">
+              Zero-Pad Length
+              <span className="ml-2 text-[10px] font-normal text-slate-400">
+                (auto-pads digits on blur — e.g. 5 → 0005 when set to 4). Leave 0 to disable.
+              </span>
+            </label>
+            <input
+              type="number" min={0} max={12} step={1}
+              className="input w-32"
+              value={form.pad_length ?? 0}
+              onChange={e => set('pad_length', Math.max(0, Math.min(12, parseInt(e.target.value || '0'))))}
+            />
           </div>
 
           {/* Reference Type */}
@@ -562,10 +584,15 @@ export default function ColumnEditor({ column, tableCode, formType, existingColu
           {form.ref_type === 'MASTER' && (
             <div>
               <label className="label">Master Table</label>
-              <select className="input" value={form.ref_target || ''} onChange={e => set('ref_target', e.target.value)}>
-                <option value="">— Select —</option>
-                {masterTables.map(m => <option key={m.code} value={m.code}>{m.name} ({m.code})</option>)}
-              </select>
+              <SearchableSelect
+                value={form.ref_target || ''}
+                onChange={v => set('ref_target', v || '')}
+                options={[
+                  { value: '', label: '— Select —' },
+                  ...masterTables.map(m => ({ value: m.code, label: `${m.name} (${m.code})`, hint: m.group })),
+                ]}
+                placeholder="Search masters…"
+              />
             </div>
           )}
 
@@ -573,12 +600,19 @@ export default function ColumnEditor({ column, tableCode, formType, existingColu
             <div className="space-y-3">
               <div>
                 <label className="label">Target Form</label>
-                <select className="input" value={form.ref_target || ''} onChange={e => set('ref_target', e.target.value)}>
-                  <option value="">— Select Form —</option>
-                  {genTables.filter(t => t.table_code !== tableCode).map(t => (
-                    <option key={t.table_code} value={t.table_code}>{t.display_name} ({t.table_code})</option>
-                  ))}
-                </select>
+                <SearchableSelect
+                  value={form.ref_target || ''}
+                  onChange={v => set('ref_target', v || '')}
+                  options={[
+                    { value: '', label: '— Select Form —' },
+                    ...genTables.filter(t => t.table_code !== tableCode).map(t => ({
+                      value: t.table_code,
+                      label: `${t.display_name} (${t.table_code})`,
+                      hint: t.module_code,
+                    })),
+                  ]}
+                  placeholder="Search forms…"
+                />
               </div>
               <div>
                 <label className="label">Status Filter</label>

@@ -138,6 +138,8 @@ def build_column_context(col: CfgGenColumn) -> dict:
         "help_text":      col.help_text,
         "placeholder":    col.placeholder,
         "col_span":        col.col_span if col.col_span is not None else 1,
+        "pad_length":      getattr(col, 'pad_length', None) or 0,
+        "hide_empty_option": bool(getattr(col, 'hide_empty_option', False)),
         "order_index":     col.order_index,
         "ref_config":      col.ref_config,
         "is_multi_select":  col.is_multi_select if col.is_multi_select is not None else False,
@@ -302,7 +304,12 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
                 'fk_column':         fk_col,   # None for primary; FK col name for secondaries
             })
     else:
-        db_table_name   = f"form_{table_code}"
+        # MASTER kind → master_<code>, everything else → form_<code>. The prefix
+        # is a business-role signal (masters are user-managed lookup data), not
+        # just a name — the DB Designer and Form Designer both key off it.
+        _form_kind = (getattr(table, 'form_kind', None) or 'TRANSACTION').upper()
+        _tbl_prefix = 'master_' if _form_kind == 'MASTER' else 'form_'
+        db_table_name   = f"{_tbl_prefix}{table_code}"
         base_class_name = None
         primary_existing = None  # Not needed for standard forms
         source_table_groups = []
@@ -403,6 +410,8 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
             "number_prefix":       table.number_prefix or table_code.upper(),
             "db_table_name":       db_table_name,
             "form_type":           form_type,
+            "form_kind":           (getattr(table, 'form_kind', None) or 'TRANSACTION').upper(),
+            "show_document_panel": bool(getattr(table, 'show_document_panel', True)),
             "is_transaction":      bool(getattr(table, 'is_transaction', False)),
             "save_button_position": getattr(table, 'save_button_position', 'BOTTOM') or 'BOTTOM',
             # UI Theme — baked in at generation time (Phase 1)
@@ -491,6 +500,10 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
         "batch_head_sections":  (getattr(table, 'batch_config', None) or {}).get('head_sections') or {},
         # Ordered list of line column codes shown in the lines grid (empty = auto: first 6)
         "batch_line_grid":      (getattr(table, 'batch_config', None) or {}).get('line_grid_fields') or [],
+        # RELATION form type — pass full config through to the template
+        "relation_config":      getattr(table, 'relation_config', None) or {},
+        "relation_levels":      (getattr(table, 'relation_config', None) or {}).get('levels') or [],
+        "relation_cascade":     bool((getattr(table, 'relation_config', None) or {}).get('cascade', True)),
         # Add-line UX: MODAL (dialog) | INLINE (editable row appended in the grid).
         # Applies to BATCH_GRID (its lines) and HEAD_LINES (each child collection).
         "line_entry_mode":      ((getattr(table, 'line_entry_mode', None) or 'MODAL') or 'MODAL').upper(),
@@ -691,6 +704,7 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
         try:
             list_tmpl = ("form_filter_grid.jsx.j2" if form_type == 'FILTER_GRID'
                          else "batch_list.jsx.j2" if form_type == 'BATCH_GRID'
+                         else "form_relation.jsx.j2" if form_type == 'RELATION'
                          else "list_page_base.jsx.j2")
             content = jinja_env.get_template(list_tmpl).render(**ctx)
             _fe_write(FRONTEND_DIR / "pages" / f"{class_name}ListPageBase.tsx", content,
@@ -706,6 +720,7 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
                 'TABBED':     "form_tabbed.jsx.j2",
                 'SHUTTLE':    "form_shuttle.jsx.j2",
                 'BATCH_GRID': "form_batch_grid.jsx.j2",
+                'RELATION':   "form_relation.jsx.j2",
             }
             form_tmpl = _FORM_TMPL_MAP.get(form_type, "form_page_base.jsx.j2")
             content = jinja_env.get_template(form_tmpl).render(**ctx)

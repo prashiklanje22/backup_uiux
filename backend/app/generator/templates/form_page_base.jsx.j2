@@ -46,6 +46,10 @@ const FIELD_CONFIG = {
     section:          '{{ col.section_name or "Details" }}',
     colSpan:          {{ col.col_span or 1 }},
     placeholder:      {{ ('\''+col.placeholder+'\'') if col.placeholder and col.placeholder != 'None' else 'null' }},
+    padLength:        {{ col.pad_length or 0 }},
+    boolTrueLabel:    {{ ('\''+col.bool_true_label+'\'')  if col.bool_true_label  else 'null' }},
+    boolFalseLabel:   {{ ('\''+col.bool_false_label+'\'') if col.bool_false_label else 'null' }},
+    hideEmptyOption:  {{ 'true' if col.hide_empty_option else 'false' }},
     isMultiSelect:    {{ 'true' if col.is_multi_select else 'false' }},
     lookupLimit:      {{ col.lookup_limit if col.lookup_limit else 'null' }},
     codeSnippet:      {{ col.code_snippet | tojson if col.code_snippet else 'null' }},
@@ -705,6 +709,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
       )}
 
       {/* ── Document Requirements ──────────────────────────────────────── */}
+{% if show_document_panel %}
       <div className="mt-6 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
         <DocChecklistPanel
           tableCode="{{ table.table_code }}"
@@ -715,6 +720,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
           onMandatoryStatus={setDocStatus}
         />
       </div>
+{% endif %}
 
       {/* ── Digital Signature ──────────────────────────────────────────── */}
       {!isNew && <ESignPanel tableCode="{{ table.table_code }}" recordId={id} />}

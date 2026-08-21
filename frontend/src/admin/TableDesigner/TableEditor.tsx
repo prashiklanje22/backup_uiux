@@ -17,7 +17,7 @@ import {
 const EMPTY_TABLE = {
   table_code: '', table_name: '', display_name: '',
   module_code: '', icon: '', workflow_code: '', number_prefix: '', order_index: 0,
-  form_type: 'SINGLE', lines_table_code: '', link_columns: [], batch_config: {}, child_collections: [],
+  form_type: 'SINGLE', form_kind: 'TRANSACTION', show_document_panel: true, lines_table_code: '', link_columns: [], batch_config: {}, relation_config: { levels: [], cascade: true }, child_collections: [],
   line_entry_mode: 'MODAL',
   base_table_code: '', fixed_filters: {},
   is_transaction: false, t_code_id: '', doc_series_id: '',
@@ -46,6 +46,7 @@ const FORM_TYPES = [
   { val: 'SHUTTLE',     emoji: '🔀', label: 'Shuttle Form',          desc: 'Two-panel pick-list selection form' },
   { val: 'FILTER_GRID', emoji: '🔍', label: 'Filter Grid',           desc: 'Search filters + results grid, no save form' },
   { val: 'BATCH_GRID',  emoji: '🧾', label: 'Batch + Lines Grid',    desc: 'One batch (head) + many lines in a single self-referencing table' },
+  { val: 'RELATION',    emoji: '🌳', label: 'Relation Entry',         desc: 'Hierarchy of up to 5 levels + shuttle at the leaf (chart of accounts, mapping tables)' },
 ]
 
 // ─── Stage → Role editor (global cfg_stage_role, shared with the Stage Roles menu) ──
@@ -662,6 +663,7 @@ export default function TableEditor() {
         table_name:   presetData.table_name   || '',
         module_code:  presetData.module_code  || '',
         form_type:    presetData.form_type    || 'SINGLE',
+        form_kind:    (presetData.form_kind   || 'TRANSACTION').toUpperCase(),
         source_type:  presetData.source_type  || 'LIBRARY',
         source_tables: presetData.source_tables || [],
       }
@@ -786,6 +788,13 @@ export default function TableEditor() {
     queryFn: adminApi.getSourceTables,
     staleTime: 30_000,
   })
+  // Master list (for the RELATION Levels picker's "Picker Source" column).
+  const { data: masterTables = [] } = useQuery({
+    queryKey: ['master-tables'],
+    queryFn: adminApi.getMasterTables,
+    staleTime: 10_000,
+    refetchOnWindowFocus: true,
+  })
 
   const moduleFilteredTables = useMemo<any>(() => {
     if (!tableForm.module_code || !allSourceTables.length) return allSourceTables
@@ -876,9 +885,12 @@ export default function TableEditor() {
         number_prefix:    existingTable.number_prefix || '',
         order_index:      existingTable.order_index || 0,
         form_type:        existingTable.form_type || 'SINGLE',
+        form_kind:        (existingTable.form_kind || 'TRANSACTION').toUpperCase(),
+        show_document_panel: existingTable.show_document_panel !== false,
         lines_table_code: existingTable.lines_table_code || '',
         link_columns:     existingTable.link_columns || [],
         batch_config:     existingTable.batch_config || {},
+        relation_config:  existingTable.relation_config || { levels: [], cascade: true },
         line_entry_mode:  (existingTable.line_entry_mode || 'MODAL').toUpperCase(),
         child_collections: existingTable.child_collections || [],
         base_table_code:  existingTable.base_table_code  || '',
@@ -1049,6 +1061,15 @@ export default function TableEditor() {
     if (!tableForm.table_code) return alert('Table code is required')
     if (!tableForm.display_name) return alert('Display name is required')
     if (!tableForm.module_code) return alert('Module is required')
+    // MASTER kind: enforce master_ naming — for TABLE source the picker returns
+    // a physical table name that must already be master_-prefixed; for LIBRARY
+    // source the generator emits master_<code> automatically (see engine.py).
+    if ((tableForm.form_kind || 'TRANSACTION').toUpperCase() === 'MASTER'
+        && (tableForm.source_type || 'LIBRARY').toUpperCase() === 'TABLE') {
+      const bad = (tableForm.source_tables || []).find(s => !String(s).toLowerCase().startsWith('master_'))
+      if (bad) return alert(`Master kind requires master_-prefixed tables. "${bad}" does not — create/rename it in DB Designer first.`)
+      if (!(tableForm.source_tables || []).length) return alert('Master kind requires at least one source table.')
+    }
     let displayCols = null
     if (tableForm.grid_display_columns && tableForm.grid_display_columns.trim()) {
       try { displayCols = JSON.parse(tableForm.grid_display_columns) }
@@ -1334,6 +1355,75 @@ export default function TableEditor() {
         {/* Sections use flex order-* so the visual flow is: Basics → Type → Layout →
             Source → Transaction → Variant, without moving the large JSX blocks. */}
         <div className="flex flex-col">
+
+        {/* Form Kind selector — Master vs Transaction vs Report drives sidebar grouping and naming conventions */}
+        <div className="order-2 mb-4 p-4 rounded-lg border bg-slate-50 border-slate-200">
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2">
+              <LayoutGrid className="h-4 w-4 text-indigo-500 flex-shrink-0" />
+              <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider">Kind {isNew && <span className="text-red-500">*</span>}</h3>
+              <span className="text-[10px] text-slate-400 normal-case">— business role (Masters / Transactions / Reports)</span>
+            </div>
+            {!isNew && (
+              <span className="text-[10px] font-semibold text-slate-400 uppercase tracking-wide bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full">🔒 Locked after creation</span>
+            )}
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            {[
+              { val: 'MASTER',      emoji: '📚', label: 'Master',      desc: 'Reference data (user-managed lookups). Table must start with master_.' },
+              { val: 'TRANSACTION', emoji: '💼', label: 'Transaction', desc: 'Business records that flow through workflow (form_ tables).' },
+              { val: 'REPORT',      emoji: '📈', label: 'Report',      desc: 'Read-only view over existing data — no writes.' },
+            ].map((opt: any) => {
+              const active = (tableForm.form_kind || 'TRANSACTION').toUpperCase() === opt.val
+              const locked = !isNew
+              return (
+                <button
+                  key={opt.val}
+                  type="button"
+                  onClick={() => {
+                    if (locked) return
+                    setT('form_kind', opt.val)
+                    // Masters typically don't need document attachments — untick by default.
+                    // Admins can turn it back on via the checkbox below.
+                    if (opt.val === 'MASTER') setT('show_document_panel', false)
+                    else if (opt.val === 'TRANSACTION') setT('show_document_panel', true)
+                  }}
+                  disabled={locked}
+                  className={`relative flex flex-col items-center gap-2 px-2 py-4 rounded-2xl border-2 text-center transition-all ${
+                    active
+                      ? 'border-indigo-400 bg-indigo-50/60 shadow-sm'
+                      : locked
+                      ? 'border-slate-200 bg-white opacity-40 cursor-not-allowed'
+                      : 'border-slate-200 bg-white hover:border-indigo-200 hover:shadow-sm'
+                  }`}
+                >
+                  {active && (
+                    <div className="absolute top-2 right-2 w-4 h-4 rounded-full bg-indigo-400 flex items-center justify-center">
+                      <Check className="h-2.5 w-2.5 text-white" />
+                    </div>
+                  )}
+                  <span className="text-3xl leading-none">{opt.emoji}</span>
+                  <div>
+                    <p className={`text-[11px] font-bold leading-snug ${active ? 'text-slate-900' : 'text-slate-700'}`}>{opt.label}</p>
+                    <p className="text-[10px] text-slate-500 leading-snug mt-0.5">{opt.desc}</p>
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+          {/* Document panel toggle — defaults per Kind (off for MASTER, on for TRANSACTION),
+              but the admin can override per form. */}
+          <label className="mt-3 flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={tableForm.show_document_panel !== false}
+              onChange={e => setT('show_document_panel', e.target.checked)}
+              className="h-4 w-4 accent-indigo-500"
+            />
+            <span>Show <strong className="font-semibold">Document Requirements</strong> panel on the form</span>
+            <span className="text-[10px] text-slate-400">— tick this on a master only if it actually needs documents</span>
+          </label>
+        </div>
 
         {/* Form Type selector */}
         <div className="order-3 mb-4 p-4 rounded-lg border bg-slate-50 border-slate-200">
@@ -1881,14 +1971,36 @@ export default function TableEditor() {
             </div>
             <div>
               <label className="label">Module *</label>
-              <select className="input" value={tableForm.module_code} onChange={e => setT('module_code', e.target.value)}>
-                <option value="">— Select Module —</option>
-                {modules.map((m, i) => {
-                  const code = m.module_code || m.code
-                  const name = m.module_name || m.name || code
-                  return <option key={code || i} value={code}>{name}</option>
-                })}
-              </select>
+              <SearchableSelect
+                value={tableForm.module_code || ''}
+                onChange={v => setT('module_code', v || '')}
+                placeholder="Search modules..."
+                options={(() => {
+                  const opts: any[] = [{ value: '', label: '- Select Module -' }]
+                  const tops = (modules as any[]).filter(m => !(m.parent_module_code || m.parent))
+                    .sort((a: any, b: any) => (a.order_index ?? 0) - (b.order_index ?? 0))
+                  for (const t of tops) {
+                    const code = t.module_code || t.code
+                    const name = t.module_name || t.name || code
+                    opts.push({ value: code, label: name, hint: code })
+                    const children = (modules as any[]).filter(m => (m.parent_module_code || m.parent) === code)
+                      .sort((a: any, b: any) => (a.order_index ?? 0) - (b.order_index ?? 0))
+                    for (const c of children) {
+                      const ccode = c.module_code || c.code
+                      const cname = c.module_name || c.name || ccode
+                      opts.push({ value: ccode, label: '    - ' + cname, hint: code + ' / ' + ccode })
+                    }
+                  }
+                  for (const m of (modules as any[])) {
+                    const p = m.parent_module_code || m.parent
+                    if (p && !tops.some((t: any) => (t.module_code || t.code) === p)) {
+                      const code = m.module_code || m.code
+                      opts.push({ value: code, label: m.module_name || m.name || code, hint: code })
+                    }
+                  }
+                  return opts
+                })()}
+              />
             </div>
             <div>
               <label className="label">Icon (emoji)</label>
@@ -2155,11 +2267,17 @@ export default function TableEditor() {
                             {importedCount} cols
                           </span>
                         )}
-                        {selCols.length > 0 && (
-                          <span className="text-[10px] bg-purple-300 text-purple-800 px-1.5 py-0.5 rounded-full font-medium flex-shrink-0">
-                            {selCols.length} to import
-                          </span>
-                        )}
+                        {(() => {
+                          // "to import" should count only columns not yet registered on this form.
+                          // Otherwise re-opening the picker after an import still shows a stale
+                          // "5 to import" badge because the selection state includes done columns.
+                          const netToImport = selCols.filter(n => !existingCodes.has(n)).length
+                          return netToImport > 0 ? (
+                            <span className="text-[10px] bg-purple-300 text-purple-800 px-1.5 py-0.5 rounded-full font-medium flex-shrink-0">
+                              {netToImport} to import
+                            </span>
+                          ) : null
+                        })()}
                       </button>
 
                       {/* FK column dropdown — only for secondary tables (index > 0) */}
@@ -2244,20 +2362,25 @@ export default function TableEditor() {
                                 ? 'Deselect all'
                                 : 'Select all'}
                             </button>
-                            {selCols.length > 0 ? (
-                              <button
-                                type="button"
-                                onClick={() => handleImportCols(tableName, t.columns, selCols, tableIndex)}
-                                disabled={!tableSaved || importingFrom === tableName}
-                                className="text-[11px] font-semibold bg-purple-600 text-white px-3 py-1 rounded-lg hover:bg-purple-700 disabled:opacity-50 flex items-center gap-1"
-                              >
-                                {importingFrom === tableName
-                                  ? <><Loader2 className="h-3 w-3 animate-spin" /> Importing…</>
-                                  : `Import ${selCols.length} column${selCols.length !== 1 ? 's' : ''} →`}
-                              </button>
-                            ) : (
-                              <span className="text-[11px] text-slate-400">Select columns to import</span>
-                            )}
+                            {(() => {
+                              const netToImport = selCols.filter(n => !existingCodes.has(n))
+                              return netToImport.length > 0 ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleImportCols(tableName, t.columns, netToImport, tableIndex)}
+                                  disabled={!tableSaved || importingFrom === tableName}
+                                  className="text-[11px] font-semibold bg-purple-600 text-white px-3 py-1 rounded-lg hover:bg-purple-700 disabled:opacity-50 flex items-center gap-1"
+                                >
+                                  {importingFrom === tableName
+                                    ? <><Loader2 className="h-3 w-3 animate-spin" /> Importing…</>
+                                    : `Import ${netToImport.length} column${netToImport.length !== 1 ? 's' : ''} →`}
+                                </button>
+                              ) : (
+                                <span className="text-[11px] text-slate-400">
+                                  {selCols.length > 0 ? 'All selected columns are already imported' : 'Select columns to import'}
+                                </span>
+                              )
+                            })()}
                           </div>
                           {!tableSaved && selCols.length > 0 && (
                             <p className="px-4 pb-2 text-[10px] text-amber-600">Save the form first to import columns.</p>
@@ -2320,6 +2443,134 @@ export default function TableEditor() {
             </>)}
           </div>
         )}
+
+        {/* ── Relation Entry Setup — configure 1..5 levels mapped onto source-table FK columns ── */}
+        {tableForm.form_type === 'RELATION' && (() => {
+          const _rc: any = tableForm.relation_config || { levels: [], cascade: true }
+          const _levels: any[] = Array.isArray(_rc.levels) ? _rc.levels : []
+          const setRC = (patch: any) => setTableForm(f => ({ ...f, relation_config: { ...(f.relation_config || {}), ...patch } }))
+          const setLevels = (arr: any[]) => setRC({ levels: arr })
+          const addLevel = () => {
+            if (_levels.length >= 5) return
+            setLevels([..._levels, { key: '', label: '', source_ref: '', display: 'code,name', cascade: _levels.length > 0, multi: false }])
+          }
+          const updateLvl = (i: number, patch: any) => setLevels(_levels.map((l, li) => li === i ? { ...l, ...patch } : l))
+          const removeLvl = (i: number) => setLevels(_levels.filter((_, li) => li !== i))
+          const moveLvl = (i: number, dir: -1 | 1) => {
+            const j = i + dir; if (j < 0 || j >= _levels.length) return
+            const arr = [..._levels]; [arr[i], arr[j]] = [arr[j], arr[i]]; setLevels(arr)
+          }
+          // Source table's columns for the "Column" dropdown per level.
+          const _srcTbl = (tableForm.source_tables || [])[0]
+          const _srcCols: any[] = _srcTbl
+            ? (((allSourceTables as any[]).find((t: any) => t.table_name === _srcTbl)?.columns) || [])
+            : []
+          const _mastersOpts = [
+            { value: '', label: '— Pick a master —' },
+            ...(masterTables as any[]).map((m: any) => ({ value: m.code, label: `${m.name} (${m.code})`, hint: m.group })),
+          ]
+          const _fkColOpts = [
+            { value: '', label: '— Pick a column —' },
+            ..._srcCols.filter((c: any) => (c.column_name || c.name || '').endsWith('_id') || (c.data_type || '').toUpperCase() === 'INTEGER')
+              .map((c: any) => ({ value: c.column_name || c.name, label: c.column_name || c.name, hint: c.data_type })),
+          ]
+          return (
+            <div className="order-4 mb-4 p-4 bg-emerald-50 border border-emerald-200 rounded-lg space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <span className="label mb-0 text-emerald-800">🌳 Relation Entry — Levels</span>
+                  <p className="text-xs text-slate-500 mt-1">Configure 1–5 levels. Each maps to a FK column on the source table. Pick the master that supplies the picker options.</p>
+                </div>
+                <button type="button" onClick={addLevel} disabled={_levels.length >= 5}
+                  className="text-xs font-semibold px-3 py-1 rounded bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40">
+                  + Add Level ({_levels.length}/5)
+                </button>
+              </div>
+              {!_srcTbl && (
+                <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded p-2">
+                  Pick a source table in <strong>Source Tables</strong> first — RELATION forms map levels onto its FK columns.
+                </p>
+              )}
+              {_levels.length === 0 && (
+                <div className="text-xs text-slate-500 italic p-4 text-center border border-dashed border-emerald-300 rounded">
+                  No levels yet. Click <strong>+ Add Level</strong> to start.
+                </div>
+              )}
+              {_levels.map((lvl, i) => {
+                const isLeaf = i === _levels.length - 1
+                return (
+                  <div key={i} className="rounded-lg border border-emerald-200 bg-white p-3 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-emerald-800">
+                        Level {i + 1}{isLeaf ? ' (Leaf)' : ''}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <button type="button" onClick={() => moveLvl(i, -1)} disabled={i === 0} className="w-6 h-6 rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30">↑</button>
+                        <button type="button" onClick={() => moveLvl(i, 1)} disabled={i === _levels.length - 1} className="w-6 h-6 rounded text-slate-500 hover:bg-slate-100 disabled:opacity-30">↓</button>
+                        <button type="button" onClick={() => removeLvl(i)} className="w-6 h-6 rounded text-red-500 hover:bg-red-50">✕</button>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div>
+                        <label className="label text-[11px]">Column (FK on source table)</label>
+                        <SearchableSelect
+                          value={lvl.key || ''}
+                          onChange={v => updateLvl(i, { key: v || '' })}
+                          options={_fkColOpts}
+                          placeholder="Search columns…"
+                        />
+                      </div>
+                      <div>
+                        <label className="label text-[11px]">Label</label>
+                        <input className="input" value={lvl.label || ''} onChange={e => updateLvl(i, { label: e.target.value })} placeholder="e.g. Department" />
+                      </div>
+                      <div>
+                        <label className="label text-[11px]">Picker Source (master)</label>
+                        <SearchableSelect
+                          value={lvl.source_ref || ''}
+                          onChange={v => updateLvl(i, { source_ref: v || '' })}
+                          options={_mastersOpts}
+                          placeholder="Search masters…"
+                        />
+                      </div>
+                      <div>
+                        <label className="label text-[11px]">Display fields (comma-sep)</label>
+                        <input className="input font-mono text-xs" value={lvl.display || ''} onChange={e => updateLvl(i, { display: e.target.value })} placeholder="code,name" />
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-4">
+                      {i > 0 && (
+                        <label className="text-[11px] text-slate-700 flex items-center gap-1.5 cursor-pointer">
+                          <input type="checkbox" className="h-3.5 w-3.5 accent-emerald-600"
+                            checked={lvl.cascade !== false}
+                            onChange={e => updateLvl(i, { cascade: e.target.checked })} />
+                          Cascade — filter picker by parent level's value
+                        </label>
+                      )}
+                      {isLeaf && (
+                        <label className="text-[11px] text-slate-700 flex items-center gap-1.5 cursor-pointer">
+                          <input type="checkbox" className="h-3.5 w-3.5 accent-emerald-600"
+                            checked={!!lvl.multi}
+                            onChange={e => updateLvl(i, { multi: e.target.checked })} />
+                          Multiple values — shuttle at last step
+                        </label>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+              <label className="text-[11px] text-slate-700 flex items-center gap-1.5 cursor-pointer">
+                <input type="checkbox" className="h-3.5 w-3.5 accent-emerald-600"
+                  checked={_rc.cascade !== false}
+                  onChange={e => setRC({ cascade: e.target.checked })} />
+                Global cascade — child pickers filter by every parent above
+              </label>
+              <p className="text-[10px] text-emerald-800">
+                Physical table: <code className="font-mono">{_srcTbl || '(pick a source table above)'}</code>. Add a UNIQUE constraint on the level tuple in DB Designer to prevent duplicates.
+              </p>
+            </div>
+          )
+        })()}
 
         {/* ── Batch Grid Setup — editable after creation (head/line, section, filter, matrix) ── */}
         {tableForm.form_type === 'BATCH_GRID' && (

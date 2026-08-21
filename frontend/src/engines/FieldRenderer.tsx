@@ -497,7 +497,7 @@ export default function FieldRenderer({
           disabled={disabled}
           className="input"
         >
-          <option value="">— Select {config.label} —</option>
+          {!config.hideEmptyOption && <option value="">— Select {config.label} —</option>}
           {staticOptions.map(opt => (
             <option key={opt.value} value={opt.value}>{opt.label}</option>
           ))}
@@ -642,6 +642,42 @@ export default function FieldRenderer({
 
   // ── BOOLEAN ───────────────────────────────────────────────────────────────
   if (dataType === 'BOOLEAN') {
+    // Admin can pick the input style via ui_widget on the column:
+    //   SELECT / DROPDOWN  → labelled dropdown (uses bool_true_label / bool_false_label)
+    //   TOGGLE             → handled earlier as effectiveWidget = 'TOGGLE'
+    //   (default)          → checkbox
+    const _boolWidget = (uiWidget || '').toUpperCase()
+    const _tLabel = config.boolTrueLabel  || 'Yes'
+    const _fLabel = config.boolFalseLabel || 'No'
+    if (_boolWidget === 'SELECT' || _boolWidget === 'DROPDOWN') {
+      // Coerce a range of truthy/falsy shapes to real booleans:
+      //   true | "true" | 1 | "1"  → true
+      //   false | "false" | 0 | "0" → false
+      // This matters because cfg.default_value is stored as a string ("true"),
+      // and edit-mode payloads occasionally return "t"/"f" from Postgres too.
+      const _vb =
+        value === true  || value === 'true'  || value === 't' || value === '1' || value === 1 ? true  :
+        value === false || value === 'false' || value === 'f' || value === '0' || value === 0 ? false : null
+      const _sv = _vb === true ? '1' : _vb === false ? '0' : ''
+      const _hideEmpty = !!config.hideEmptyOption
+      return (
+        <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
+          <select
+            className="input"
+            value={_sv}
+            disabled={disabled}
+            onChange={e => {
+              const v = e.target.value
+              onChange(v === '' ? null : v === '1')
+            }}
+          >
+            {!_hideEmpty && <option value="">— Select —</option>}
+            <option value="1">{_tLabel}</option>
+            <option value="0">{_fLabel}</option>
+          </select>
+        </FieldWrap>
+      )
+    }
     return (
       <FieldWrap config={config} error={error} inline labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
         <input
@@ -707,17 +743,29 @@ export default function FieldRenderer({
   }
 
   // ── Default: text input ───────────────────────────────────────────────────
+  // Zero-pad on blur when padLength > 0. Digits-only values get left-padded to
+  // padLength (e.g. "5" -> "0005" with padLength=4). Non-numeric input is left
+  // as-is so mixed-alnum codes still work.
+  const _padLen = Number(config.padLength || 0)
+  const _padOnBlur = _padLen > 0 ? (e: any) => {
+    const raw = String(e.target.value ?? '').trim()
+    if (!raw || !/^\d+$/.test(raw)) return
+    if (raw.length >= _padLen) return
+    onChange(raw.padStart(_padLen, '0'))
+  } : undefined
   return (
     <FieldWrap config={config} error={error} disabled={disabled}>
       <input
         type="text"
         value={textValue}
         onChange={e => onChange(applyInput(e.target.value))}
+        onBlur={_padOnBlur}
         readOnly={showMasked}
         disabled={disabled}
         className="input"
-        placeholder={maskPat ? (config.maskPlaceholder || config.label) : config.label}
+        placeholder={maskPat ? (config.maskPlaceholder || config.label) : (config.label + (_padLen ? ` (${_padLen}-digit code)` : ''))}
         style={caseStyle}
+        maxLength={_padLen > 0 ? _padLen : undefined}
       />
     </FieldWrap>
   )

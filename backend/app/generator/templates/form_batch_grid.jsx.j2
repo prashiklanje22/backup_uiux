@@ -154,7 +154,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
   // POST them all sequentially. This matches the Excel-fill-then-save pattern
   // users want, and lets required-field validation run over the batch before
   // any network call is made.
-  const _LINE_ENTRY_MODE = '{{ line_entry_mode }}'
+  const _LINE_ENTRY_MODE: string = '{{ line_entry_mode }}'
   const [inlineDrafts, setInlineDrafts] = useState<any[]>([])   // INLINE: pending rows
   const [inlineSaving, setInlineSaving] = useState(false)
   const openAddLine = () => {

@@ -141,13 +141,17 @@ async def list_records(
             M.{{ col.column_code }}.ilike(_q_pat),
 {% endfor %}
         ))
-    # Scope filter — strict: each scope sees only its own data; SUPER sees all
+    # Scope filter — strict: each scope sees only its own data; SUPER sees all.
+    # MASTER-kind forms are global reference data — never scope-filtered, so admins
+    # can see the seed rows (which have NULL tenant/entity/branch by design).
+{% if table.form_kind != 'MASTER' %}
     if hasattr(M, 'branch_id') and user.user_scope == "BRANCH" and user.branch_id is not None:
-        query = query.where(M.branch_id == user.branch_id)
+        query = query.where(or_(M.branch_id == user.branch_id, M.branch_id.is_(None)))
         if hasattr(M, 'entity_id') and user.entity_id is not None:
-            query = query.where(M.entity_id == user.entity_id)
+            query = query.where(or_(M.entity_id == user.entity_id, M.entity_id.is_(None)))
     elif hasattr(M, 'entity_id') and user.user_scope == "ENTITY" and user.entity_id is not None:
-        query = query.where(M.entity_id == user.entity_id)
+        query = query.where(or_(M.entity_id == user.entity_id, M.entity_id.is_(None)))
+{% endif %}
 {% if has_head_id_col %}
     if head_id is not None:
         query = query.where(M.head_id == head_id)
@@ -1079,6 +1083,118 @@ async def bg_bulk_delete(
         await db.execute(_del(M).where(M.parent_id == head_id, M.id.in_(payload.ids)))
         await db.commit()
     return {"deleted": len(payload.ids)}
+{% endif %}
+
+
+{# ── RELATION form type — hierarchy + shuttle-at-leaf endpoints ──────────── #}
+{% if table.form_type == 'RELATION' and relation_levels %}
+_REL_LEVELS = {{ relation_levels | tojson }}
+_REL_LEVEL_KEYS = [L["key"] for L in _REL_LEVELS]
+
+
+@router.get("/tree")
+async def rel_tree(
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """Return every row as a nested tree grouped by level order. Cheap for
+    typical relation sizes (up to a few thousand rows); paginate if needed."""
+    M = _model()
+    q = select(M)
+    if hasattr(M, 'is_active'):
+        q = q.where(or_(M.is_active == True, M.is_active.is_(None)))
+    rows = (await db.execute(q.order_by(M.id))).scalars().all()
+    return {"rows": [_to_dict(r) for r in rows], "levels": _REL_LEVEL_KEYS}
+
+
+@router.get("/lookup/{level_key}")
+async def rel_lookup(
+    level_key: str,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """Return picker options for the given level. Options come from the
+    level's configured source master. No cascading here — the frontend passes
+    the parent context via /records?dept_id=X&… to narrow the tree side."""
+    lvl = next((L for L in _REL_LEVELS if L["key"] == level_key), None)
+    if not lvl:
+        raise HTTPException(404, f"Unknown level '{level_key}'")
+    src = lvl.get("source_ref")
+    if not src:
+        raise HTTPException(400, f"Level '{level_key}' has no source configured")
+    # Fetch options from the source master. Uses the same convention as the
+    # global master picker: id + code + name (fallbacks handled by the caller).
+    rows = (await db.execute(_text(f'SELECT * FROM "{src}" WHERE COALESCE(is_active, TRUE) = TRUE ORDER BY code, name'))).mappings().all()
+    return [{"id": r.get("id"), "code": r.get("code"), "name": r.get("name")} for r in rows]
+
+
+class _RelSaveIn(BaseModel):
+    values:      dict = {}         # {level_key: id} for levels 1..N-1
+    leaf_values: list = []         # array of ids for the last level (multi=true), or single-item array
+
+
+@router.post("/relate", status_code=201)
+async def rel_save(
+    payload: _RelSaveIn,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """Save one row per leaf value. Skips duplicates that already exist."""
+    if not _REL_LEVELS or len(_REL_LEVEL_KEYS) < 1:
+        raise HTTPException(400, "Relation levels not configured")
+    parent_keys = _REL_LEVEL_KEYS[:-1]
+    leaf_key    = _REL_LEVEL_KEYS[-1]
+    # Validate parent values
+    for pk in parent_keys:
+        if payload.values.get(pk) in (None, ""):
+            raise HTTPException(400, f"Missing value for level '{pk}'")
+    leaves = [v for v in (payload.leaf_values or []) if v not in (None, "")]
+    if not leaves:
+        raise HTTPException(400, f"Provide at least one value for '{leaf_key}'")
+
+    M = _model()
+    cols = M.__table__.columns.keys()
+    # Existing tuples so we skip duplicates
+    where_parents = " AND ".join([f'"{pk}" = :{pk}' for pk in parent_keys]) or "TRUE"
+    existing = set()
+    if parent_keys:
+        rows = (await db.execute(_text(f'SELECT "{leaf_key}" FROM {{ table.db_table_name }} WHERE {where_parents}'),
+                                  {pk: payload.values[pk] for pk in parent_keys})).all()
+        existing = {r[0] for r in rows}
+    created, skipped = 0, 0
+    for leaf in leaves:
+        if leaf in existing:
+            skipped += 1
+            continue
+        data = {pk: payload.values[pk] for pk in parent_keys if pk in cols}
+        if leaf_key in cols:
+            data[leaf_key] = leaf
+        data.setdefault('is_active', True)
+        if 'tenant_id' in cols and user.tenant_id is not None: data['tenant_id'] = user.tenant_id
+        if 'entity_id' in cols and user.entity_id is not None: data['entity_id'] = user.entity_id
+        if 'branch_id' in cols and user.branch_id is not None: data['branch_id'] = user.branch_id
+        if 'created_by' in cols: data['created_by'] = user.id
+        if 'updated_by' in cols: data['updated_by'] = user.id
+        db.add(M(**data))
+        created += 1
+    try:
+        await db.commit()
+    except IntegrityError as e:
+        await db.rollback()
+        raise HTTPException(422, f"Save failed: {str(e.orig)[:200]}")
+    return {"created": created, "skipped_duplicate": skipped}
+
+
+@router.delete("/relate/{row_id}", status_code=204)
+async def rel_delete_one(
+    row_id: int,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    from sqlalchemy import delete as _del
+    M = _model()
+    await db.execute(_del(M).where(M.id == row_id))
+    await db.commit()
 {% endif %}
 
 

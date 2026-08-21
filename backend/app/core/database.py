@@ -388,6 +388,19 @@ async def run_migrations():
         # Line-having forms (BATCH_GRID, HEAD_LINES): add-line UX picker.
         # MODAL = dialog (default, preserves old behaviour) | INLINE = editable row
         "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS line_entry_mode VARCHAR(10) DEFAULT 'MODAL'",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS form_kind VARCHAR(20) NOT NULL DEFAULT 'TRANSACTION'",
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS show_document_panel BOOLEAN NOT NULL DEFAULT TRUE",
+        # Two-level module hierarchy: NULL parent = top-level, non-NULL = sub-module.
+        # Depth is capped in the router (no grand-children).
+        "ALTER TABLE cfg_modules ADD COLUMN IF NOT EXISTS parent_module_code VARCHAR(50)",
+        # Per-column zero-pad length. NULL/0 = no padding. On blur, VARCHAR inputs
+        # get their numeric value zero-padded to this many digits (e.g. "5" → "0005").
+        "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS pad_length INTEGER",
+        # When true, dropdowns (STATIC + BOOLEAN-as-dropdown) suppress the "— Select —"
+        # placeholder row. Useful when a default_value is set or the field is required.
+        "ALTER TABLE cfg_gen_columns ADD COLUMN IF NOT EXISTS hide_empty_option BOOLEAN NOT NULL DEFAULT FALSE",
+        # RELATION form type — {levels:[{key,label,source_ref,display,cascade,multi}], cascade}
+        "ALTER TABLE cfg_gen_tables ADD COLUMN IF NOT EXISTS relation_config JSONB",
         # ── i18n: translation memory — deployment-wide reuse of admin/AI
         # translations. Every /admin/ai/translate result is upserted here so
         # the next time the same English text is translated to the same

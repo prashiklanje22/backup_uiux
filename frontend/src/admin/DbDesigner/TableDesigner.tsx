@@ -1270,6 +1270,11 @@ function EditableColumnList({ tableName, existingCols, rowCount = 0 }) {
 function TableEditor({ tableName: editTableName, existingCols, rowCount = 0, fields, onSave, onBack, onDrop, isSaving, allTables = [] }) {
   const isEdit = !!editTableName
   const [name, setName] = useState(editTableName || '')
+  // Kind: MASTER → master_ prefix; TRANSACTION → tb_ prefix.
+  // On edit, derive from the existing table name (frozen — can't be flipped once created).
+  const [kind, setKind] = useState<'MASTER' | 'TRANSACTION'>(
+    editTableName && editTableName.startsWith('master_') ? 'MASTER' : 'TRANSACTION'
+  )
   const [columns, setColumns] = useState<any[]>([])
   const [computedCols, setComputedCols] = useState<any[]>([])
   const [fks, setFks] = useState<any[]>([])
@@ -1340,7 +1345,7 @@ function TableEditor({ tableName: editTableName, existingCols, rowCount = 0, fie
   const handleSave = () => {
     if (!isEdit && !name.trim()) { toast.error('Enter a table name'); return }
     if (columns.length === 0) { toast.error('Add at least one column'); return }
-    onSave(isEdit ? null : name.trim(), columns, includeIsActive, computedCols, fks, indexes, [...(sysColsSel || [])])
+    onSave(isEdit ? null : name.trim(), columns, includeIsActive, computedCols, fks, indexes, [...(sysColsSel || [])], kind)
   }
 
   const handleDrop = () => {
@@ -1437,6 +1442,41 @@ function TableEditor({ tableName: editTableName, existingCols, rowCount = 0, fie
             </div>
           ) : activeTab === 'design' ? (
             <div className="max-w-2xl mx-auto space-y-5">
+              {/* Kind selector — Master vs Transaction. Drives the prefix (master_ / tb_). */}
+              {!isEdit && (
+                <div>
+                  <label className="text-[11px] font-bold text-slate-500 uppercase tracking-widest mb-1.5 block">
+                    Kind
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { val: 'TRANSACTION' as const, emoji: '💼', label: 'Transaction / Lookup', hint: 'Prefix: tb_' },
+                      { val: 'MASTER'      as const, emoji: '📚', label: 'Master',               hint: 'Prefix: master_' },
+                    ].map(opt => {
+                      const active = kind === opt.val
+                      return (
+                        <button
+                          key={opt.val}
+                          type="button"
+                          onClick={() => setKind(opt.val)}
+                          className={`flex items-center gap-2 px-3 py-2 rounded-xl border-2 text-left transition-all ${
+                            active
+                              ? 'border-emerald-400 bg-emerald-50/60 shadow-sm'
+                              : 'border-slate-200 bg-white hover:border-emerald-200'
+                          }`}
+                        >
+                          <span className="text-lg leading-none">{opt.emoji}</span>
+                          <div className="min-w-0">
+                            <p className={`text-[12px] font-semibold ${active ? 'text-slate-900' : 'text-slate-700'}`}>{opt.label}</p>
+                            <p className="text-[10px] font-mono text-slate-500">{opt.hint}</p>
+                          </div>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* Table name (only for create) */}
               {!isEdit && (
                 <div>
@@ -1444,9 +1484,11 @@ function TableEditor({ tableName: editTableName, existingCols, rowCount = 0, fie
                     Table Name
                   </label>
                   <div className="flex items-center gap-2">
-                    <span className="text-sm font-mono font-semibold text-slate-400 flex-shrink-0">tb_</span>
+                    <span className="text-sm font-mono font-semibold text-slate-400 flex-shrink-0">
+                      {kind === 'MASTER' ? 'master_' : 'tb_'}
+                    </span>
                     <input
-                      value={name.replace(/^tb_/i, '')}
+                      value={name.replace(/^(tb_|master_)/i, '')}
                       onChange={e => setName(e.target.value.toLowerCase().replace(/\s+/g, '_'))}
                       placeholder="your_table_name"
                       className="flex-1 px-3 py-2 text-sm font-mono rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-100"
@@ -1664,36 +1706,46 @@ function TableCard({ table, onClick, onDrop }) {
     if (!window.confirm(`Drop table "${table.table_name}"?\nThis cannot be undone.`)) return
     onDrop?.(table.table_name)
   }
+  // Masters get a distinct amber stripe + icon tint so they read differently from
+  // the emerald transaction tables at a glance. Fall back to name-based inference
+  // when the backend hasn't been redeployed with the table_kind field yet.
+  const CORE_MASTERS_CARD = ['financial_years','departments','offices','countries','states','cities','t_codes','master_t_codes']
+  const isMaster = table.table_kind === 'MASTER'
+    || String(table.table_name || '').startsWith('master_')
+    || CORE_MASTERS_CARD.includes(table.table_name)
+  const stripe   = isMaster ? '#f59e0b' : '#10b981'
+  const iconBg   = isMaster ? '#fef3c7' : '#d1fae5'
+  const iconClr  = isMaster ? 'text-amber-600' : 'text-emerald-600'
   return (
     <button onClick={onClick}
-      className="group bg-white rounded-xl border border-slate-200 hover:border-emerald-300 hover:shadow-md transition-all text-left overflow-hidden"
-      style={{ borderLeftWidth: 3, borderLeftColor: '#10b981' }}>
-      <div className="p-4">
-        <div className="flex items-start justify-between mb-3">
-          <div className="w-9 h-9 rounded-lg flex items-center justify-center"
-            style={{ background: '#d1fae5' }}>
-            <Table2 className="h-4 w-4 text-emerald-600" />
-          </div>
-          <div className="flex items-center gap-1.5">
-            <button onClick={handleDrop}
-              className="w-6 h-6 rounded-lg flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all text-slate-300 hover:text-red-400 hover:bg-red-50">
-              <Trash2 className="h-3.5 w-3.5" />
-            </button>
-            <PenSquare className="h-3.5 w-3.5 text-slate-300 group-hover:text-emerald-500 transition-colors" />
+      className={`group bg-white rounded-lg border border-slate-200 hover:${isMaster ? 'border-amber-300' : 'border-emerald-300'} hover:shadow-sm transition-all text-left overflow-hidden`}
+      style={{ borderLeftWidth: 2, borderLeftColor: stripe }}>
+      <div className="px-2.5 py-2 flex items-center gap-2">
+        {/* Icon */}
+        <div className="w-6 h-6 rounded-md flex items-center justify-center flex-shrink-0"
+          style={{ background: iconBg }}>
+          <Table2 className={`h-3 w-3 ${iconClr}`} />
+        </div>
+        {/* Name + meta */}
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold text-slate-800 text-[12px] font-mono leading-tight break-all">{table.table_name}</p>
+          <div className="flex items-center gap-2 mt-0.5 text-[10px] text-slate-400">
+            <span className="flex items-center gap-0.5"><Columns className="h-2.5 w-2.5" />{table.column_count}</span>
+            <span className="flex items-center gap-0.5"><Rows className="h-2.5 w-2.5" />{table.row_count.toLocaleString()}</span>
           </div>
         </div>
-        <p className="font-semibold text-slate-800 text-sm font-mono truncate mb-2">{table.table_name}</p>
-        <div className="flex items-center gap-3">
-          <span className="flex items-center gap-1 text-[10px] text-slate-400">
-            <Columns className="h-3 w-3" /> {table.column_count} cols
-          </span>
-          <span className="flex items-center gap-1 text-[10px] text-slate-400">
-            <Rows className="h-3 w-3" /> {table.row_count.toLocaleString()} rows
-          </span>
+        {/* Master badge + delete affordance (delete only visible on hover) */}
+        <div className="flex items-center gap-1 flex-shrink-0">
+          {isMaster && (
+            <span className="text-[9px] font-bold uppercase tracking-wider px-1 py-0.5 rounded bg-amber-100 text-amber-700 border border-amber-200">
+              {table.is_core_master ? 'Core' : 'Master'}
+            </span>
+          )}
+          <button onClick={handleDrop}
+            className="w-5 h-5 rounded flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all text-slate-300 hover:text-red-400 hover:bg-red-50">
+            <Trash2 className="h-3 w-3" />
+          </button>
         </div>
-      </div>
-      <div className="px-4 py-2 border-t border-slate-100 bg-slate-50/60">
-        <span className="text-[11px] font-medium text-emerald-600">Open →</span>
       </div>
     </button>
   )
@@ -1706,6 +1758,7 @@ export default function TableDesigner({ onDesignChange }) {
   const [view, setView]             = useState('list') // 'list' | 'create' | 'edit'
   const [editTableName, setEditTN]  = useState<any>(null)
   const [search, setSearch]         = useState('')
+  const [kindFilter, setKindFilter] = useState<'ALL' | 'TRANSACTION' | 'MASTER'>('ALL')
 
   const { data: tables = [], isLoading: tablesLoading } = useQuery({
     queryKey: ['db-designer-tables'],
@@ -1724,9 +1777,10 @@ export default function TableDesigner({ onDesignChange }) {
   })
 
   const createMutation = useMutation({
-    mutationFn: ({ tableName, columns, includeIsActive, computedCols, fks, indexes, systemCols }: any) =>
+    mutationFn: ({ tableName, columns, includeIsActive, computedCols, fks, indexes, systemCols, tableKind }: any) =>
       dbDesignerApi.createTable({
         table_name: tableName,
+        table_kind: tableKind || 'TRANSACTION',
         columns,
         include_is_active: includeIsActive,
         system_columns: systemCols || [],
@@ -1737,6 +1791,10 @@ export default function TableDesigner({ onDesignChange }) {
     onSuccess: (data) => {
       toast.success(`Table "${data.table_name}" created`)
       qc.invalidateQueries({ queryKey: ['db-designer-tables'] })
+      // A brand-new master_ table needs to appear in Field Library + Form Designer
+      // reference-source pickers immediately — bust every downstream cache.
+      qc.invalidateQueries({ queryKey: ['master-tables'] })
+      qc.invalidateQueries({ queryKey: ['source-tables'] })
       setView('list')
     },
     onError: (e: any) => toast.error(e.response?.data?.detail || 'Create failed'),
@@ -1769,9 +1827,9 @@ export default function TableDesigner({ onDesignChange }) {
     setView('edit')
   }
 
-  const handleSave = (tableName, columns, includeIsActive, computedCols = [], fks = [], indexes = [], systemCols = []) => {
+  const handleSave = (tableName, columns, includeIsActive, computedCols = [], fks = [], indexes = [], systemCols = [], tableKind = 'TRANSACTION') => {
     if (view === 'create') {
-      createMutation.mutate({ tableName, columns, includeIsActive, computedCols, fks, indexes, systemCols })
+      createMutation.mutate({ tableName, columns, includeIsActive, computedCols, fks, indexes, systemCols, tableKind })
     } else {
       addColsMutation.mutate({ tableName: editTableName, columns })
     }
@@ -1780,10 +1838,26 @@ export default function TableDesigner({ onDesignChange }) {
 
   const isSaving = createMutation.isPending || addColsMutation.isPending
 
+  // Kind is normally sent by /db-designer/tables (backend infers from naming +
+  // CORE_MASTER_TABLES list). Older backend responses may omit the field, so we
+  // fall back to inferring from the table name here.
+  const CORE_MASTERS = new Set(['financial_years','departments','offices','countries','states','cities','t_codes','master_t_codes'])
+  const kindOf = (t: any): 'MASTER' | 'TRANSACTION' => {
+    if (t.table_kind) return t.table_kind
+    if (String(t.table_name || '').startsWith('master_')) return 'MASTER'
+    if (CORE_MASTERS.has(t.table_name)) return 'MASTER'
+    return 'TRANSACTION'
+  }
   const filtered = useMemo<any>(() =>
-    tables.filter(t => !search || t.table_name.toLowerCase().includes(search.toLowerCase())),
-    [tables, search]
+    tables.filter(t =>
+      (!search || t.table_name.toLowerCase().includes(search.toLowerCase())) &&
+      (kindFilter === 'ALL' || kindOf(t) === kindFilter)
+    ),
+    [tables, search, kindFilter]
   )
+
+  const txnCount    = tables.filter(t => kindOf(t) === 'TRANSACTION').length
+  const masterCount = tables.filter(t => kindOf(t) === 'MASTER').length
 
   // ── Editor view ──
   if (view === 'create' || view === 'edit') {
@@ -1812,11 +1886,42 @@ export default function TableDesigner({ onDesignChange }) {
             <Database className="h-4 w-4 text-emerald-600" />
           </div>
           <div>
-            <h2 className="text-sm font-bold text-slate-800">Tables</h2>
+            <h2 className="text-sm font-bold text-slate-800">
+              {kindFilter === 'MASTER' ? 'Masters' : kindFilter === 'TRANSACTION' ? 'Tables' : 'Tables & Masters'}
+            </h2>
             <p className="text-[10px] text-slate-400">
-              {tables.length} table{tables.length !== 1 ? 's' : ''} with <code className="bg-slate-100 px-1 rounded font-mono">tb_</code> prefix
+              {kindFilter === 'MASTER'
+                ? <>{masterCount} master{masterCount !== 1 ? 's' : ''} (<code className="bg-slate-100 px-1 rounded font-mono">master_</code> + core)</>
+                : kindFilter === 'TRANSACTION'
+                ? <>{txnCount} table{txnCount !== 1 ? 's' : ''} with <code className="bg-slate-100 px-1 rounded font-mono">tb_</code> prefix</>
+                : <>{txnCount} tables · {masterCount} masters</>}
             </p>
           </div>
+        </div>
+        {/* Kind filter — Tables (tb_) vs Masters (master_ + core legacy) */}
+        <div className="inline-flex rounded-xl border border-slate-200 bg-white overflow-hidden">
+          {[
+            { val: 'ALL' as const,         label: 'All',          count: tables.length },
+            { val: 'TRANSACTION' as const, label: 'Tables',       count: txnCount },
+            { val: 'MASTER' as const,      label: 'Masters',      count: masterCount },
+          ].map(opt => {
+            const active = kindFilter === opt.val
+            return (
+              <button
+                key={opt.val}
+                type="button"
+                onClick={() => setKindFilter(opt.val)}
+                className={`px-3 py-1.5 text-[11px] font-semibold border-l first:border-l-0 border-slate-200 transition-colors ${
+                  active ? 'bg-emerald-500 text-white' : 'text-slate-600 hover:bg-emerald-50'
+                }`}
+              >
+                {opt.label}
+                <span className={`ml-1.5 inline-flex items-center justify-center min-w-[18px] h-[16px] px-1 rounded-full text-[9px] font-bold ${
+                  active ? 'bg-white/25 text-white' : 'bg-slate-100 text-slate-500'
+                }`}>{opt.count}</span>
+              </button>
+            )
+          })}
         </div>
         <div className="relative">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
@@ -1855,7 +1960,7 @@ export default function TableDesigner({ onDesignChange }) {
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-5 gap-2">
             {filtered.map(t => (
               <TableCard key={t.table_name} table={t} onClick={() => openEdit(t)} onDrop={(name) => dropMutation.mutate(name)} />
             ))}

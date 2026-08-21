@@ -14,6 +14,10 @@ from app.models.base import Base
 {% for grp in source_table_groups %}
 class Form{{ class_name }}_{{ grp.model_suffix }}(Base):
     __tablename__ = "{{ grp.table_name }}"
+    # Some physical tables already have a hand-authored SQLAlchemy model in
+    # app/models/*.py (e.g. t_code). Allow SQLAlchemy to attach a second mapper
+    # without redeclaring the columns from scratch — the metadata is shared.
+    __table_args__ = {"extend_existing": True}
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
 {% if grp.fk_column %}
@@ -69,6 +73,7 @@ Form{{ class_name }} = Form{{ class_name }}_{{ source_table_groups[0].model_suff
 {% else %}
 class Form{{ class_name }}(Base):
     __tablename__ = "{{ table.db_table_name }}"
+    __table_args__ = {"extend_existing": True}
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
 {% if src_has_record_number %}

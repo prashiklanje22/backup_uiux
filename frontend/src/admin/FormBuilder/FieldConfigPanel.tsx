@@ -143,7 +143,7 @@ function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formTy
                          'is_readonly','char_case','section_name','is_encrypted',
                          'exclude_from_save','field_icon','default_value',
                          'is_multi_select','lookup_limit','ui_widget',
-                         'list_wrap','bool_true_label','bool_false_label']
+                         'list_wrap','bool_true_label','bool_false_label','pad_length','hide_empty_option']
   const [filterTest, setFilterTest] = useState<any>(null)   // {loading, error, columns, rows}
   const runFilterTest = async () => {
     setFilterTest({ loading: true })
@@ -197,6 +197,71 @@ function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formTy
           <input className="input text-sm" value={form.placeholder || ''}
             onChange={e => set('placeholder', e.target.value)}
             placeholder="Hint text inside the field…" />
+        </FieldRow>
+      )}
+
+      {/* Zero-pad length for numeric-code text fields (major head 4-digit, etc.).
+          Adds both a maxLength cap on the input and pad-on-blur behavior. */}
+      {['VARCHAR','TEXT'].includes(col.data_type) && !col.ref_type && (
+        <FieldRow label="Zero-Pad Length">
+          <div className="flex items-center gap-2">
+            <input
+              type="number" min={0} max={12} step={1}
+              className="input text-sm w-24"
+              value={form.pad_length ?? 0}
+              onChange={e => set('pad_length', Math.max(0, Math.min(12, parseInt(e.target.value || '0'))))}
+            />
+            <span className="text-[10px] text-slate-500">
+              0 = disabled. When set, digits shorter than this length get left-padded with zeros on blur (e.g. 5 → 0005 with 4).
+            </span>
+          </div>
+        </FieldRow>
+      )}
+
+      {/* BOOLEAN → widget style: dropdown (default recommended) / checkbox / toggle */}
+      {col.data_type === 'BOOLEAN' && (
+        <>
+          <FieldRow label="Widget Style">
+            <select
+              className="input text-sm"
+              value={(form.ui_widget || 'CHECKBOX').toUpperCase()}
+              onChange={e => set('ui_widget', e.target.value === 'CHECKBOX' ? null : e.target.value)}
+            >
+              <option value="CHECKBOX">Checkbox (compact tick — default)</option>
+              <option value="SELECT">Dropdown (labelled Yes / No — easier to read)</option>
+              <option value="TOGGLE">Toggle switch</option>
+            </select>
+          </FieldRow>
+          <FieldRow label="True / False Labels">
+            <div className="grid grid-cols-2 gap-2">
+              <input className="input text-sm" placeholder="Yes"
+                value={form.bool_true_label || ''}
+                onChange={e => set('bool_true_label', e.target.value)} />
+              <input className="input text-sm" placeholder="No"
+                value={form.bool_false_label || ''}
+                onChange={e => set('bool_false_label', e.target.value)} />
+            </div>
+          </FieldRow>
+        </>
+      )}
+
+      {/* Dropdown affordance — hide the "— Select —" placeholder row on STATIC or
+          BOOLEAN-as-dropdown fields. Tick this when a default_value is set so users
+          land on that value instead of an empty placeholder. */}
+      {(col.data_type === 'BOOLEAN'
+        || col.ref_type === 'STATIC'
+        || (Array.isArray(col.static_options) && col.static_options.length > 0)) && (
+        <FieldRow label="Dropdown">
+          <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-indigo-600"
+              checked={!!form.hide_empty_option}
+              onChange={e => set('hide_empty_option', e.target.checked)}
+            />
+            <span>Hide the <strong>"— Select —"</strong> placeholder row</span>
+            <span className="text-[10px] text-slate-400">— tick when you have a default value or the field is required</span>
+          </label>
         </FieldRow>
       )}
 
@@ -581,6 +646,8 @@ function DisplayTab({ form, set, col, onSave, isSaving, existingSections, formTy
             is_multi_select: !!form.is_multi_select,
             lookup_limit: form.lookup_limit || null,
             ui_widget: form.ui_widget || null,
+            pad_length: parseInt(String(form.pad_length ?? 0)) || 0,
+            hide_empty_option: !!form.hide_empty_option,
             list_wrap: form.list_wrap !== false,
             bool_true_label: form.bool_true_label || null,
             bool_false_label: form.bool_false_label || null,
@@ -680,7 +747,7 @@ function SourceTab({ col, tableCode, onSave, isSaving, allColumns = [] }: any) {
   )
 
   const { data: genTables = [] } = useQuery({ queryKey: ['admin-tables'], queryFn: adminApi.listTables })
-  const { data: masterTables = [] } = useQuery({ queryKey: ['master-tables'], queryFn: adminApi.getMasterTables })
+  const { data: masterTables = [] } = useQuery({ queryKey: ['master-tables'], queryFn: adminApi.getMasterTables, staleTime: 10_000, refetchOnWindowFocus: true })
   const { data: allLookups = [] } = useQuery({
     queryKey: ['admin-lookups'],
     queryFn: () => client.get('/lookup-admin/lookups').then(r => r.data),
@@ -2105,6 +2172,8 @@ export default function FieldConfigPanel({ col, tableCode, allColumns, onSave, i
     is_multi_select: col.is_multi_select || false,
     lookup_limit:   col.lookup_limit  || null,
     ui_widget:      col.ui_widget     || null,
+    pad_length:     col.pad_length    || 0,
+    hide_empty_option: !!col.hide_empty_option,
     list_wrap:        col.list_wrap !== false,
     bool_true_label:  col.bool_true_label  || '',
     bool_false_label: col.bool_false_label || '',
@@ -2135,6 +2204,8 @@ export default function FieldConfigPanel({ col, tableCode, allColumns, onSave, i
       is_multi_select: col.is_multi_select || false,
       lookup_limit:   col.lookup_limit  || null,
       ui_widget:      col.ui_widget     || null,
+      pad_length:     col.pad_length    || 0,
+      hide_empty_option: !!col.hide_empty_option,
       list_wrap:        col.list_wrap !== false,
       bool_true_label:  col.bool_true_label  || '',
       bool_false_label: col.bool_false_label || '',

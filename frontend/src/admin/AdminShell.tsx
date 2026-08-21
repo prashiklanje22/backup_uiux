@@ -33,7 +33,6 @@ const NAV_SECTIONS = [
   {
     label: 'Design',
     items: [
-      { to: '/admin/masters',        end: false, icon: Database,    label: 'Master Data',      color: '#10b981', toolCode: 'MASTER_DATA'      },
       { to: '/admin/field-library',  end: false, icon: BookOpen,    label: 'Field Library',    color: '#f59e0b', toolCode: 'FIELD_LIBRARY'    },
       { to: '/admin/db-designer',    end: false, icon: HardDrive,   label: 'DB Designer',      color: '#10b981', toolCode: 'DB_DESIGNER'      },
       { to: '/admin/table-designer', end: false, icon: Table2,      label: 'Form Designer',    color: '#3b82f6', toolCode: 'TABLE_DESIGNER'   },

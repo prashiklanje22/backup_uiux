@@ -293,7 +293,12 @@ export default function Sidebar({ open = false }) {
   const activeCustomPages = allCustomPages.filter(p => p.is_active)
 
   const moduleMetaMap = dbModules.reduce((acc, m) => {
-    acc[m.module_code] = { name: m.module_name, icon: m.icon || '📁', order: m.order_index ?? 99 }
+    acc[m.module_code] = {
+      name: m.module_name,
+      icon: m.icon || '📁',
+      order: m.order_index ?? 99,
+      parent: m.parent_module_code || null,
+    }
     return acc
   }, {})
 
@@ -354,15 +359,42 @@ export default function Sidebar({ open = false }) {
 
   const activeCodes = [...new Set(nonInboxRoutes.map(r => formModuleMap[r.table_code] || r.module_code))]
   // Module group only renders if a record exists in cfg_modules (no fallback to raw code)
-  const activeModules = activeCodes
+  const flatActiveModules = activeCodes
     .filter(code => !!moduleMetaMap[code])
     .map(code => ({
       code,
-      name:  moduleMetaMap[code].name,
-      icon:  moduleMetaMap[code].icon || '📁',
-      order: moduleMetaMap[code].order ?? 99,
+      name:   moduleMetaMap[code].name,
+      icon:   moduleMetaMap[code].icon || '📁',
+      order:  moduleMetaMap[code].order ?? 99,
+      parent: moduleMetaMap[code].parent,
     }))
     .sort((a, b) => a.order - b.order)
+
+  // Roll sub-modules up under their parent so the sidebar renders as a 2-level tree.
+  // - If a sub-module is active but its parent isn't (has no direct forms), we still
+  //   render the parent as a header so users can find the sub-module beneath it.
+  const activeModules = (() => {
+    const byCode = new Map(flatActiveModules.map(m => [m.code, m]))
+    // Ensure a parent placeholder exists for every active sub-module
+    for (const m of flatActiveModules) {
+      if (m.parent && !byCode.has(m.parent) && moduleMetaMap[m.parent]) {
+        byCode.set(m.parent, {
+          code: m.parent,
+          name: moduleMetaMap[m.parent].name,
+          icon: moduleMetaMap[m.parent].icon || '📁',
+          order: moduleMetaMap[m.parent].order ?? 99,
+          parent: null,
+        })
+      }
+    }
+    const tops = [...byCode.values()].filter(m => !m.parent).sort((a, b) => a.order - b.order)
+    return tops.map(t => ({
+      ...t,
+      children: [...byCode.values()]
+        .filter(m => m.parent === t.code)
+        .sort((a, b) => a.order - b.order),
+    }))
+  })()
 
   const totalForms = nonInboxRoutes.length
 
@@ -428,18 +460,37 @@ export default function Sidebar({ open = false }) {
           <>
             <SectionLabel collapsed={collapsed}>{t('sidebar_modules')}</SectionLabel>
             <div className="space-y-0.5">
-              {activeModules.map(m => (
-                <ModuleGroup
-                  key={m.code}
-                  module={m}
-                  forms={nonInboxRoutes
-                    .filter(r => r.module_code === m.code)
+              {activeModules.flatMap(m => {
+                const parentForms = nonInboxRoutes
+                  .filter(r => (formModuleMap[r.table_code] || r.module_code) === m.code)
+                  .sort((a, b) => (formOrderMap[a.table_code] ?? 99) - (formOrderMap[b.table_code] ?? 99))
+                const rows: any[] = [
+                  <ModuleGroup
+                    key={m.code}
+                    module={m}
+                    forms={parentForms}
+                    customPages={activeCustomPages.filter(p => p.module_code === m.code)}
+                    collapsed={collapsed}
+                  />
+                ]
+                // Sub-modules — same component, indented by wrapping div
+                for (const child of (m.children || [])) {
+                  const childForms = nonInboxRoutes
+                    .filter(r => (formModuleMap[r.table_code] || r.module_code) === child.code)
                     .sort((a, b) => (formOrderMap[a.table_code] ?? 99) - (formOrderMap[b.table_code] ?? 99))
-                  }
-                  customPages={activeCustomPages.filter(p => p.module_code === m.code)}
-                  collapsed={collapsed}
-                />
-              ))}
+                  rows.push(
+                    <div key={child.code} style={{ paddingLeft: collapsed ? 0 : 12 }}>
+                      <ModuleGroup
+                        module={child}
+                        forms={childForms}
+                        customPages={activeCustomPages.filter(p => p.module_code === child.code)}
+                        collapsed={collapsed}
+                      />
+                    </div>
+                  )
+                }
+                return rows
+              })}
             </div>
           </>
         )}

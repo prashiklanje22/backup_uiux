@@ -20,8 +20,16 @@ const labelCls = 'block text-xs font-semibold text-slate-600 mb-1.5'
 // ─── New Module Modal ─────────────────────────────────────────────────────────
 function NewModuleModal({ onClose }) {
   const qc = useQueryClient()
-  const [form, setForm] = useState({ module_code: '', module_name: '', icon: '📁', order_index: 10 })
+  const [form, setForm] = useState({ module_code: '', module_name: '', icon: '📁', order_index: 10, parent_module_code: '' })
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
+
+  // Load every existing module so the Parent picker only offers top-level ones
+  // (depth cap = 1). Distinct queryKey — this variant always uses ?all=true.
+  const { data: allModules = [] } = useQuery({
+    queryKey: ['modules-listAll'],
+    queryFn: moduleApi.listAll,
+  })
+  const topLevelModules = (allModules as any[]).filter(m => !m.parent_module_code)
 
   const mutation = useMutation({
     mutationFn: (data: any) => moduleApi.create(data),
@@ -40,6 +48,7 @@ function NewModuleModal({ onClose }) {
     mutation.mutate({
       module_code: form.module_code.trim().toUpperCase(),
       module_name: form.module_name.trim(),
+      parent_module_code: form.parent_module_code || null,
       icon:        form.icon.trim() || '📁',
       order_index: parseInt(String(form.order_index)) || 10,
     })
@@ -88,6 +97,17 @@ function NewModuleModal({ onClose }) {
               placeholder="e.g. Budget Management" required />
           </div>
           <div>
+            <label className={labelCls}>Parent Module (optional)</label>
+            <select className={inputCls} value={form.parent_module_code}
+              onChange={e => set('parent_module_code', e.target.value)}>
+              <option value="">— None (top-level module) —</option>
+              {topLevelModules.map((m: any) => (
+                <option key={m.module_code} value={m.module_code}>{m.icon || '📁'} {m.module_name} ({m.module_code})</option>
+              ))}
+            </select>
+            <p className="text-[10px] text-slate-400 mt-1">Pick a parent to make this a sub-module. Only two levels deep.</p>
+          </div>
+          <div>
             <label className={labelCls}>Order Index</label>
             <input type="number" className={inputCls} value={form.order_index}
               onChange={e => set('order_index', e.target.value)} min={1} max={999} />
@@ -117,14 +137,24 @@ function EditModuleModal({ module, onClose }) {
     module_name: module.module_name,
     icon:        module.icon || '📁',
     order_index: module.order_index ?? 10,
+    parent_module_code: module.parent_module_code || '',
+    is_active:   module.is_active !== false,
   })
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
+
+  const { data: allModules = [] } = useQuery({
+    queryKey: ['modules-listAll'],
+    queryFn: moduleApi.listAll,
+  })
+  // Only top-level modules that aren't this one qualify as a parent — depth cap.
+  const topLevelModules = (allModules as any[]).filter(m => !m.parent_module_code && m.module_code !== module.module_code)
 
   const mutation = useMutation({
     mutationFn: (data: any) => moduleApi.update(module.module_code, data),
     onSuccess: () => {
       toast.success('Module updated')
       qc.invalidateQueries({ queryKey: ['modules-all'] })
+      qc.invalidateQueries({ queryKey: ['modules-listAll'] })
       onClose()
     },
     onError: (e: any) => toast.error(e.response?.data?.detail || 'Failed to update module'),
@@ -135,8 +165,10 @@ function EditModuleModal({ module, onClose }) {
     if (!form.module_name.trim()) { toast.error('Module name is required'); return }
     mutation.mutate({
       module_name: form.module_name.trim(),
+      parent_module_code: form.parent_module_code || null,
       icon:        form.icon.trim() || '📁',
       order_index: parseInt(String(form.order_index)) || 10,
+      is_active:   form.is_active,
     })
   }
 
@@ -175,6 +207,17 @@ function EditModuleModal({ module, onClose }) {
             </div>
           </div>
           <div>
+            <label className={labelCls}>Parent Module (optional)</label>
+            <select className={inputCls} value={form.parent_module_code}
+              onChange={e => set('parent_module_code', e.target.value)}>
+              <option value="">— None (top-level module) —</option>
+              {topLevelModules.map((m: any) => (
+                <option key={m.module_code} value={m.module_code}>{m.icon || '📁'} {m.module_name} ({m.module_code})</option>
+              ))}
+            </select>
+            <p className="text-[10px] text-slate-400 mt-1">Blank = top-level. Only two levels of nesting allowed.</p>
+          </div>
+          <div>
             <label className={labelCls}>Order Index</label>
             <input type="number" className={inputCls} value={form.order_index}
               onChange={e => set('order_index', e.target.value)} min={1} max={999} />
@@ -198,15 +241,21 @@ function EditModuleModal({ module, onClose }) {
 
 // ─── Module Card (left panel) ─────────────────────────────────────────────────
 function ModuleCard({ module, formCount, isActive, onClick, onEdit, onToggle, toggling }) {
+  // Sub-modules render one level deeper (18px indent + a subtle tree glyph).
+  const isSub = (module._depth || 0) >= 1
   return (
     <button onClick={onClick}
       className="w-full text-left px-3 py-3 rounded-xl mb-1 transition-all group relative"
       style={{
         background: isActive ? 'rgba(99,102,241,0.08)' : '',
         boxShadow: isActive ? 'inset 2px 0 0 #6366f1' : '',
+        paddingLeft: isSub ? '28px' : '12px',
       }}
       onMouseEnter={e => { if (!isActive) e.currentTarget.style.background = '#f8fafc' }}
       onMouseLeave={e => { if (!isActive) e.currentTarget.style.background = '' }}>
+      {isSub && (
+        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-300 text-xs select-none">└─</span>
+      )}
       <div className="flex items-center gap-2.5">
         {/* Icon */}
         <div className="w-9 h-9 rounded-xl flex items-center justify-center text-lg flex-shrink-0 transition-all"
@@ -629,12 +678,31 @@ export default function ModuleManager() {
 
   const [moduleSearch, setModuleSearch] = useState('')
   const sortedModules  = [...modules].sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0))
+  // Hierarchical order: each top-level module immediately followed by its sub-modules,
+  // so the left panel reads as a tree even though it's a flat list. Each row carries
+  // a `_depth` field the card uses for indentation.
+  const hierarchicalModules = (() => {
+    const tops = sortedModules.filter(m => !m.parent_module_code)
+    const out: any[] = []
+    for (const t of tops) {
+      out.push({ ...t, _depth: 0 })
+      const children = sortedModules.filter(m => m.parent_module_code === t.module_code)
+      for (const c of children) out.push({ ...c, _depth: 1 })
+    }
+    // Orphans (parent_module_code points at a module that no longer exists) — show as top-level.
+    for (const m of sortedModules) {
+      if (m.parent_module_code && !tops.some(t => t.module_code === m.parent_module_code) && !out.some(x => x.module_code === m.module_code)) {
+        out.push({ ...m, _depth: 0 })
+      }
+    }
+    return out
+  })()
   const filteredModules = moduleSearch.trim()
-    ? sortedModules.filter(m =>
+    ? hierarchicalModules.filter(m =>
         m.module_name.toLowerCase().includes(moduleSearch.toLowerCase()) ||
         m.module_code.toLowerCase().includes(moduleSearch.toLowerCase())
       )
-    : sortedModules
+    : hierarchicalModules
   const selectedModule = modules.find(m => m.module_code === selectedModuleCode) ?? null
   const moduleForms    = allForms.filter(f => f.module_code === selectedModuleCode)
   const selectedForm   = moduleForms.find(f => f.table_code === selectedFormCode) ?? null

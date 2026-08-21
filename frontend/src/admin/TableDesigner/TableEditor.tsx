@@ -2538,15 +2538,66 @@ export default function TableEditor() {
                         <input className="input font-mono text-xs" value={lvl.display || ''} onChange={e => updateLvl(i, { display: e.target.value })} placeholder="code,name" />
                       </div>
                     </div>
+                    {/* Cascade config — level 2+ can filter the picker by parent value.
+                        Three modes: NONE (all rows) / DIRECT (col on the source master) /
+                        JUNCTION (many-to-many via a link table like departments_major_heads). */}
+                    {i > 0 && (
+                      <div className="p-2 rounded border border-emerald-200 bg-emerald-50/40 space-y-2">
+                        <label className="text-[11px] font-semibold text-emerald-900">Cascade from parent (Level {i})</label>
+                        <select
+                          className="input text-xs"
+                          value={(lvl.cascade_mode || 'NONE').toUpperCase()}
+                          onChange={e => updateLvl(i, { cascade_mode: e.target.value })}
+                        >
+                          <option value="NONE">None — show every row in the source</option>
+                          <option value="DIRECT">Direct — filter by a column on the source master</option>
+                          <option value="JUNCTION">Junction — many-to-many via a link table</option>
+                        </select>
+                        {(lvl.cascade_mode || 'NONE').toUpperCase() === 'DIRECT' && (
+                          <div>
+                            <label className="text-[10px] text-emerald-900">Cascade column (on <code className="font-mono">{lvl.source_ref || 'source'}</code>)</label>
+                            <input className="input text-xs font-mono" placeholder="e.g. major_head_id"
+                              value={lvl.cascade_col || ''}
+                              onChange={e => updateLvl(i, { cascade_col: e.target.value })} />
+                            <p className="text-[10px] text-slate-500 mt-1">
+                              Matches parent's value against this column. Example: on <code>master_scheme</code> use <code>major_head_id</code>.
+                            </p>
+                          </div>
+                        )}
+                        {(lvl.cascade_mode || 'NONE').toUpperCase() === 'JUNCTION' && (
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                            <div>
+                              <label className="text-[10px] text-emerald-900">Junction table</label>
+                              <SearchableSelect
+                                value={lvl.cascade_junction || ''}
+                                onChange={v => updateLvl(i, { cascade_junction: v || '' })}
+                                options={[
+                                  { value: '', label: '— Pick —' },
+                                  ...(allSourceTables as any[]).map((t: any) => ({ value: t.table_name, label: t.table_name })),
+                                ]}
+                                placeholder="Search tables…"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-[10px] text-emerald-900">Parent column (on junction)</label>
+                              <input className="input text-xs font-mono" placeholder="e.g. dept_id"
+                                value={lvl.cascade_junction_parent_col || ''}
+                                onChange={e => updateLvl(i, { cascade_junction_parent_col: e.target.value })} />
+                            </div>
+                            <div>
+                              <label className="text-[10px] text-emerald-900">Child column (on junction)</label>
+                              <input className="input text-xs font-mono" placeholder="e.g. major_head_id"
+                                value={lvl.cascade_junction_child_col || ''}
+                                onChange={e => updateLvl(i, { cascade_junction_child_col: e.target.value })} />
+                            </div>
+                            <p className="text-[10px] text-slate-500 sm:col-span-3">
+                              Example — filter Major Heads by the picked Department: junction <code>departments_major_heads</code>, parent <code>dept_id</code>, child <code>major_head_id</code>.
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    )}
                     <div className="flex items-center gap-4">
-                      {i > 0 && (
-                        <label className="text-[11px] text-slate-700 flex items-center gap-1.5 cursor-pointer">
-                          <input type="checkbox" className="h-3.5 w-3.5 accent-emerald-600"
-                            checked={lvl.cascade !== false}
-                            onChange={e => updateLvl(i, { cascade: e.target.checked })} />
-                          Cascade — filter picker by parent level's value
-                        </label>
-                      )}
                       {isLeaf && (
                         <label className="text-[11px] text-slate-700 flex items-center gap-1.5 cursor-pointer">
                           <input type="checkbox" className="h-3.5 w-3.5 accent-emerald-600"

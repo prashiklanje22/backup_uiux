@@ -1102,7 +1102,9 @@ async def bg_bulk_delete(
 
 {# ── RELATION form type — hierarchy + shuttle-at-leaf endpoints ──────────── #}
 {% if table.form_type == 'RELATION' and relation_levels %}
-_REL_LEVELS = {{ relation_levels | tojson }}
+# Loaded via json.loads so JSON literals (true/false/null) stay valid Python.
+import json as _json_rel
+_REL_LEVELS = _json_rel.loads({{ relation_levels | tojson | tojson }})
 _REL_LEVEL_KEYS = [L["key"] for L in _REL_LEVELS]
 
 
@@ -1121,25 +1123,79 @@ async def rel_tree(
     return {"rows": [_to_dict(r) for r in rows], "levels": _REL_LEVEL_KEYS}
 
 
+import re as _re
+def _safe_ident_rel(name):
+    return bool(name) and _re.match(r'^[A-Za-z_][A-Za-z0-9_]*$', str(name)) is not None
+
+
 @router.get("/lookup/{level_key}")
 async def rel_lookup(
     level_key: str,
+    parent_val: Optional[int] = Query(None),
     db: AsyncSession = Depends(get_db),
     user=Depends(get_current_user),
 ):
-    """Return picker options for the given level. Options come from the
-    level's configured source master. No cascading here — the frontend passes
-    the parent context via /records?dept_id=X&… to narrow the tree side."""
+    """Picker options for the given level.
+
+    Cascade modes (per level config):
+      NONE      → return every row in the source master.
+      DIRECT    → filter by cascade_col = parent_val on the source master itself.
+      JUNCTION  → source ids restricted to those appearing in the junction table
+                  where cascade_junction_parent_col = parent_val (many-to-many).
+    """
     lvl = next((L for L in _REL_LEVELS if L["key"] == level_key), None)
     if not lvl:
         raise HTTPException(404, f"Unknown level '{level_key}'")
     src = lvl.get("source_ref")
-    if not src:
-        raise HTTPException(400, f"Level '{level_key}' has no source configured")
-    # Fetch options from the source master. Uses the same convention as the
-    # global master picker: id + code + name (fallbacks handled by the caller).
-    rows = (await db.execute(_text(f'SELECT * FROM "{src}" WHERE COALESCE(is_active, TRUE) = TRUE ORDER BY code, name'))).mappings().all()
-    return [{"id": r.get("id"), "code": r.get("code"), "name": r.get("name")} for r in rows]
+    if not src or not _safe_ident_rel(src):
+        raise HTTPException(400, f"Level '{level_key}' has no valid source configured")
+
+    mode = (lvl.get("cascade_mode") or "NONE").upper()
+    where_clause = "COALESCE(is_active, TRUE) = TRUE"
+    params: dict = {}
+
+    if mode == "DIRECT" and parent_val is not None:
+        col = lvl.get("cascade_col")
+        if not _safe_ident_rel(col):
+            raise HTTPException(400, f"Level '{level_key}' cascade_col is invalid")
+        where_clause += f' AND "{col}" = :pv'
+        params["pv"] = parent_val
+
+    elif mode == "JUNCTION" and parent_val is not None:
+        jt = lvl.get("cascade_junction")
+        pcol = lvl.get("cascade_junction_parent_col")
+        ccol = lvl.get("cascade_junction_child_col")
+        if not (_safe_ident_rel(jt) and _safe_ident_rel(pcol) and _safe_ident_rel(ccol)):
+            raise HTTPException(400, f"Level '{level_key}' junction config is invalid")
+        where_clause += (f' AND id IN (SELECT "{ccol}" FROM "{jt}" '
+                         f'WHERE "{pcol}" = :pv AND COALESCE(is_active, TRUE) = TRUE)')
+        params["pv"] = parent_val
+
+    # Resolve which columns to project as code/name from the level's `display` config.
+    # Falls back to whatever the source actually exposes: code/name → dept_code/dept_name → id.
+    display_cols = [c.strip() for c in str(lvl.get("display") or "").split(",") if c.strip()]
+    src_cols_rows = (await db.execute(_text(
+        "SELECT column_name FROM information_schema.columns "
+        "WHERE table_schema='public' AND table_name = :t"
+    ), {"t": src})).all()
+    src_cols = {r[0] for r in src_cols_rows}
+    def _pick(candidates):
+        for c in candidates:
+            if c in src_cols and _safe_ident_rel(c): return c
+        return None
+    code_col = _pick([*(display_cols[:1] or []), 'code', 'dept_code', 'office_code', 'year_code'])
+    name_col = _pick([*(display_cols[1:2] or []), 'name', 'dept_name', 'office_name', 'year_name',
+                      'scheme_name', 'description'])
+
+    # ORDER BY only real columns — masters differ in what they expose.
+    order_parts = [f'"{c}"' for c in (code_col, name_col) if c]
+    order_sql = ', '.join(order_parts) if order_parts else 'id'
+    rows = (await db.execute(_text(f'SELECT * FROM "{src}" WHERE {where_clause} ORDER BY {order_sql}'), params)).mappings().all()
+    return [{
+        "id":   r.get("id"),
+        "code": (r.get(code_col) if code_col else None) or str(r.get("id") or ''),
+        "name":  r.get(name_col) if name_col else None,
+    } for r in rows]
 
 
 class _RelSaveIn(BaseModel):

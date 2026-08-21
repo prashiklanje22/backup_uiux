@@ -13,7 +13,10 @@ function esc(s: any) {
   return String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' } as any)[c])
 }
 
-export default function {{ class_name }}ListPageBase() {
+// Same body is rendered into both {{ class_name }}ListPageBase.tsx and
+// {{ class_name }}FormPageBase.tsx — the RELATION UI serves as both. Export
+// both names so either wrapper can import.
+function _{{ class_name }}RelationBase() {
   const qc = useQueryClient()
   // Current wizard state
   const [step, setStep] = useState(0)
@@ -38,20 +41,61 @@ export default function {{ class_name }}ListPageBase() {
   })
   const rows: any[] = treeData?.rows || []
 
-  // ── Level lookups (fetched lazily as needed) ─────────────────────────────
+  // ── Two lookup caches ────────────────────────────────────────────────────
+  // "lookups"    → cascaded picker options; keyed by "levelKey:parentVal"
+  // "labelsFull" → unfiltered full list per level, used by the tree to resolve
+  //                the labels of already-saved rows (which reference any parent).
   const [lookups, setLookups] = useState<any>({})
+  const [labelsFull, setLabelsFull] = useState<any>({})
+  const parentValOf = (levelIdx: number) => {
+    if (levelIdx === 0) return null
+    const parent = LEVELS[levelIdx - 1]
+    return picks[parent.key] ?? null
+  }
+  // Prefetch full label lists once (no cascade → picker endpoint returns everything).
   useEffect(() => {
-    LEVELS.forEach(L => {
-      if (!lookups[L.key]) {
-        client.get(`/forms/{{ kebab_name }}/lookup/${L.key}`).then(r => {
-          setLookups((x: any) => ({ ...x, [L.key]: r.data }))
-        }).catch(() => {})
-      }
+    LEVELS.forEach((L: any) => {
+      if (labelsFull[L.key]) return
+      client.get(`/forms/{{ kebab_name }}/lookup/${L.key}`).then(r => {
+        setLabelsFull((x: any) => ({ ...x, [L.key]: r.data }))
+      }).catch(() => {})
     })
     // eslint-disable-next-line
   }, [])
-  const opts = (key: string) => (lookups[key] || []) as any[]
-  const byId = (key: string, id: any) => opts(key).find((o: any) => o.id === id)
+  // Cascaded picker options — refetch whenever picks flip.
+  useEffect(() => {
+    LEVELS.forEach((L: any, i: number) => {
+      const mode = (L.cascade_mode || 'NONE').toUpperCase()
+      const parentVal = mode !== 'NONE' ? parentValOf(i) : null
+      const cacheKey = `${L.key}:${parentVal ?? ''}`
+      if (mode !== 'NONE' && parentVal == null) return
+      if (lookups[cacheKey]) return
+      const url = parentVal != null
+        ? `/forms/{{ kebab_name }}/lookup/${L.key}?parent_val=${parentVal}`
+        : `/forms/{{ kebab_name }}/lookup/${L.key}`
+      client.get(url).then(r => {
+        setLookups((x: any) => ({ ...x, [cacheKey]: r.data }))
+      }).catch(() => {})
+    })
+    // eslint-disable-next-line
+  }, [picks])
+  const opts = (key: string) => {
+    const idx = LEVELS.findIndex((L: any) => L.key === key)
+    if (idx < 0) return [] as any[]
+    const L = LEVELS[idx]
+    const mode = (L.cascade_mode || 'NONE').toUpperCase()
+    const parentVal = mode !== 'NONE' ? parentValOf(idx) : null
+    const cacheKey = `${key}:${parentVal ?? ''}`
+    const cascaded = (lookups[cacheKey] || []) as any[]
+    // Wizard uses cascaded options; if empty (parent not chosen yet) fall back to full.
+    return cascaded.length ? cascaded : ((labelsFull[key] || []) as any[])
+  }
+  // Tree uses the full label list, cascade-independent.
+  const byId = (key: string, id: any) => {
+    const full = (labelsFull[key] || []) as any[]
+    return full.find((o: any) => o.id === id)
+      || opts(key).find((o: any) => o.id === id)
+  }
 
   // ── Counters for pick lists ─────────────────────────────────────────────
   function countUnder(filter: any) {
@@ -375,3 +419,7 @@ export default function {{ class_name }}ListPageBase() {
     </div>
   )
 }
+
+export const {{ class_name }}ListPageBase = _{{ class_name }}RelationBase
+export const {{ class_name }}FormPageBase = _{{ class_name }}RelationBase
+export default _{{ class_name }}RelationBase

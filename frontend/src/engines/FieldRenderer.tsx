@@ -400,6 +400,7 @@ export default function FieldRenderer({
           value={value}
           onChange={onChange}
           fetchUrl={fetchUrl}
+          resolveUrl={`/lookups/${lookup_code}/resolve`}
           placeholder={`Select ${config.label}…`}
           disabled={disabled}
           onSelectFull={hasLov ? (item) => onLovSelect?.(config.code, item) : undefined}

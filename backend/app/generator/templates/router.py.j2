@@ -480,6 +480,30 @@ async def update_record(
     record = result.scalar_one_or_none()
     if not record:
         raise HTTPException(status_code=404, detail="Record not found")
+
+    # ── Hold-Edit-Until-Approve ────────────────────────────────────────────────
+    # If the row is currently locked by workflow (CfgWorkflowStage.lock_on_entry),
+    # do NOT mutate the row. Stage the payload into pending_edits for approval.
+    # Superusers bypass so ops can still hot-fix. See HANDOFF.md §3.
+    if getattr(record, "is_locked", False) and not getattr(user, "is_superuser", False):
+        import json as _json_pe
+        from sqlalchemy import text as _text_pe
+        _changes = {
+            k: v for k, v in payload.model_dump(exclude_none=True).items()
+            if k not in _PROTECTED_FIELDS and k != "status"
+        }
+        await db.execute(_text_pe("""
+            INSERT INTO pending_edits (table_code, record_id, user_id, changes_json, status)
+            VALUES (:t, :r, :u, :c, 'PENDING')
+        """), {"t": "{{ table.table_code }}", "r": record_id, "u": user.id,
+               "c": _json_pe.dumps(_changes)})
+        await db.commit()
+        return {
+            "id": record_id, "pending": True,
+            "message": "Record is locked pending approval. Your edit has been staged and will apply on approval.",
+            "staged_fields": list(_changes.keys()),
+        }
+
 {% if src_has_status %}
     from app.models.config_models import CfgGenTable as _CGT
     _tbl = (await db.execute(select(_CGT).where(_CGT.table_code == "{{ table.table_code }}"))).scalar_one_or_none()

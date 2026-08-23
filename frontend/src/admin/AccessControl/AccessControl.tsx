@@ -371,7 +371,11 @@ function UserModal({ user: existing, onClose }) {
               <select className="input" value={form.user_type} onChange={e => set('user_type', e.target.value)}>
                 <option value="DEVELOPER">Developer — can build and configure forms</option>
                 <option value="ENTITY_ADMIN">Entity Admin — can manage portal users for their entity</option>
+                <option value="ENTITY_USER">Entity User — regular member of the selected entity (no admin privileges)</option>
               </select>
+              {form.user_type === 'ENTITY_USER' && !form.entity_id && (
+                <p className="text-xs text-amber-600 mt-1">Pick an Entity above — entity users must be scoped to one.</p>
+              )}
             </div>
           )}
           <label className="flex items-center gap-2 cursor-pointer text-sm text-slate-700">

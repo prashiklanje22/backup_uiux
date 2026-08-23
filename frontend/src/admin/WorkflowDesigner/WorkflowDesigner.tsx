@@ -863,6 +863,8 @@ function SlaModal({ workflowCode, stageCode, stageName, onClose }) {
   const qc = useQueryClient()
   const [sla_days, setSla] = useState('')
   const [sla_warning_pct, setWarnPct] = useState('25')
+  const [lock_on_entry, setLockOnEntry] = useState(false)
+  const [unlock_on_exit, setUnlockOnExit] = useState(true)
 
   const { isLoading, data: slaData } = useQuery({
     queryKey: ['stage-sla', workflowCode, stageCode],
@@ -874,6 +876,8 @@ function SlaModal({ workflowCode, stageCode, stageName, onClose }) {
     if (slaData) {
       setSla(slaData.sla_days != null ? String(slaData.sla_days) : '')
       setWarnPct(slaData.sla_warning_pct != null ? String(slaData.sla_warning_pct) : '25')
+      setLockOnEntry(!!slaData.lock_on_entry)
+      setUnlockOnExit(slaData.unlock_on_exit !== false)
     }
   }, [slaData])
 
@@ -881,6 +885,7 @@ function SlaModal({ workflowCode, stageCode, stageName, onClose }) {
     mutationFn: () => api.setStageSla(workflowCode, stageCode, {
       sla_days:        sla_days ? Number(sla_days) : null,
       sla_warning_pct: sla_warning_pct ? Number(sla_warning_pct) : 25,
+      lock_on_entry, unlock_on_exit,
     }),
     onSuccess: () => {
       toast.success(`SLA updated for ${stageCode}`)
@@ -927,6 +932,20 @@ function SlaModal({ workflowCode, stageCode, stageName, onClose }) {
               <input type="number" className="input" value={sla_warning_pct} min={0} max={100}
                 onChange={e => setWarnPct(e.target.value)} placeholder="25" />
               <p className="text-xs text-slate-400 mt-1">Status shows AT_RISK when this % of time or less remains.</p>
+            </div>
+            <div className="border-t pt-4 mt-2">
+              <label className="label mb-2 flex items-center gap-2">🔒 Hold-Edit-Until-Approve</label>
+              <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer">
+                <input type="checkbox" checked={lock_on_entry} onChange={e => setLockOnEntry(e.target.checked)} />
+                <span>Lock records on entry to this stage</span>
+              </label>
+              <label className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer mt-2">
+                <input type="checkbox" checked={unlock_on_exit} onChange={e => setUnlockOnExit(e.target.checked)} />
+                <span>Unlock on exit (belt + braces)</span>
+              </label>
+              <p className="text-xs text-slate-400 mt-2">
+                When enabled: users at this stage can still edit the form, but their saves are staged in <code>pending_edits</code> and applied only when the workflow itself is approved.
+              </p>
             </div>
             <div className="flex gap-2 justify-end pt-2">
               <button onClick={onClose} className="btn-secondary">Cancel</button>

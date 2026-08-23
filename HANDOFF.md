@@ -170,7 +170,7 @@ User shared two screenshots from the DPR describing the "Common Field Standard" 
 
 ---
 
-## 5. Access Control — Admin can create users FOR entities (NOT YET BUILT)
+## 5. Access Control — Admin can create users FOR entities (ALREADY DONE)
 
 User said (verbatim): *"yeah also on access controll admin can also able to create users for entities do this also and then commit every thing"*.
 
@@ -194,7 +194,19 @@ User said (verbatim): *"yeah also on access controll admin can also able to crea
 
 Time: ~half a day.
 
+**UPDATE (2026-08-22):** Confirmed already implemented. `frontend/src/admin/AccessControl/AccessControl.tsx` (lines 222, 232, 343-347, 373) already renders Entity + Branch dropdowns in the Create User modal and supports the `ENTITY_ADMIN` role. Backend `POST /api/users` already accepts `entity_id`. No code change required for this ask — just point the user at Access Control → New User → pick Entity.
+
 ---
+
+## 5a. What just got wired (commit `TBD` this session)
+
+Follow-up to §3 — the visible half of Hold-Edit-Until-Approve is now in place:
+
+- `backend/app/generator/templates/router.py.j2` — the `PUT /records/{id}` handler now checks `record.is_locked` (from workflow lock). If locked (and caller isn't superuser), it inserts the payload into `pending_edits` as a JSON diff and returns HTTP 200 with `{"pending": true, ...}` instead of touching the row.
+- `backend/app/generator/templates/form_page_base.jsx.j2` — added an amber `🔒 Locked · edits staged for approval` badge next to the status pill, gated on `record.is_locked`. `isPendingLock` variable exposed for downstream customisation.
+- `frontend/src/admin/WorkflowDesigner/WorkflowDesigner.tsx` — the SLA modal now also shows two checkboxes: **Lock records on entry** + **Unlock on exit**. Wired to the same PUT endpoint (already extended in the previous commit).
+
+**Regeneration was intentionally skipped** — the templates are updated, but the ~59 pre-existing generated forms still ship the old router. Next-time regen (`python backend/regenerate_all.py` or per-form via `regen_customer_master.py`) will pick up the new lock logic.
 
 ## 6. Files touched this session (uncommitted at time of writing — commit + push after review)
 

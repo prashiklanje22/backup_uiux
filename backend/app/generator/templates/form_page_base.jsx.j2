@@ -393,6 +393,9 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
   }, [record])
 
   const isReadonly = _isReadonly || (!isNew && hasWorkflow && READONLY_STATUSES.includes(record?.status))
+  // Hold-Edit-Until-Approve — record.is_locked comes from a workflow stage with lock_on_entry=TRUE.
+  // Editing is still allowed; the backend stages the payload into pending_edits until workflow approval.
+  const isPendingLock = !isNew && !!record?.is_locked
 
   const set = (field, value) => {
     setForm(f => {
@@ -556,6 +559,11 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
                 {record?.status && (
                   <span className={`text-xs px-2.5 py-0.5 rounded-full font-semibold ${STATUS_BADGE[record.status] || 'bg-slate-100 text-slate-600'}`}>
                     {record.status}
+                  </span>
+                )}
+                {isPendingLock && (
+                  <span className="text-xs px-2.5 py-0.5 rounded-full font-semibold bg-amber-100 text-amber-800 border border-amber-300" title="This record is locked pending workflow approval. Edits you save will be staged and applied once approved.">
+                    🔒 Locked · edits staged for approval
                   </span>
                 )}
               </div>

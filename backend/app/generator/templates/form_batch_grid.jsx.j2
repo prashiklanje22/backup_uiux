@@ -198,25 +198,19 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
   const removeInlineDraft = (idx: number) => setInlineDrafts(rows => rows.filter((_, i) => i !== idx))
   const clearInlineDrafts = () => setInlineDrafts([])
 
-  // ── Run code snippets (computed LINE fields) — for the modal AND every inline row ──
+  // ── Run code snippets (computed LINE fields) — for the modal AND every inline row (header available as `header`) ──
   useEffect(() => {
     if (!lineModal) return
     const updates: any = {}
     LINE_CFG.forEach(cfg => {
       if (!cfg.codeSnippet) return
       try {
-        const result = new Function('row', cfg.codeSnippet)(lineDraft)
-        if (result === undefined) return
-        // Normalize NaN to null and compare with Object.is so a NaN-vs-NaN
-        // "change" can't re-trigger setLineDraft every render (NaN !== NaN is
-        // always true, which previously caused an infinite update loop).
-        const normalized = (typeof result === 'number' && Number.isNaN(result)) ? null : result
-        const current = lineDraft[cfg.code] ?? null
-        if (!Object.is(normalized, current)) { updates[cfg.code] = normalized }
+        const result = new Function('row', 'header', cfg.codeSnippet)(lineDraft, headForm)
+        if (result !== undefined && !Object.is(result, lineDraft[cfg.code])) { updates[cfg.code] = result ?? null }
       } catch { /* ignore snippet errors */ }
     })
     if (Object.keys(updates).length) setLineDraft(d => ({ ...d, ...updates }))
-  }, [lineDraft, lineModal]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [lineDraft, lineModal, headForm]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (_LINE_ENTRY_MODE !== 'INLINE' || inlineDrafts.length === 0) return
     let changed = false
@@ -225,21 +219,15 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
       LINE_CFG.forEach(cfg => {
         if (!cfg.codeSnippet) return
         try {
-          const r = new Function('row', cfg.codeSnippet)(row)
-          if (r === undefined) return
-          // Normalize NaN to null and compare with Object.is so a NaN-vs-NaN
-          // "change" can't re-trigger this map every render (NaN !== NaN is
-          // always true, which previously caused an infinite update loop).
-          const rNorm = (typeof r === 'number' && Number.isNaN(r)) ? null : r
-          const rCurrent = row[cfg.code] ?? null
-          if (!Object.is(rNorm, rCurrent)) upd[cfg.code] = rNorm
+          const r = new Function('row', 'header', cfg.codeSnippet)(row, headForm)
+          if (r !== undefined && !Object.is(r, row[cfg.code])) upd[cfg.code] = r ?? null
         } catch { /* ignore */ }
       })
       if (Object.keys(upd).length) { changed = true; return { ...row, ...upd } }
       return row
     })
     if (changed) setInlineDrafts(next)
-  }, [inlineDrafts]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [inlineDrafts, headForm]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Required-field validation for one row (returns array of missing labels).
   const _missingRequired = (row: any) => LINE_CFG

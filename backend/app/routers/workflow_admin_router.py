@@ -894,6 +894,9 @@ async def available_roles(
 class SlaUpdate(BaseModel):
     sla_days: Optional[int] = None
     sla_warning_pct: int = 25
+    # Hold-Edit-Until-Approve — new
+    lock_on_entry: Optional[bool] = None
+    unlock_on_exit: Optional[bool] = None
 
 
 @router.put("/workflows/{code}/stages/{stage_code}/sla")
@@ -904,7 +907,7 @@ async def update_stage_sla(
     db: AsyncSession = Depends(get_db),
     user=Depends(get_current_user),
 ):
-    """Update SLA config for a specific stage in this workflow."""
+    """Update SLA + edit-lock config for a specific stage in this workflow."""
     if not user.is_superuser:
         raise HTTPException(403, "Admin only")
     await _get_wf_or_404(code, db)
@@ -921,6 +924,10 @@ async def update_stage_sla(
 
     ws.sla_days = payload.sla_days
     ws.sla_warning_pct = payload.sla_warning_pct
+    if payload.lock_on_entry is not None:
+        ws.lock_on_entry = payload.lock_on_entry
+    if payload.unlock_on_exit is not None:
+        ws.unlock_on_exit = payload.unlock_on_exit
     await db.commit()
     return {
         "ok": True,
@@ -928,6 +935,8 @@ async def update_stage_sla(
         "stage_code": stage_code.upper(),
         "sla_days": ws.sla_days,
         "sla_warning_pct": ws.sla_warning_pct,
+        "lock_on_entry": ws.lock_on_entry,
+        "unlock_on_exit": ws.unlock_on_exit,
     }
 
 

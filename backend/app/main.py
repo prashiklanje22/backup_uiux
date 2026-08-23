@@ -160,6 +160,23 @@ async def seed_initial_data():
             # ── Phase 2: SLA on workflow stages ─────────────────────────────────
             "ALTER TABLE cfg_workflow_stages ADD COLUMN IF NOT EXISTS sla_days INTEGER",
             "ALTER TABLE cfg_workflow_stages ADD COLUMN IF NOT EXISTS sla_warning_pct INTEGER DEFAULT 25",
+            # ── Hold-Edit-Until-Approve — per-stage row lock ────────────────────
+            "ALTER TABLE cfg_workflow_stages ADD COLUMN IF NOT EXISTS lock_on_entry BOOLEAN DEFAULT FALSE",
+            "ALTER TABLE cfg_workflow_stages ADD COLUMN IF NOT EXISTS unlock_on_exit BOOLEAN DEFAULT TRUE",
+            # ── Pending-edits (approve-to-commit) buffer ────────────────────────
+            """CREATE TABLE IF NOT EXISTS pending_edits (
+                id           SERIAL PRIMARY KEY,
+                table_code   VARCHAR(80) NOT NULL,
+                record_id    INTEGER NOT NULL,
+                user_id      INTEGER,
+                changes_json TEXT NOT NULL,
+                remarks      TEXT,
+                status       VARCHAR(16) NOT NULL DEFAULT 'PENDING',
+                created_at   TIMESTAMP DEFAULT NOW(),
+                applied_at   TIMESTAMP,
+                applied_by   INTEGER
+            )""",
+            "CREATE INDEX IF NOT EXISTS ix_pending_edits_target ON pending_edits (table_code, record_id, status)",
             # ── Phase 2: Conditions on transitions ──────────────────────────────
             "ALTER TABLE cfg_workflow_transitions ADD COLUMN IF NOT EXISTS has_condition BOOLEAN DEFAULT FALSE",
             "ALTER TABLE cfg_workflow_transitions ADD COLUMN IF NOT EXISTS condition_form VARCHAR(100)",
@@ -843,6 +860,9 @@ app.include_router(esign_router, prefix="/api")
 
 from app.routers.ac_history_router import router as ac_history_router
 app.include_router(ac_history_router, prefix="/api")
+
+from app.routers.pending_edits_router import router as pending_edits_router
+app.include_router(pending_edits_router)
 
 # ─── Auto-register generated routers ─────────────────────────────────────────
 # Wrapped in try/except per router so a single bad generated file cannot crash

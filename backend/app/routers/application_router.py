@@ -813,6 +813,27 @@ async def submit_to_next_stage(
     app.submitted_at = datetime.now(timezone.utc)
     app.sla_due_at = sla_due
 
+    # Hold-Edit-Until-Approve — if the target stage is configured lock_on_entry,
+    # flip is_locked=TRUE on every form row attached to this application.
+    try:
+        st = (await db.execute(
+            select(CfgWorkflowStage).where(
+                CfgWorkflowStage.workflow_code == app.workflow_code,
+                CfgWorkflowStage.stage_code == next_stage_code,
+            )
+        )).scalar_one_or_none()
+        if st and getattr(st, "lock_on_entry", False):
+            _fr = (await db.execute(
+                select(AppFormRecord).where(AppFormRecord.application_id == app_id)
+            )).scalars().all()
+            for _rec in _fr:
+                await db.execute(
+                    text(f'UPDATE "form_{_rec.form_code}" SET is_locked=TRUE WHERE id=:i'),
+                    {"i": _rec.record_id},
+                )
+    except Exception:
+        pass
+
     await db.commit()
     await db.refresh(app)
     await _fire_budget_notif(db, app, "submitted")
@@ -868,9 +889,35 @@ async def perform_action(
         except Exception:
             pass  # ledger posting is best-effort; never block the approval
 
+        # Hold-Edit-Until-Approve — settle staged edits from `pending_edits` into the row.
+        try:
+            from app.routers.pending_edits_router import settle_pending_on_workflow_approve
+            _fr2 = (await db.execute(
+                select(AppFormRecord).where(AppFormRecord.application_id == app_id)
+            )).scalars().all()
+            for _rec in _fr2:
+                await settle_pending_on_workflow_approve(db, _rec.form_code, _rec.record_id, user.id)
+                # Also unlock the row so post-approval edits by the owner work.
+                await db.execute(text(f'UPDATE "form_{_rec.form_code}" SET is_locked=FALSE WHERE id=:i'),
+                                  {"i": _rec.record_id})
+        except Exception:
+            pass
+
     elif action == "REJECT":
         app.status = "REJECTED"
         app.current_assignee_id = None
+        # Discard staged edits — they are kept as REJECTED for audit but not applied.
+        try:
+            from app.routers.pending_edits_router import discard_pending_on_workflow_reject
+            _fr3 = (await db.execute(
+                select(AppFormRecord).where(AppFormRecord.application_id == app_id)
+            )).scalars().all()
+            for _rec in _fr3:
+                await discard_pending_on_workflow_reject(db, _rec.form_code, _rec.record_id, user.id)
+                await db.execute(text(f'UPDATE "form_{_rec.form_code}" SET is_locked=FALSE WHERE id=:i'),
+                                  {"i": _rec.record_id})
+        except Exception:
+            pass
 
     elif action == "RETURN":
         # Return to stage 1 (creator)

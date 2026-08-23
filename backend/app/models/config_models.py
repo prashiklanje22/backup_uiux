@@ -393,6 +393,9 @@ class CfgWorkflowStage(Base):
     # ── SLA config ─────────────────────────────────────────────────────────
     sla_days: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)           # calendar days allowed at this stage
     sla_warning_pct: Mapped[int] = mapped_column(Integer, default=25)                 # show AT_RISK when ≤ this % remaining
+    # ── Edit-lock config (Hold-Edit-Until-Approve) ─────────────────────────
+    lock_on_entry:   Mapped[bool] = mapped_column(Boolean, default=False)             # flip AppFormRecord.is_locked=TRUE when record enters this stage
+    unlock_on_exit:  Mapped[bool] = mapped_column(Boolean, default=True)              # flip is_locked=FALSE when record leaves this stage (belt+braces)
 
 
 # ─── Stage → Role mapping ─────────────────────────────────────────────────────

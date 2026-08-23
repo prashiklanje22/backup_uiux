@@ -1124,7 +1124,16 @@ function IndexManager({ tableName, existingCols }) {
 const COMMON_COL_SET = new Set(['id','row_id','tenant_id','entity_id','branch_id','is_active','created_at','updated_at','created_by','updated_by'])
 
 // Physical datatypes editable in DB Designer (ENCRYPTED is a form-field concept, not a physical type)
-const EDIT_DATA_TYPES = ['VARCHAR','TEXT','INTEGER','NUMERIC','BOOLEAN','DATE','TIMESTAMP']
+const EDIT_DATA_TYPES = ['VARCHAR','TEXT','INTEGER','BIGINT','NUMERIC','BOOLEAN','DATE','TIMESTAMP']
+const TYPES_WITH_LENGTH    = new Set(['VARCHAR','CHAR'])
+const TYPES_WITH_PRECISION = new Set(['NUMERIC'])
+// Parse "VARCHAR(120)" or "NUMERIC(18,4)" from a Postgres info string.
+function parseSqlLen(pg) {
+  const m = String(pg || '').match(/\((\d+)(?:\s*,\s*(\d+))?\)/)
+  if (!m) return { length: null, precision: null, scale: null }
+  const a = Number(m[1]); const b = m[2] != null ? Number(m[2]) : null
+  return { length: b == null ? a : null, precision: b == null ? null : a, scale: b }
+}
 const pgToLogical = (pg) => {
   const t = (pg || '').toLowerCase()
   if (t.includes('character varying') || t === 'varchar' || t.includes('char')) return 'VARCHAR'
@@ -1140,9 +1149,13 @@ const pgToLogical = (pg) => {
 function EditableColumnRow({ tableName, col, rowCount = 0 }) {
   const qc = useQueryClient()
   const origType = pgToLogical(col.data_type)
+  const origParsed = parseSqlLen(col.data_type)
   const [nullable, setNullable] = useState(col.is_nullable === 'YES')
   const [defVal, setDefVal]     = useState(col.column_default || '')
   const [dtype, setDtype]       = useState(origType)
+  const [length, setLength]     = useState<string>(origParsed.length != null ? String(origParsed.length) : '')
+  const [precision, setPrec]    = useState<string>(origParsed.precision != null ? String(origParsed.precision) : '')
+  const [scale, setScale]       = useState<string>(origParsed.scale != null ? String(origParsed.scale) : '')
   const [dirty, setDirty]       = useState(false)
   // After a successful save the parent query refetches and passes the fresh
   // col through as props — but useState initialisers only fire on first mount,
@@ -1178,7 +1191,15 @@ function EditableColumnRow({ tableName, col, rowCount = 0 }) {
       if (defVal === '') payload.drop_default = true
       else payload.default_value = defVal
     }
-    if (dtype !== origType) payload.data_type = dtype
+    // Type changed OR (still same type but length/precision changed)
+    const lenChanged  = TYPES_WITH_LENGTH.has(dtype)    && String(origParsed.length    ?? '') !== length
+    const precChanged = TYPES_WITH_PRECISION.has(dtype) && (String(origParsed.precision ?? '') !== precision || String(origParsed.scale ?? '') !== scale)
+    if (dtype !== origType || lenChanged || precChanged) {
+      payload.data_type = dtype
+      if (TYPES_WITH_LENGTH.has(dtype) && length)         payload.length    = Number(length)
+      if (TYPES_WITH_PRECISION.has(dtype) && precision)   payload.precision = Number(precision)
+      if (TYPES_WITH_PRECISION.has(dtype) && scale !== '') payload.scale    = Number(scale)
+    }
     mut.mutate(payload)
   }
 
@@ -1188,16 +1209,34 @@ function EditableColumnRow({ tableName, col, rowCount = 0 }) {
         <p className="text-[11px] font-mono font-semibold text-slate-600 truncate">{col.column_name}</p>
         <p className="text-[9px] text-slate-400 truncate">{col.data_type}</p>
       </div>
-      {/* Datatype */}
-      <div className="col-span-2">
+      {/* Datatype + length/precision */}
+      <div className="col-span-2 flex items-center gap-1">
         <select value={dtype}
           onChange={e => { setDtype(e.target.value); setDirty(true) }}
           title={typeRisky ? `Table has ${rowCount} row(s). Postgres will refuse the change if any row can't be cast — a clear error will be shown.` : ''}
-          className={`w-full text-[10px] px-1.5 py-1 rounded-lg border bg-white focus:outline-none font-mono ${
+          className={`flex-1 min-w-0 text-[10px] px-1.5 py-1 rounded-lg border bg-white focus:outline-none font-mono ${
             typeRisky ? 'border-amber-300 focus:border-amber-400' : 'border-slate-200 focus:border-blue-300'
           }`}>
           {EDIT_DATA_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
         </select>
+        {TYPES_WITH_LENGTH.has(dtype) && (
+          <input type="number" min={1} max={65535} value={length}
+            onChange={e => { setLength(e.target.value); setDirty(true) }}
+            placeholder="len" title="Character length, e.g. 255"
+            className="w-12 text-[10px] px-1.5 py-1 rounded-lg border border-slate-200 focus:outline-none focus:border-blue-300 font-mono"/>
+        )}
+        {TYPES_WITH_PRECISION.has(dtype) && (
+          <>
+            <input type="number" min={1} max={38} value={precision}
+              onChange={e => { setPrec(e.target.value); setDirty(true) }}
+              placeholder="p" title="Total digits (precision)"
+              className="w-8 text-[10px] px-1 py-1 rounded-lg border border-slate-200 focus:outline-none focus:border-blue-300 font-mono"/>
+            <input type="number" min={0} max={20} value={scale}
+              onChange={e => { setScale(e.target.value); setDirty(true) }}
+              placeholder="s" title="Digits after decimal (scale)"
+              className="w-8 text-[10px] px-1 py-1 rounded-lg border border-slate-200 focus:outline-none focus:border-blue-300 font-mono"/>
+          </>
+        )}
       </div>
       {/* Nullable toggle */}
       <div className="col-span-2 flex items-center gap-1.5">
@@ -1261,6 +1300,223 @@ function EditableColumnList({ tableName, existingCols, rowCount = 0 }) {
           <EditableColumnRow key={col.column_name} tableName={tableName} col={col} rowCount={rowCount} />
         ))}
       </div>
+    </div>
+  )
+}
+
+// Editable SQL type input for a column in the CREATE-mode grid.
+// Splits `VARCHAR(120)` / `NUMERIC(18,4)` into a base picker + inline length/precision inputs.
+function CreateColSqlTypeInput({ value, onChange }) {
+  const raw = String(value || '').trim()
+  const upper = raw.toUpperCase()
+  // Extract base type (letters+spaces before parenthesis)
+  const baseMatch = upper.match(/^([A-Z][A-Z\s]*[A-Z]|[A-Z])/)
+  const base = baseMatch ? baseMatch[1].trim() : upper
+  const parsed = parseSqlLen(raw)
+
+  const supportsLen  = TYPES_WITH_LENGTH.has(base)
+  const supportsPrec = TYPES_WITH_PRECISION.has(base)
+
+  const rebuild = (b: string, len: string, prec: string, scl: string) => {
+    if (TYPES_WITH_LENGTH.has(b) && len)                     return `${b}(${len})`
+    if (TYPES_WITH_PRECISION.has(b) && prec && scl !== '')   return `${b}(${prec},${scl})`
+    if (TYPES_WITH_PRECISION.has(b) && prec)                 return `${b}(${prec})`
+    return b
+  }
+
+  const onBaseChange = (b: string) => {
+    // reset params when base changes to an incompatible type
+    if (TYPES_WITH_LENGTH.has(b))    return onChange(rebuild(b, parsed.length != null ? String(parsed.length) : '255', '', ''))
+    if (TYPES_WITH_PRECISION.has(b)) return onChange(rebuild(b, '', parsed.precision != null ? String(parsed.precision) : '18', parsed.scale != null ? String(parsed.scale) : '2'))
+    onChange(b)
+  }
+
+  const lenStr  = parsed.length    != null ? String(parsed.length)    : ''
+  const precStr = parsed.precision != null ? String(parsed.precision) : ''
+  const sclStr  = parsed.scale     != null ? String(parsed.scale)     : ''
+
+  return (
+    <div className="flex items-center gap-1">
+      <select
+        value={SQL_TYPE_SUGGESTIONS.includes(base) || EDIT_DATA_TYPES.includes(base) ? base : 'VARCHAR'}
+        onChange={e => onBaseChange(e.target.value)}
+        className="text-[10px] font-mono px-1.5 py-1 rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-emerald-300 flex-1 min-w-0">
+        {EDIT_DATA_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+      </select>
+      {supportsLen && (
+        <input
+          value={lenStr}
+          onChange={e => onChange(rebuild(base, e.target.value.replace(/\D/g, ''), '', ''))}
+          placeholder="len"
+          title="Length (e.g. 255)"
+          className="w-12 text-[10px] font-mono px-1.5 py-1 rounded-lg border border-slate-200 bg-slate-50 focus:outline-none focus:border-emerald-300 text-center"
+        />
+      )}
+      {supportsPrec && (
+        <>
+          <input
+            value={precStr}
+            onChange={e => onChange(rebuild(base, '', e.target.value.replace(/\D/g, ''), sclStr))}
+            placeholder="p"
+            title="Precision (e.g. 18)"
+            className="w-10 text-[10px] font-mono px-1.5 py-1 rounded-lg border border-slate-200 bg-slate-50 focus:outline-none focus:border-emerald-300 text-center"
+          />
+          <input
+            value={sclStr}
+            onChange={e => onChange(rebuild(base, '', precStr, e.target.value.replace(/\D/g, '')))}
+            placeholder="s"
+            title="Scale (e.g. 4)"
+            className="w-10 text-[10px] font-mono px-1.5 py-1 rounded-lg border border-slate-200 bg-slate-50 focus:outline-none focus:border-emerald-300 text-center"
+          />
+        </>
+      )}
+    </div>
+  )
+}
+
+// Add a Postgres STORED generated column to an EXISTING table (live API call).
+function EditComputedColAdder({ tableName, existingCols }) {
+  const [open, setOpen]   = useState(false)
+  const [form, setForm]   = useState({ name: '', sql_type: '' })
+  const [tokens, setTokens] = useState<any[]>([])
+  const [showSug, setSug] = useState(false)
+  const qc = useQueryClient()
+
+  const setF = (k, v) => setForm(p => ({ ...p, [k]: v }))
+  const appendToken = (t) => setTokens(p => [...p, t])
+  const backspace   = () => setTokens(p => p.slice(0, -1))
+  const clearExpr   = () => setTokens([])
+  const reset = () => { setForm({ name: '', sql_type: '' }); setTokens([]); setOpen(false) }
+
+  const addMut = useMutation({
+    mutationFn: (payload: any) => dbDesignerApi.addComputed(tableName, payload),
+    onSuccess: () => {
+      toast.success('Computed column added')
+      qc.invalidateQueries({ queryKey: ['db-designer-cols', tableName] })
+      reset()
+    },
+    onError: (e: any) => toast.error(e.response?.data?.detail || 'Add failed'),
+  })
+
+  const availableCols = (existingCols || []).map((c: any) => ({
+    field_code: c.column_name, field_label: c.column_name, data_type: c.data_type,
+  }))
+  const existingComputed = (existingCols || []).filter((c: any) => c.is_generated === 'ALWAYS')
+
+  const add = () => {
+    if (!form.name.trim())     { toast.error('Column name required'); return }
+    if (!form.sql_type.trim()) { toast.error('SQL type required'); return }
+    if (!tokens.length)        { toast.error('Build an expression'); return }
+    const name = form.name.trim().toLowerCase().replace(/\s+/g, '_')
+    if ((existingCols || []).some((c: any) => c.column_name === name)) {
+      toast.error('Column with this name already exists'); return
+    }
+    addMut.mutate({ name, sql_type: form.sql_type.trim(), expression: tokens.join('').trim() })
+  }
+
+  return (
+    <div className="mt-4">
+      <div className="flex items-center justify-between mb-2">
+        <label className="text-[11px] font-bold text-violet-700 uppercase tracking-widest flex items-center gap-1.5">
+          <FunctionSquare className="h-3.5 w-3.5 text-violet-500" />
+          Computed Columns
+          {existingComputed.length > 0 &&
+            <span className="text-[9px] bg-violet-100 text-violet-600 px-1.5 py-0.5 rounded-full font-bold ml-1">
+              {existingComputed.length} existing
+            </span>
+          }
+        </label>
+        {!open && (
+          <button onClick={() => setOpen(true)}
+            className="flex items-center gap-1 text-[10px] font-semibold px-2.5 py-1 rounded-lg transition-all"
+            style={{ background: '#f5f3ff', color: '#7c3aed', border: '1px solid #ddd6fe' }}>
+            <Plus className="h-3 w-3" /> Add Computed
+          </button>
+        )}
+      </div>
+
+      {open && (
+        <div className="rounded-xl border border-violet-200 bg-violet-50/40 p-4 mb-3 space-y-3">
+          <p className="text-[10px] text-violet-600 font-semibold uppercase tracking-wider">
+            ALTER TABLE ADD COLUMN … GENERATED ALWAYS AS (expression) STORED
+          </p>
+
+          <div>
+            <label className="text-[10px] font-semibold text-slate-500 mb-1 block">Column Name</label>
+            <input value={form.name} onChange={e => setF('name', e.target.value)}
+              placeholder="total_salary"
+              className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-violet-400 focus:ring-1 focus:ring-violet-100"/>
+          </div>
+
+          <div className="relative">
+            <label className="text-[10px] font-semibold text-slate-500 mb-1 block">SQL Type</label>
+            <input value={form.sql_type}
+              onChange={e => { setF('sql_type', e.target.value); setSug(true) }}
+              onFocus={() => setSug(true)}
+              onBlur={() => setTimeout(() => setSug(false), 150)}
+              placeholder="NUMERIC(10,2)"
+              className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-violet-400 focus:ring-1 focus:ring-violet-100"/>
+            {showSug && (
+              <div className="absolute z-20 mt-1 w-full rounded-lg border border-slate-200 bg-white shadow-lg overflow-hidden">
+                {SQL_TYPE_SUGGESTIONS
+                  .filter(s => !form.sql_type || s.toLowerCase().includes(form.sql_type.toLowerCase()))
+                  .map(s => (
+                    <button key={s} type="button"
+                      onMouseDown={() => { setF('sql_type', s); setSug(false) }}
+                      className="w-full text-left px-3 py-1.5 text-[11px] font-mono hover:bg-violet-50 text-slate-600">
+                      {s}
+                    </button>
+                  ))
+                }
+              </div>
+            )}
+          </div>
+
+          <div>
+            <label className="text-[10px] font-semibold text-slate-500 mb-1.5 block">Expression</label>
+            <ExpressionBuilder
+              tokens={tokens}
+              onAppend={appendToken}
+              onBackspace={backspace}
+              onClear={clearExpr}
+              availableCols={availableCols}
+            />
+          </div>
+
+          <div className="flex items-center gap-2 pt-1">
+            <button onClick={add} disabled={addMut.isPending}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold text-white disabled:opacity-60"
+              style={{ background: 'linear-gradient(135deg,#7c3aed,#6d28d9)' }}>
+              <Plus className="h-3 w-3" /> {addMut.isPending ? 'Adding…' : 'Add Column'}
+            </button>
+            <button onClick={reset} disabled={addMut.isPending}
+              className="px-3 py-1.5 rounded-lg text-[11px] font-medium text-slate-500 hover:bg-slate-100">
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
+      {existingComputed.length > 0 && (
+        <div className="rounded-xl overflow-hidden border border-violet-100">
+          {existingComputed.map((c: any) => (
+            <div key={c.column_name}
+              className="flex items-start gap-3 px-4 py-2.5 border-b border-violet-50 bg-violet-50/30">
+              <div className="w-6 h-6 rounded-md flex items-center justify-center flex-shrink-0 mt-0.5"
+                style={{ background: '#ede9fe' }}>
+                <FunctionSquare className="h-3.5 w-3.5 text-violet-600" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[11px] font-mono font-semibold text-slate-700">{c.column_name}</span>
+                  <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-violet-100 text-violet-600">{c.data_type}</span>
+                  <span className="text-[9px] text-slate-400 font-medium">GENERATED STORED</span>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
@@ -1533,7 +1789,10 @@ function TableEditor({ tableName: editTableName, existingCols, rowCount = 0, fie
                           <p className="text-[9px] font-mono text-slate-400 truncate">{col.field_code}</p>
                         </div>
                         <div className="col-span-3">
-                          {sqlTypeBadge(col.sql_type)}
+                          <CreateColSqlTypeInput
+                            value={col.sql_type}
+                            onChange={(v) => updateCol(col.field_code, 'sql_type', v)}
+                          />
                         </div>
                         <div className="col-span-2 flex justify-center">
                           <button onClick={() => updateCol(col.field_code, 'is_nullable', !col.is_nullable)}
@@ -1592,13 +1851,16 @@ function TableEditor({ tableName: editTableName, existingCols, rowCount = 0, fie
                 </>
               )}
 
-              {/* Computed columns — only for create mode */}
+              {/* Computed columns */}
               {!isEdit && (
                 <ComputedColSection
                   computedCols={computedCols}
                   setComputedCols={setComputedCols}
                   availableCols={columns}
                 />
+              )}
+              {isEdit && (
+                <EditComputedColAdder tableName={editTableName} existingCols={existingCols} />
               )}
 
               {/* Common columns (read-only) + is_active toggle */}

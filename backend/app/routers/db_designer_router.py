@@ -266,6 +266,36 @@ async def add_columns(
     return {"added_columns": added}
 
 
+class AddComputedIn(BaseModel):
+    name: str
+    sql_type: str          # e.g. NUMERIC(18,4), TEXT, INTEGER
+    expression: str        # e.g. "qty * unit_price"
+
+
+@router.post("/tables/{table_name}/computed")
+async def add_computed_column(
+    table_name: str,
+    payload: AddComputedIn,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """Add a Postgres STORED generated column to an existing table."""
+    name = (payload.name or "").strip().lower()
+    if not name or name in COMMON_COL_NAMES:
+        raise HTTPException(400, "invalid or reserved column name")
+    if not payload.expression.strip():
+        raise HTTPException(400, "expression is required")
+    ddl = (f'ALTER TABLE "{table_name}" ADD COLUMN IF NOT EXISTS "{name}" '
+           f'{payload.sql_type} GENERATED ALWAYS AS ({payload.expression}) STORED')
+    try:
+        await db.execute(text(ddl))
+        await db.commit()
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(400, f"Failed to add computed column: {str(e)[:400]}")
+    return {"added": name, "ddl": ddl}
+
+
 @router.delete("/tables/{table_name}", status_code=200)
 async def drop_table(
     table_name: str,
@@ -431,10 +461,12 @@ class ModifyColumnIn(BaseModel):
     default_value: Optional[str] = None
     drop_default: bool = False
     data_type: Optional[str] = None   # logical type (VARCHAR/INTEGER/…)
-    # Optional explicit cast expression for tricky conversions. When omitted we
-    # fall back to `col::text::newtype`, which handles the common widening cases
-    # (int → text, varchar → text, bool → text). Pass a custom expression for
-    # narrowing/lossy casts, e.g. "regexp_replace(col, '\\D', '', 'g')::integer".
+    # Optional length / precision / scale for the SQL type. Ignored when the
+    # logical type doesn't accept them (INTEGER/DATE/BOOLEAN etc.).
+    length: Optional[int] = None      # for VARCHAR/CHAR
+    precision: Optional[int] = None   # for NUMERIC(precision, scale)
+    scale: Optional[int] = None
+    # Optional explicit cast expression for tricky conversions.
     using_expr: Optional[str] = None
 
 
@@ -457,7 +489,16 @@ async def modify_column(
     # Unsafe casts (e.g. text→integer on non-numeric data) fail with a clear
     # error which we surface to the caller instead of silently blocking.
     if payload.data_type:
-        new_sql = DATA_TYPE_SQL.get(payload.data_type, payload.data_type).split(" DEFAULT ")[0]
+        dt = payload.data_type.upper()
+        # Build the SQL type using explicit length/precision/scale when supplied.
+        if dt in ("VARCHAR", "CHAR") and payload.length:
+            new_sql = f"{dt}({int(payload.length)})"
+        elif dt == "NUMERIC" and (payload.precision or payload.scale):
+            p = int(payload.precision or 18)
+            s = int(payload.scale if payload.scale is not None else 4)
+            new_sql = f"NUMERIC({p},{s})"
+        else:
+            new_sql = DATA_TYPE_SQL.get(dt, payload.data_type).split(" DEFAULT ")[0]
         using = payload.using_expr or f'"{col_name}"::text::{new_sql}'
         statements.append(
             f'ALTER TABLE "{table_name}" ALTER COLUMN "{col_name}" TYPE {new_sql} '

@@ -21,8 +21,10 @@ export const dbDesignerApi = {
   // Generic constraints (UNIQUE / CHECK)
   addConstraint:    (name, payload) => client.post(`${base}/tables/${name}/constraints`, payload).then(r => r.data),
   dropConstraint:   (name, cname)   => client.delete(`${base}/tables/${name}/constraints/${cname}`).then(r => r.data),
-  // Column modify (nullable / default)
+  // Column modify (nullable / default / data_type + length/precision/scale)
   modifyColumn:     (name, col, payload) => client.patch(`${base}/tables/${name}/columns/${col}`, payload).then(r => r.data),
+  // Add computed (Postgres STORED generated column) to an existing table
+  addComputed:      (name, payload) => client.post(`${base}/tables/${name}/computed`, payload).then(r => r.data),
 
   // Indexes
   addIndex:         (name, payload) => client.post(`${base}/tables/${name}/indexes`, payload).then(r => r.data),

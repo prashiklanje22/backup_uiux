@@ -512,6 +512,7 @@ async def update_record(
         if _ec in data and data[_ec] is not None:
             data[_ec] = _encrypt(str(data[_ec]))
 {% endif %}
+    _old_dict = {}
 {% if is_table_source %}
     for _tbl_name, _TblModel in _all_models().items():
         _tbl_cols = _SOURCE_COL_MAP[_tbl_name]
@@ -520,6 +521,9 @@ async def update_record(
         _where = (getattr(_TblModel, _fk) == record_id) if _fk else (_TblModel.id == record_id)
         _tbl_rec = (await db.execute(select(_TblModel).where(_where))).scalar_one_or_none()
         if _tbl_rec:
+            for k in _tbl_cols:
+                if hasattr(_tbl_rec, k):
+                    _old_dict[k] = getattr(_tbl_rec, k)
             for k, v in _tbl_data.items():
                 if hasattr(_tbl_rec, k):
                     setattr(_tbl_rec, k, v)
@@ -530,6 +534,9 @@ async def update_record(
         await db.rollback()
         raise HTTPException(status_code=422, detail=f"Data integrity error: {str(e.orig)[:200]}")
 {% else %}
+    for k in data.keys():
+        if hasattr(record, k):
+            _old_dict[k] = getattr(record, k)
     try:
         for k, v in data.items():
             if hasattr(record, k):          # only set columns that exist on the model
@@ -542,7 +549,9 @@ async def update_record(
 {% endif %}
     from app.core.hook_registry import run_hooks as _run_hooks
     await _run_hooks("{{ table.table_code }}", "after_update", db, record)
-    from app.services.audit_service import log_audit as _la; await _la(db, "{{ table.table_code }}", record.id, "UPDATE", user)
+    from app.services.audit_service import diff_records as _diff_records, log_audit as _la
+    _audit_changes = _diff_records(_old_dict, data)
+    await _la(db, "{{ table.table_code }}", record.id, "UPDATE", user, changes=_audit_changes)
     from app.core.rule_engine import run_form_rules as _run_rules
     await _run_rules("{{ table.table_code }}", "after_update", db, record)
     # Search index outbox — best-effort, mirrors the create-path guard above.

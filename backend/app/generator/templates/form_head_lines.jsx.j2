@@ -91,7 +91,17 @@ const runSnippets = (fields, row, header?) => {
   const updates: any = {}
   fields.forEach(c => {
     if (!c.codeSnippet) return
-    try { const r = new Function('row', 'header', c.codeSnippet)(row, header); if (r !== undefined && !Object.is(r, row[c.code])) updates[c.code] = r ?? null } catch { /* ignore */ }
+    try {
+      const r = new Function('row', 'header', c.codeSnippet)(row, header)
+      if (r === undefined) return
+      // Normalize NaN (e.g. qty*rate with a blank operand) to null so it never
+      // reaches a controlled input, and compare with Object.is so a NaN-vs-NaN
+      // "change" can't re-trigger the caller's setState every render (NaN !== NaN
+      // is always true, which previously caused an infinite update loop).
+      const normalized = (typeof r === 'number' && Number.isNaN(r)) ? null : r
+      const current = row[c.code] ?? null
+      if (!Object.is(normalized, current)) updates[c.code] = normalized
+    } catch { /* ignore */ }
   })
   return updates
 }

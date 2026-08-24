@@ -24,21 +24,21 @@ const routesByModule = GENERATED_ROUTES.reduce((acc, r) => {
 // ── Shared active / hover helpers (all use CSS vars) ──────────────────────────
 const activeStyle = {
   background: 'var(--nav-active-bg)',
-  boxShadow: 'inset 3px 0 0 var(--nav-active-border)',
-  color: 'var(--nav-active-text)',
+  boxShadow:  'inset 3px 0 0 var(--nav-active-border)',
+  color:      'var(--nav-active-text)',
 }
 const inactiveStyle = { color: 'var(--nav-text)' }
 
 function navEnter(e) {
   if (!e.currentTarget.style.boxShadow?.includes('inset')) {
     e.currentTarget.style.background = 'var(--nav-bg-hover)'
-    e.currentTarget.style.color = 'var(--nav-text-hover)'
+    e.currentTarget.style.color      = 'var(--nav-text-hover)'
   }
 }
 function navLeave(e) {
   if (!e.currentTarget.style.boxShadow?.includes('inset')) {
     e.currentTarget.style.background = ''
-    e.currentTarget.style.color = 'var(--nav-text)'
+    e.currentTarget.style.color      = 'var(--nav-text)'
   }
 }
 
@@ -50,8 +50,8 @@ function NavItem({ to, icon: Icon, label, end = false, badge = null, badgeUrgent
       className="flex items-center py-2 rounded-xl text-sm font-medium mx-2 transition-all duration-150"
       style={({ isActive }) => ({
         justifyContent: collapsed ? 'center' : 'space-between',
-        paddingLeft: collapsed ? 0 : 12,
-        paddingRight: collapsed ? 0 : 12,
+        paddingLeft:    collapsed ? 0 : 12,
+        paddingRight:   collapsed ? 0 : 12,
         ...(isActive ? activeStyle : inactiveStyle),
       })}
       onMouseEnter={navEnter}
@@ -91,13 +91,13 @@ function ModuleLink({ to, icon: Icon, label }) {
       onMouseEnter={e => {
         if (e.currentTarget.style.fontWeight !== '600') {
           e.currentTarget.style.background = 'var(--nav-bg-hover)'
-          e.currentTarget.style.color = 'var(--nav-text-hover)'
+          e.currentTarget.style.color      = 'var(--nav-text-hover)'
         }
       }}
       onMouseLeave={e => {
         if (e.currentTarget.style.fontWeight !== '600') {
           e.currentTarget.style.background = ''
-          e.currentTarget.style.color = 'var(--nav-text)'
+          e.currentTarget.style.color      = 'var(--nav-text)'
         }
       }}>
       <Icon className="h-3.5 w-3.5 flex-shrink-0" style={{ color: 'var(--nav-icon-color)' }} />
@@ -226,8 +226,8 @@ function SectionLabel({ children, collapsed }) {
 // ── Theme switcher (3 dots) ────────────────────────────────────────────────────
 const THEMES = [
   { key: 'default', label: 'Default', dot: 'linear-gradient(135deg,#6366f1,#8b5cf6)' },
-  { key: 'dark', label: 'Dark', dot: 'linear-gradient(135deg,#0f172a,#1e293b)' },
-  { key: 'blue', label: 'Ocean', dot: 'linear-gradient(135deg,#2563eb,#06b6d4)' },
+  { key: 'dark',    label: 'Dark',    dot: 'linear-gradient(135deg,#0f172a,#1e293b)'  },
+  { key: 'blue',    label: 'Ocean',   dot: 'linear-gradient(135deg,#2563eb,#06b6d4)'  },
 ]
 
 function ThemeSwitcher() {
@@ -248,15 +248,8 @@ function ThemeSwitcher() {
 }
 
 // ── Main sidebar ───────────────────────────────────────────────────────────────
-<<<<<<< HEAD
-export default function Sidebar({
-  open = false,
-  globalSearch = "",
-}) {
-=======
 export default function Sidebar({ open = false }) {
   const { t } = useI18n()
->>>>>>> origin/main
   const { user, logout, isEntityAdmin, isPortalUser, userType } = useAuth()
   const navigate = useNavigate()
 
@@ -274,33 +267,38 @@ export default function Sidebar({ open = false }) {
 
   const { data: accessibleFormCodes, isSuccess: accessLoaded } = useQuery({
     queryKey: ['my-form-access', user?.id],
-    queryFn: () => client.get('/user/form-access').then(r => r.data),
-    enabled: !!user,
+    queryFn:  () => client.get('/user/form-access').then(r => r.data),
+    enabled:  !!user,
     staleTime: 120_000,
   })
 
   const { data: dbModules = [] } = useQuery({
     queryKey: ['modules-all'],
-    queryFn: adminApi.getAllModules,
+    queryFn:  adminApi.getAllModules,
     staleTime: 60_000,
   })
 
   const { data: dbForms = [], isSuccess: dbFormsLoaded } = useQuery({
     queryKey: ['form-workflow-forms'],
-    queryFn: formWorkflowApi.listForms,
+    queryFn:  formWorkflowApi.listForms,
     staleTime: 60_000,
   })
 
   const { data: allCustomPages = [] } = useQuery({
     queryKey: ['custom-pages'],
-    queryFn: () => client.get('/admin/custom-pages').then(r => r.data),
-    enabled: !!user,
+    queryFn:  () => client.get('/admin/custom-pages').then(r => r.data),
+    enabled:  !!user,
     staleTime: 60_000,
   })
   const activeCustomPages = allCustomPages.filter(p => p.is_active)
 
   const moduleMetaMap = dbModules.reduce((acc, m) => {
-    acc[m.module_code] = { name: m.module_name, icon: m.icon || '📁', order: m.order_index ?? 99 }
+    acc[m.module_code] = {
+      name: m.module_name,
+      icon: m.icon || '📁',
+      order: m.order_index ?? 99,
+      parent: m.parent_module_code || null,
+    }
     return acc
   }, {})
 
@@ -321,29 +319,29 @@ export default function Sidebar({ open = false }) {
 
   const { data: myReports = [] } = useQuery({
     queryKey: ['my-reports'],
-    queryFn: reportApi.myList,
-    enabled: !!user,
+    queryFn:  reportApi.myList,
+    enabled:  !!user,
     staleTime: 0,
   })
 
   const { data: inboxItems = [] } = useQuery({
     queryKey: ['my-inbox'],
-    queryFn: () => client.get('/applications/inbox').then(r => r.data),
-    enabled: !!user,
+    queryFn:  () => client.get('/applications/inbox').then(r => r.data),
+    enabled:  !!user,
     staleTime: 30_000,
     retry: false,
   })
 
   const { data: inboxFormCodes = [] } = useQuery({
     queryKey: ['inbox-form-codes'],
-    queryFn: () => client.get('/applications/inbox-form-codes').then(r => r.data),
-    enabled: !!user,
+    queryFn:  () => client.get('/applications/inbox-form-codes').then(r => r.data),
+    enabled:  !!user,
     staleTime: 120_000,
     retry: false,
   })
 
-  const inboxCount = inboxItems.length
-  const inboxUrgent = inboxItems.filter(a => ['BREACHED', 'AT_RISK'].includes(a.sla_status)).length
+  const inboxCount   = inboxItems.length
+  const inboxUrgent  = inboxItems.filter(a => ['BREACHED', 'AT_RISK'].includes(a.sla_status)).length
   const inboxFormSet = new Set(inboxFormCodes)
 
   const visibleRoutes = !user || !dbFormsLoaded
@@ -361,29 +359,42 @@ export default function Sidebar({ open = false }) {
 
   const activeCodes = [...new Set(nonInboxRoutes.map(r => formModuleMap[r.table_code] || r.module_code))]
   // Module group only renders if a record exists in cfg_modules (no fallback to raw code)
-  const activeModules = activeCodes
+  const flatActiveModules = activeCodes
     .filter(code => !!moduleMetaMap[code])
     .map(code => ({
       code,
-      name: moduleMetaMap[code].name,
-      icon: moduleMetaMap[code].icon || '📁',
-      order: moduleMetaMap[code].order ?? 99,
+      name:   moduleMetaMap[code].name,
+      icon:   moduleMetaMap[code].icon || '📁',
+      order:  moduleMetaMap[code].order ?? 99,
+      parent: moduleMetaMap[code].parent,
     }))
     .sort((a, b) => a.order - b.order)
 
-  const allForms: any[] = []
-
-  activeModules.forEach((module: any) => {
-    if (!module.forms) return
-
-    module.forms.forEach((form: any) => {
-      allForms.push({
-        name: form.title,
-        path: form.path,
-        module: module.name,
-      })
-    })
-  })
+  // Roll sub-modules up under their parent so the sidebar renders as a 2-level tree.
+  // - If a sub-module is active but its parent isn't (has no direct forms), we still
+  //   render the parent as a header so users can find the sub-module beneath it.
+  const activeModules = (() => {
+    const byCode = new Map(flatActiveModules.map(m => [m.code, m]))
+    // Ensure a parent placeholder exists for every active sub-module
+    for (const m of flatActiveModules) {
+      if (m.parent && !byCode.has(m.parent) && moduleMetaMap[m.parent]) {
+        byCode.set(m.parent, {
+          code: m.parent,
+          name: moduleMetaMap[m.parent].name,
+          icon: moduleMetaMap[m.parent].icon || '📁',
+          order: moduleMetaMap[m.parent].order ?? 99,
+          parent: null,
+        })
+      }
+    }
+    const tops = [...byCode.values()].filter(m => !m.parent).sort((a, b) => a.order - b.order)
+    return tops.map(t => ({
+      ...t,
+      children: [...byCode.values()]
+        .filter(m => m.parent === t.code)
+        .sort((a, b) => a.order - b.order),
+    }))
+  })()
 
   const totalForms = nonInboxRoutes.length
 
@@ -394,13 +405,14 @@ export default function Sidebar({ open = false }) {
 
   return (
     <aside
-      className={`flex flex-col flex-shrink-0 fixed inset-y-0 left-0 z-30 md:relative md:z-auto md:inset-auto transition-all duration-200 ease-in-out ${open ? 'translate-x-0' : '-translate-x-full'
-        } md:translate-x-0`}
+      className={`flex flex-col flex-shrink-0 fixed inset-y-0 left-0 z-30 md:relative md:z-auto md:inset-auto transition-all duration-200 ease-in-out ${
+        open ? 'translate-x-0' : '-translate-x-full'
+      } md:translate-x-0`}
       style={{
-        width: collapsed ? 64 : 256,
-        background: 'var(--sidebar-bg)',
-        borderRight: '1px solid var(--sidebar-border)',
-        boxShadow: '2px 0 20px var(--sidebar-shadow)',
+        width:        collapsed ? 64 : 256,
+        background:   'var(--sidebar-bg)',
+        borderRight:  '1px solid var(--sidebar-border)',
+        boxShadow:    '2px 0 20px var(--sidebar-shadow)',
       }}>
 
       {/* ── Brand area ── */}
@@ -408,10 +420,8 @@ export default function Sidebar({ open = false }) {
         style={{ background: 'var(--sidebar-brand)' }}>
         {/* Glow orb */}
         <div className="absolute pointer-events-none"
-          style={{
-            top: -20, right: -20, width: 100, height: 100, borderRadius: '50%',
-            background: `radial-gradient(circle, var(--sidebar-glow), transparent 70%)`
-          }} />
+          style={{ top: -20, right: -20, width: 100, height: 100, borderRadius: '50%',
+            background: `radial-gradient(circle, var(--sidebar-glow), transparent 70%)` }} />
         <div className="relative w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0"
           style={{ background: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.22)' }}>
           <Sparkles style={{ width: 15, height: 15, color: '#fff' }} />
@@ -441,8 +451,8 @@ export default function Sidebar({ open = false }) {
         <div className="space-y-0.5">
           <NavItem to="/inbox" icon={Inbox} label="My Inbox"
             badge={inboxCount} badgeUrgent={inboxUrgent > 0} collapsed={collapsed} />
-          <NavItem to="/applications" icon={FolderOpen} label="My Applications" collapsed={collapsed} />
-          <NavItem to="/applications/new" icon={FolderPlus} label="New Application" collapsed={collapsed} />
+          <NavItem to="/applications"     icon={FolderOpen}  label="My Applications" collapsed={collapsed} />
+          <NavItem to="/applications/new" icon={FolderPlus}  label="New Application" collapsed={collapsed} />
         </div>
 
         {/* Generated modules */}
@@ -450,18 +460,37 @@ export default function Sidebar({ open = false }) {
           <>
             <SectionLabel collapsed={collapsed}>{t('sidebar_modules')}</SectionLabel>
             <div className="space-y-0.5">
-              {activeModules.map(m => (
-                <ModuleGroup
-                  key={m.code}
-                  module={m}
-                  forms={nonInboxRoutes
-                    .filter(r => r.module_code === m.code)
+              {activeModules.flatMap(m => {
+                const parentForms = nonInboxRoutes
+                  .filter(r => (formModuleMap[r.table_code] || r.module_code) === m.code)
+                  .sort((a, b) => (formOrderMap[a.table_code] ?? 99) - (formOrderMap[b.table_code] ?? 99))
+                const rows: any[] = [
+                  <ModuleGroup
+                    key={m.code}
+                    module={m}
+                    forms={parentForms}
+                    customPages={activeCustomPages.filter(p => p.module_code === m.code)}
+                    collapsed={collapsed}
+                  />
+                ]
+                // Sub-modules — same component, indented by wrapping div
+                for (const child of (m.children || [])) {
+                  const childForms = nonInboxRoutes
+                    .filter(r => (formModuleMap[r.table_code] || r.module_code) === child.code)
                     .sort((a, b) => (formOrderMap[a.table_code] ?? 99) - (formOrderMap[b.table_code] ?? 99))
-                  }
-                  customPages={activeCustomPages.filter(p => p.module_code === m.code)}
-                  collapsed={collapsed}
-                />
-              ))}
+                  rows.push(
+                    <div key={child.code} style={{ paddingLeft: collapsed ? 0 : 12 }}>
+                      <ModuleGroup
+                        module={child}
+                        forms={childForms}
+                        customPages={activeCustomPages.filter(p => p.module_code === child.code)}
+                        collapsed={collapsed}
+                      />
+                    </div>
+                  )
+                }
+                return rows
+              })}
             </div>
           </>
         )}

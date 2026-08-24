@@ -190,6 +190,10 @@ class DocSeries(Base):
     scope_entity_id:      Mapped[Optional[int]]   = mapped_column(BigInteger,  nullable=True)
     scope_branch_id:      Mapped[Optional[int]]   = mapped_column(BigInteger,  nullable=True)
     target_column:        Mapped[Optional[str]]   = mapped_column(String(50),  nullable=True)
+    # Numbering strategy: SEQUENCE (PG sequence, default, existing) | MAX_PLUS_ONE
+    # (read MAX of target_column from the form's physical table, add 1, race-safe
+    # via pg_advisory_xact_lock keyed by series+bucket)
+    series_mode:          Mapped[str]             = mapped_column(String(20),  nullable=False, default='SEQUENCE', server_default='SEQUENCE')
     is_locked:            Mapped[bool]            = mapped_column(Boolean,     nullable=False, default=False)
     is_active:            Mapped[bool]            = mapped_column(Boolean,     nullable=False, default=True)
     # Deactivation model: ACTIVE (generates) | WINDING_DOWN (soft — generates until the

@@ -12,6 +12,13 @@ import client from '../core/api/client'
  *   fetchUrl     — API endpoint to call, appends ?q=<search>&limit=50
  *                  e.g. "/masters/financial_years/lookup"
  *                       "/forms/budget-allocation/lookup?status=APPROVED"
+ *   resolveUrl   — optional dedicated single-id resolve endpoint (returns
+ *                  {id, display} directly, not a list). Required for LOOKUP
+ *                  fields whose fetchUrl carries cascade params (e.g. ?id1=…)
+ *                  that a stored id may no longer match — appending &id=<v>
+ *                  to fetchUrl in that case silently returns no match, so
+ *                  the stored value's label goes blank even though the raw
+ *                  value is present. Pass e.g. "/lookups/<code>/resolve".
  *   placeholder  — shown when nothing selected
  *   disabled     — makes field read-only
  *   required     — shows red asterisk in placeholder
@@ -20,6 +27,7 @@ export interface SearchableDropdownProps {
   value?: any
   onChange?: (...args: any[]) => void
   fetchUrl?: string
+  resolveUrl?: string
   placeholder?: string
   disabled?: boolean
   normaliseItems?: (rawItems: any) => any[]
@@ -31,6 +39,7 @@ export default function SearchableDropdown({
   value,
   onChange = () => {},
   fetchUrl = "",
+  resolveUrl,
   placeholder = 'Search…',
   disabled = false,
   normaliseItems,   // optional: (rawItems) => [{id, display}]
@@ -71,6 +80,15 @@ export default function SearchableDropdown({
     // Fast path: already in loaded options
     const found = options.find(o => String(o.id) === String(value))
     if (found) { setDisplay(found.display); return }
+    // Dedicated single-id resolve endpoint (LOOKUP fields) — bypasses any
+    // cascade filter (?id1=…) in fetchUrl that the stored value may no
+    // longer satisfy (e.g. a dependent field changed after this was saved).
+    if (resolveUrl) {
+      client.get(`${resolveUrl}?id=${value}`)
+        .then(r => setDisplay(r.data?.display ?? `#${value}`))
+        .catch(() => setDisplay(`#${value}`))
+      return
+    }
     // Direct ID lookup — the lookup endpoint supports ?id=N to resolve a single item.
     // Strip any existing ?id= param from the url before appending, then add id=<value>.
     const baseUrl = fetchUrl.replace(/([?&])id=[^&]*/g, '$1').replace(/[?&]$/, '')
@@ -83,7 +101,7 @@ export default function SearchableDropdown({
         if (matched) setDisplay(matched.display)
       })
       .catch(() => setDisplay(`#${value}`))
-  }, [value]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [value, resolveUrl]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Fetch options when dropdown opens or query changes
   const fetchOptions = useCallback(async (q) => {

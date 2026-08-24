@@ -34,9 +34,21 @@ COMMON_COL_NAMES = {"id", "row_id", "tenant_id", "entity_id", "branch_id", "is_a
 
 # ─── Tables ───────────────────────────────────────────────────────────────────
 
+# Legacy core masters that predate the master_ convention. They stay under their original
+# names to avoid breaking every existing ref_target, but the DB Designer surfaces them as
+# masters so admins can manage them alongside master_* tables.
+CORE_MASTER_TABLES = {
+    'financial_years', 'departments', 'offices',
+    'countries', 'states', 'cities',
+    't_codes', 'master_t_codes',   # transaction codes (both possible names)
+}
+
+
 @router.get("/tables")
 async def list_tables(db: AsyncSession = Depends(get_db), user=Depends(get_current_user)):
-    result = await db.execute(text("""
+    # Build the IN list for core masters at query time so the SQL stays a single round trip.
+    core_list = "','".join(sorted(CORE_MASTER_TABLES))
+    result = await db.execute(text(f"""
         SELECT t.table_name,
                COUNT(c.column_name) AS column_count
         FROM information_schema.tables t
@@ -44,7 +56,9 @@ async def list_tables(db: AsyncSession = Depends(get_db), user=Depends(get_curre
                ON c.table_name = t.table_name AND c.table_schema = 'public'
         WHERE t.table_schema = 'public'
           AND t.table_type = 'BASE TABLE'
-          AND t.table_name LIKE 'tb_%'
+          AND (t.table_name LIKE 'tb_%'
+               OR t.table_name LIKE 'master_%'
+               OR t.table_name IN ('{core_list}'))
         GROUP BY t.table_name
         ORDER BY t.table_name
     """))
@@ -56,10 +70,18 @@ async def list_tables(db: AsyncSession = Depends(get_db), user=Depends(get_curre
             row_count = cnt.scalar() or 0
         except Exception:
             row_count = 0
+        # Kind is inferred from the naming convention (or the legacy CORE list) so the
+        # frontend can badge/filter without a separate config table.
+        if r.table_name.startswith('master_') or r.table_name in CORE_MASTER_TABLES:
+            kind = 'MASTER'
+        else:
+            kind = 'TRANSACTION'
         out.append({
             "table_name": r.table_name,
             "column_count": int(r.column_count or 0),
             "row_count": row_count,
+            "table_kind": kind,
+            "is_core_master": r.table_name in CORE_MASTER_TABLES,
         })
     return out
 
@@ -106,6 +128,7 @@ class IndexIn(BaseModel):
 
 class CreateTableIn(BaseModel):
     table_name: str
+    table_kind: str = 'TRANSACTION'  # MASTER | TRANSACTION — drives the prefix (master_ vs tb_)
     columns: List[dict]           # [{field_code, sql_type, is_nullable, default_value}]
     include_is_active: bool = True
     system_columns: List[str] = []  # optional system columns to include (see OPTIONAL_SYSTEM_COLUMNS)
@@ -121,7 +144,17 @@ async def create_table(
     user=Depends(get_current_user),
 ):
     raw = payload.table_name.strip().lower().replace(" ", "_")
-    tname = raw if raw.startswith("tb_") else f"tb_{raw}"
+    # Kind decides the prefix. Strip any prefix the admin typed to avoid double-prefixing
+    # (e.g. typing 'master_departments' for a MASTER kind should still yield 'master_departments',
+    # not 'master_master_departments').
+    kind = (payload.table_kind or 'TRANSACTION').upper()
+    _stripped = raw
+    for _p in ('master_', 'tb_'):
+        if _stripped.startswith(_p):
+            _stripped = _stripped[len(_p):]
+            break
+    prefix = 'master_' if kind == 'MASTER' else 'tb_'
+    tname = f"{prefix}{_stripped}"
 
     check = await db.execute(text(
         "SELECT 1 FROM information_schema.tables WHERE table_name = :t AND table_schema = 'public'"
@@ -231,6 +264,36 @@ async def add_columns(
             raise HTTPException(400, f"Failed to add column '{name}': {str(e)[:300]}")
     await db.commit()
     return {"added_columns": added}
+
+
+class AddComputedIn(BaseModel):
+    name: str
+    sql_type: str          # e.g. NUMERIC(18,4), TEXT, INTEGER
+    expression: str        # e.g. "qty * unit_price"
+
+
+@router.post("/tables/{table_name}/computed")
+async def add_computed_column(
+    table_name: str,
+    payload: AddComputedIn,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """Add a Postgres STORED generated column to an existing table."""
+    name = (payload.name or "").strip().lower()
+    if not name or name in COMMON_COL_NAMES:
+        raise HTTPException(400, "invalid or reserved column name")
+    if not payload.expression.strip():
+        raise HTTPException(400, "expression is required")
+    ddl = (f'ALTER TABLE "{table_name}" ADD COLUMN IF NOT EXISTS "{name}" '
+           f'{payload.sql_type} GENERATED ALWAYS AS ({payload.expression}) STORED')
+    try:
+        await db.execute(text(ddl))
+        await db.commit()
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(400, f"Failed to add computed column: {str(e)[:400]}")
+    return {"added": name, "ddl": ddl}
 
 
 @router.delete("/tables/{table_name}", status_code=200)
@@ -397,7 +460,14 @@ class ModifyColumnIn(BaseModel):
     is_nullable: Optional[bool] = None
     default_value: Optional[str] = None
     drop_default: bool = False
-    data_type: Optional[str] = None   # logical type (VARCHAR/INTEGER/…); only allowed on empty tables
+    data_type: Optional[str] = None   # logical type (VARCHAR/INTEGER/…)
+    # Optional length / precision / scale for the SQL type. Ignored when the
+    # logical type doesn't accept them (INTEGER/DATE/BOOLEAN etc.).
+    length: Optional[int] = None      # for VARCHAR/CHAR
+    precision: Optional[int] = None   # for NUMERIC(precision, scale)
+    scale: Optional[int] = None
+    # Optional explicit cast expression for tricky conversions.
+    using_expr: Optional[str] = None
 
 
 @router.patch("/tables/{table_name}/columns/{col_name}")
@@ -411,19 +481,28 @@ async def modify_column(
     if col_name in COMMON_COL_NAMES:
         raise HTTPException(400, f"Cannot modify system column '{col_name}'")
     statements = []
-    # ── Datatype change — only when the table is empty ────────────────────────
+    # ── Datatype change ───────────────────────────────────────────────────────
+    # We used to hard-block this whenever the table had any rows. That was too
+    # strict — widening casts (int→text, varchar→text, bool→text) are always
+    # safe and are the exact case triggered by making a column multi-select.
+    # Now: attempt the ALTER with a best-effort USING and let PostgreSQL decide.
+    # Unsafe casts (e.g. text→integer on non-numeric data) fail with a clear
+    # error which we surface to the caller instead of silently blocking.
     if payload.data_type:
-        row_count = (await db.execute(text(f'SELECT COUNT(*) FROM "{table_name}"'))).scalar() or 0
-        if row_count > 0:
-            raise HTTPException(
-                400,
-                f"Cannot change data type: table has {row_count} row(s). "
-                f"Datatype edits are only allowed while the table is empty."
-            )
-        new_sql = DATA_TYPE_SQL.get(payload.data_type, payload.data_type).split(" DEFAULT ")[0]
+        dt = payload.data_type.upper()
+        # Build the SQL type using explicit length/precision/scale when supplied.
+        if dt in ("VARCHAR", "CHAR") and payload.length:
+            new_sql = f"{dt}({int(payload.length)})"
+        elif dt == "NUMERIC" and (payload.precision or payload.scale):
+            p = int(payload.precision or 18)
+            s = int(payload.scale if payload.scale is not None else 4)
+            new_sql = f"NUMERIC({p},{s})"
+        else:
+            new_sql = DATA_TYPE_SQL.get(dt, payload.data_type).split(" DEFAULT ")[0]
+        using = payload.using_expr or f'"{col_name}"::text::{new_sql}'
         statements.append(
             f'ALTER TABLE "{table_name}" ALTER COLUMN "{col_name}" TYPE {new_sql} '
-            f'USING "{col_name}"::text::{new_sql}'
+            f'USING {using}'
         )
     if payload.is_nullable is not None:
         if payload.is_nullable:
@@ -625,6 +704,279 @@ async def drop_view(
     return {"dropped": view_name}
 
 
+# ─── Triggers ─────────────────────────────────────────────────────────────────
+#
+# Postgres trigger metadata lives in pg_trigger (bit-packed tgtype flags) and
+# the trigger function in pg_proc.prosrc. We expose four endpoints in the same
+# shape as Views: list / get / create-or-replace / drop. Create supports both
+# a builder mode (assemble CREATE FUNCTION + CREATE TRIGGER from parts) and a
+# raw-SQL mode (execute user-supplied DDL as-is).
+
+# tgtype bit layout (see src/include/catalog/pg_trigger.h):
+#   1  = FOR EACH ROW (else STATEMENT)   2  = BEFORE
+#   4  = INSERT                          8  = DELETE
+#   16 = UPDATE                          32 = TRUNCATE
+#   64 = INSTEAD OF
+_TRIGGER_LIST_SQL = """
+    SELECT t.tgname                                    AS trigger_name,
+           c.relname                                   AS table_name,
+           CASE WHEN (t.tgtype &  2) =  2 THEN 'BEFORE'
+                WHEN (t.tgtype & 64) = 64 THEN 'INSTEAD OF'
+                ELSE                          'AFTER'  END AS timing,
+           ARRAY_REMOVE(ARRAY[
+             CASE WHEN (t.tgtype &  4) =  4 THEN 'INSERT'   END,
+             CASE WHEN (t.tgtype &  8) =  8 THEN 'DELETE'   END,
+             CASE WHEN (t.tgtype & 16) = 16 THEN 'UPDATE'   END,
+             CASE WHEN (t.tgtype & 32) = 32 THEN 'TRUNCATE' END
+           ], NULL)                                    AS events,
+           CASE WHEN (t.tgtype & 1) = 1 THEN 'ROW' ELSE 'STATEMENT' END AS level,
+           p.proname                                   AS function_name,
+           t.tgenabled                                 AS enabled_flag
+    FROM   pg_trigger  t
+    JOIN   pg_class    c ON c.oid = t.tgrelid
+    JOIN   pg_namespace n ON n.oid = c.relnamespace
+    JOIN   pg_proc     p ON p.oid = t.tgfoid
+    WHERE  NOT t.tgisinternal
+      AND  n.nspname = 'public'
+"""
+
+
+@router.get("/triggers")
+async def list_triggers(db: AsyncSession = Depends(get_db), user=Depends(get_current_user)):
+    result = await db.execute(text(_TRIGGER_LIST_SQL + " ORDER BY c.relname, t.tgname"))
+    return [
+        {
+            "trigger_name":  r.trigger_name,
+            "table_name":    r.table_name,
+            "timing":        r.timing,
+            "events":        list(r.events or []),
+            "level":         r.level,
+            "function_name": r.function_name,
+            "enabled":       r.enabled_flag != 'D',   # 'D' = disabled
+        }
+        for r in result.all()
+    ]
+
+
+@router.get("/triggers/{trigger_name}")
+async def get_trigger(
+    trigger_name: str,
+    table: str,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """Return one trigger's full detail — including the PL/pgSQL function body
+    (from pg_proc.prosrc) and the reproducible DDL (via pg_get_triggerdef)."""
+    row = (await db.execute(text(_TRIGGER_LIST_SQL + """
+          AND t.tgname  = :tname
+          AND c.relname = :table
+    """), {"tname": trigger_name, "table": table})).fetchone()
+    if not row:
+        raise HTTPException(404, "Trigger not found")
+
+    fn = (await db.execute(text("""
+        SELECT p.prosrc AS function_body,
+               pg_get_triggerdef(t.oid) AS definition
+        FROM   pg_trigger t
+        JOIN   pg_class   c ON c.oid = t.tgrelid
+        JOIN   pg_proc    p ON p.oid = t.tgfoid
+        WHERE  t.tgname  = :tname AND c.relname = :table
+        LIMIT 1
+    """), {"tname": trigger_name, "table": table})).fetchone()
+
+    return {
+        "trigger_name":  row.trigger_name,
+        "table_name":    row.table_name,
+        "timing":        row.timing,
+        "events":        list(row.events or []),
+        "level":         row.level,
+        "function_name": row.function_name,
+        "function_body": (fn.function_body if fn else "") or "",
+        "definition":    (fn.definition    if fn else "") or "",
+        "enabled":       row.enabled_flag != 'D',
+    }
+
+
+@router.get("/trigger-functions")
+async def list_trigger_functions(db: AsyncSession = Depends(get_db), user=Depends(get_current_user)):
+    """Functions returning `trigger` — offered in the 'reuse existing' picker."""
+    result = await db.execute(text("""
+        SELECT p.proname                              AS function_name,
+               COUNT(t.oid) FILTER (WHERE NOT COALESCE(t.tgisinternal, FALSE))
+                                                     AS usage_count
+        FROM   pg_proc     p
+        JOIN   pg_namespace n ON n.oid = p.pronamespace
+        JOIN   pg_type     ty ON ty.oid = p.prorettype
+        LEFT JOIN pg_trigger t ON t.tgfoid = p.oid
+        WHERE  n.nspname = 'public'
+          AND  ty.typname = 'trigger'
+        GROUP  BY p.proname
+        ORDER  BY p.proname
+    """))
+    return [{"function_name": r.function_name, "usage_count": int(r.usage_count or 0)} for r in result.all()]
+
+
+_VALID_TIMING = {"BEFORE", "AFTER", "INSTEAD OF"}
+_VALID_EVENTS = {"INSERT", "UPDATE", "DELETE", "TRUNCATE"}
+_VALID_LEVEL  = {"ROW", "STATEMENT"}
+_IDENT_RE = __import__("re").compile(r"^[a-zA-Z_][a-zA-Z0-9_]{0,62}$")
+
+
+class CreateTriggerIn(BaseModel):
+    mode:           str = "builder"           # 'builder' | 'raw'
+    # ── builder mode ──
+    trigger_name:   Optional[str]       = None
+    table_name:     Optional[str]       = None
+    timing:         Optional[str]       = None       # BEFORE / AFTER / INSTEAD OF
+    events:         Optional[List[str]] = None       # subset of INSERT/UPDATE/DELETE/TRUNCATE
+    level:          Optional[str]       = "ROW"      # ROW / STATEMENT
+    when_condition: Optional[str]       = None       # SQL expression, unwrapped
+    function_mode:  Optional[str]       = "inline"   # 'inline' | 'existing'
+    function_name:  Optional[str]       = None       # target function name (both modes)
+    function_body:  Optional[str]       = None       # PL/pgSQL body, inline mode only
+    # ── raw mode ──
+    raw_sql:        Optional[str]       = None
+
+
+def _quote_ident(name: str) -> str:
+    if not _IDENT_RE.match(name or ""):
+        raise HTTPException(400, f"Invalid identifier: {name!r} (letters/digits/underscore, ≤63 chars)")
+    return f'"{name}"'
+
+
+def _build_trigger_ddl(p: CreateTriggerIn) -> tuple[str, str]:
+    """Return (function_ddl, trigger_ddl) for a builder-mode payload.
+    function_ddl is empty string when function_mode='existing'."""
+    if not p.trigger_name or not p.table_name:
+        raise HTTPException(400, "trigger_name and table_name are required")
+    timing = (p.timing or "").upper().strip()
+    if timing not in _VALID_TIMING:
+        raise HTTPException(400, f"Invalid timing {p.timing!r}; expected one of {sorted(_VALID_TIMING)}")
+    events = [e.upper().strip() for e in (p.events or [])]
+    if not events or any(e not in _VALID_EVENTS for e in events):
+        raise HTTPException(400, f"events must be a non-empty subset of {sorted(_VALID_EVENTS)}")
+    level = (p.level or "ROW").upper().strip()
+    if level not in _VALID_LEVEL:
+        raise HTTPException(400, f"level must be one of {sorted(_VALID_LEVEL)}")
+
+    trig_q  = _quote_ident(p.trigger_name)
+    table_q = _quote_ident(p.table_name)
+    fn_name = (p.function_name or f"fn_{p.trigger_name}").strip()
+    fn_q    = _quote_ident(fn_name)
+
+    fn_ddl = ""
+    if (p.function_mode or "inline") == "inline":
+        body = (p.function_body or "").strip()
+        if not body:
+            raise HTTPException(400, "function_body is required in inline mode")
+        # Users may or may not include BEGIN/END — accept either. Trim trailing ';'.
+        if not body.upper().lstrip().startswith("BEGIN"):
+            body = f"BEGIN\n{body.rstrip().rstrip(';')};\nEND;"
+        fn_ddl = (
+            f"CREATE OR REPLACE FUNCTION {fn_q}() RETURNS trigger AS $trg$\n"
+            f"{body}\n"
+            f"$trg$ LANGUAGE plpgsql;"
+        )
+
+    when_clause = f"\nWHEN ({p.when_condition.strip()})" if (p.when_condition and p.when_condition.strip()) else ""
+    trig_ddl = (
+        f"DROP TRIGGER IF EXISTS {trig_q} ON {table_q};\n"
+        f"CREATE TRIGGER {trig_q}\n"
+        f"{timing} {' OR '.join(events)} ON {table_q}\n"
+        f"FOR EACH {level}"
+        f"{when_clause}\n"
+        f"EXECUTE FUNCTION {fn_q}();"
+    )
+    return fn_ddl, trig_ddl
+
+
+@router.post("/triggers", status_code=201)
+async def create_or_replace_trigger(
+    payload: CreateTriggerIn,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    mode = (payload.mode or "builder").lower()
+    try:
+        if mode == "raw":
+            sql = (payload.raw_sql or "").strip()
+            if not sql:
+                raise HTTPException(400, "raw_sql is required in raw mode")
+            # Execute as one script — Postgres accepts multiple statements per exec.
+            await db.execute(text(sql))
+            await db.commit()
+            return {"created": True, "mode": "raw"}
+
+        fn_ddl, trig_ddl = _build_trigger_ddl(payload)
+        if fn_ddl:
+            await db.execute(text(fn_ddl))
+        # DROP + CREATE run as two statements; both share the transaction.
+        for stmt in [s for s in trig_ddl.split(";") if s.strip()]:
+            await db.execute(text(stmt))
+        await db.commit()
+        return {
+            "created":       True,
+            "mode":          "builder",
+            "trigger_name":  payload.trigger_name,
+            "table_name":    payload.table_name,
+            "function_name": payload.function_name or f"fn_{payload.trigger_name}",
+            "ddl":           (fn_ddl + "\n\n" if fn_ddl else "") + trig_ddl,
+        }
+    except HTTPException:
+        await db.rollback()
+        raise
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(400, f"Trigger creation failed: {str(e)[:500]}")
+
+
+@router.delete("/triggers/{trigger_name}")
+async def drop_trigger(
+    trigger_name: str,
+    table: str,
+    drop_function: bool = False,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """Drop a trigger. If drop_function=true and the function is no longer used
+    by any other trigger, the trigger function is dropped too."""
+    trig_q  = _quote_ident(trigger_name)
+    table_q = _quote_ident(table)
+
+    # Look up the function name first (needed for cascade drop decision).
+    row = (await db.execute(text("""
+        SELECT p.proname AS function_name
+        FROM   pg_trigger  t
+        JOIN   pg_class    c ON c.oid = t.tgrelid
+        JOIN   pg_proc     p ON p.oid = t.tgfoid
+        JOIN   pg_namespace n ON n.oid = c.relnamespace
+        WHERE  t.tgname = :tname AND c.relname = :table AND n.nspname = 'public'
+        LIMIT 1
+    """), {"tname": trigger_name, "table": table})).fetchone()
+
+    try:
+        await db.execute(text(f'DROP TRIGGER IF EXISTS {trig_q} ON {table_q}'))
+
+        dropped_fn = None
+        if drop_function and row:
+            fn_name = row.function_name
+            usage = (await db.execute(text("""
+                SELECT COUNT(*) AS n
+                FROM   pg_trigger t
+                JOIN   pg_proc    p ON p.oid = t.tgfoid
+                WHERE  p.proname = :fn AND NOT t.tgisinternal
+            """), {"fn": fn_name})).scalar()
+            if not usage:  # zero remaining triggers use it → safe to drop
+                await db.execute(text(f'DROP FUNCTION IF EXISTS {_quote_ident(fn_name)}()'))
+                dropped_fn = fn_name
+
+        await db.commit()
+        return {"dropped": trigger_name, "table": table, "dropped_function": dropped_fn}
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(400, str(e)[:300])
+
+
 # ─── Available tables for ERD / joining ──────────────────────────────────────
 
 @router.get("/available-tables")
@@ -781,6 +1133,14 @@ async def ask_ai(
         ctx_note = "The user is currently designing a database TABLE (tb_ prefix)."
     elif payload.context == "views":
         ctx_note = "The user is currently designing a database VIEW (vw_ prefix)."
+    elif payload.context == "triggers":
+        ctx_note = (
+            "The user is currently designing a Postgres TRIGGER (trg_ prefix) plus its "
+            "PL/pgSQL trigger function (fn_ prefix). When suggesting logic, use NEW/OLD/"
+            "TG_OP/TG_TABLE_NAME conventions and return the trigger body PL/pgSQL that "
+            "belongs inside BEGIN…END. Prefer AFTER triggers for auditing/logging and "
+            "BEFORE triggers for value coercion (e.g. updated_at)."
+        )
 
     if payload.current_content:
         ctx_note += f"\n\nCurrent design:\n{payload.current_content}"

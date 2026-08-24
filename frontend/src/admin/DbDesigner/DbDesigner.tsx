@@ -1,12 +1,14 @@
 import React, { useState } from 'react'
-import { Table2, Eye, Sparkles, HardDrive } from 'lucide-react'
-import TableDesigner from './TableDesigner'
-import ViewDesigner  from './ViewDesigner'
-import DbAiPanel    from './DbAiPanel'
+import { Table2, Eye, Zap, Sparkles, HardDrive } from 'lucide-react'
+import TableDesigner   from './TableDesigner'
+import ViewDesigner    from './ViewDesigner'
+import TriggerDesigner from './TriggerDesigner'
+import DbAiPanel       from './DbAiPanel'
 
 const TABS = [
-  { id: 'tables', icon: Table2, label: 'Tables',  color: '#10b981' },
-  { id: 'views',  icon: Eye,    label: 'Views',   color: '#8b5cf6' },
+  { id: 'tables',   icon: Table2, label: 'Tables',   color: '#10b981' },
+  { id: 'views',    icon: Eye,    label: 'Views',    color: '#8b5cf6' },
+  { id: 'triggers', icon: Zap,    label: 'Triggers', color: '#d97706' },
 ]
 
 export default function DbDesigner() {
@@ -71,10 +73,9 @@ export default function DbDesigner() {
       {/* ── Content ── */}
       <div className="flex flex-1 min-h-0">
         <div className="flex-1 min-w-0 overflow-hidden flex flex-col">
-          {tab === 'tables'
-            ? <TableDesigner onDesignChange={() => {}} />
-            : <ViewDesigner />
-          }
+          {tab === 'tables'   && <TableDesigner onDesignChange={() => {}} />}
+          {tab === 'views'    && <ViewDesigner />}
+          {tab === 'triggers' && <TriggerDesigner />}
         </div>
 
         {/* AI Panel */}

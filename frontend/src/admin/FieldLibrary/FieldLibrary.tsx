@@ -7,6 +7,7 @@ import client from '../../core/api/client'
 import { adminApi } from '../../core/api/adminApi'
 import featureFlags from '../../config/featureFlags'
 import CodeGroupPicker from '../shared/CodeGroupPicker'
+import SearchableSelect from '../../components/SearchableSelect'
 import TranslationsInput from '../i18n/TranslationsInput'
 
 const DATA_TYPES = [
@@ -99,9 +100,13 @@ function FieldModal({ field, onClose }) {
   }, [])
 
   // Same data sources as ColumnEditor
+  // master-tables changes as soon as an admin creates a master via Form Designer /
+  // DB Designer, so keep the cache lifetime short and always refetch on window focus.
   const { data: masterTables = [] } = useQuery({
     queryKey: ['master-tables'],
     queryFn: adminApi.getMasterTables,
+    staleTime: 10_000,
+    refetchOnWindowFocus: true,
   })
   const { data: genTables = [] } = useQuery({
     queryKey: ['admin-tables'],
@@ -206,9 +211,12 @@ function FieldModal({ field, onClose }) {
             </div>
             <div>
               <label className="label">Data Type *</label>
-              <select className="input" value={form.data_type} onChange={e => set('data_type', e.target.value)}>
-                {DATA_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
-              </select>
+              <SearchableSelect
+                value={form.data_type}
+                onChange={v => set('data_type', v)}
+                options={DATA_TYPES.map(t => ({ value: t, label: t }))}
+                placeholder="Select data type…"
+              />
             </div>
           </div>
 
@@ -240,22 +248,23 @@ function FieldModal({ field, onClose }) {
             </select>
           </div>
 
-          {/* MASTER: dropdown from API â€” same as ColumnEditor */}
+          {/* MASTER: searchable dropdown of every master (grouped by category via the hint column). */}
           {form.ref_type === 'MASTER' && (
             <div>
               <label className="label">Master Table</label>
-              <select className="input" value={form.ref_target} onChange={e => set('ref_target', e.target.value)}>
-                <option value="">â€” Select â€”</option>
-                {['Core', 'Geographic', 'Custom'].map(group => {
-                  const items = masterTables.filter(m => m.group === group)
-                  if (!items.length) return null
-                  return (
-                    <optgroup key={group} label={`${group} Masters`}>
-                      {items.map(m => <option key={m.code} value={m.code}>{m.name} ({m.code})</option>)}
-                    </optgroup>
-                  )
-                })}
-              </select>
+              <SearchableSelect
+                value={form.ref_target || ''}
+                onChange={v => set('ref_target', v || '')}
+                options={[
+                  { value: '', label: '— Select —' },
+                  ...masterTables.map((m: any) => ({
+                    value: m.code,
+                    label: `${m.name} (${m.code})`,
+                    hint:  m.group ? `${m.group} Masters` : undefined,
+                  })),
+                ]}
+                placeholder="Search masters…"
+              />
             </div>
           )}
 
@@ -264,12 +273,19 @@ function FieldModal({ field, onClose }) {
             <div className="space-y-3">
               <div>
                 <label className="label">Target Form</label>
-                <select className="input" value={form.ref_target} onChange={e => set('ref_target', e.target.value)}>
-                  <option value="">â€” Select Form â€”</option>
-                  {genTables.map(t => (
-                    <option key={t.table_code} value={t.table_code}>{t.display_name} ({t.table_code})</option>
-                  ))}
-                </select>
+                <SearchableSelect
+                  value={form.ref_target || ''}
+                  onChange={v => set('ref_target', v || '')}
+                  options={[
+                    { value: '', label: '— Select Form —' },
+                    ...genTables.map((t: any) => ({
+                      value: t.table_code,
+                      label: `${t.display_name} (${t.table_code})`,
+                      hint:  t.module_code,
+                    })),
+                  ]}
+                  placeholder="Search forms…"
+                />
               </div>
               <div>
                 <label className="label">Status Filter</label>

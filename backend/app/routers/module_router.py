@@ -16,6 +16,7 @@ router = APIRouter(prefix="/modules", tags=["Modules"])
 class ModuleIn(BaseModel):
     module_code:  str
     module_name:  str
+    parent_module_code: Optional[str] = None   # top-level when null; sub-module of that code otherwise
     icon:         Optional[str] = None
     description:  Optional[str] = None
     is_active:    bool = True
@@ -24,6 +25,7 @@ class ModuleIn(BaseModel):
 
 class ModuleUpdate(BaseModel):
     module_name:  str
+    parent_module_code: Optional[str] = None   # top-level when null; sub-module of that code otherwise
     icon:         Optional[str] = None
     description:  Optional[str] = None
     is_active:    bool = True
@@ -47,6 +49,7 @@ def _module_to_dict(m: CfgModule, form_count: int = 0) -> dict:
         "id":          m.id,
         "module_code": m.module_code,
         "module_name": m.module_name,
+        "parent_module_code": getattr(m, "parent_module_code", None),
         "icon":        m.icon,
         "description": m.description,
         "is_active":   m.is_active,
@@ -54,6 +57,33 @@ def _module_to_dict(m: CfgModule, form_count: int = 0) -> dict:
         "form_count":  form_count,
         "created_at":  m.created_at.isoformat() if m.created_at else None,
     }
+
+
+async def _validate_parent_module(parent_code: Optional[str], self_code: str, db: AsyncSession):
+    """Enforce the two-level cap and no-self-parenting rule.
+
+    Rules:
+      1. Parent must exist.
+      2. Parent must itself be a top-level module (parent_module_code IS NULL).
+         Prevents grand-children.
+      3. A module can't be its own parent, and setting a parent on a module that
+         already has children (would become depth-3) is rejected.
+    """
+    if not parent_code:
+        return
+    if parent_code == self_code:
+        raise HTTPException(400, "A module cannot be its own parent")
+    parent = (await db.execute(select(CfgModule).where(CfgModule.module_code == parent_code))).scalar_one_or_none()
+    if not parent:
+        raise HTTPException(400, f"Parent module '{parent_code}' does not exist")
+    if getattr(parent, "parent_module_code", None):
+        raise HTTPException(400, f"Cannot nest under '{parent_code}' — it is already a sub-module. Hierarchy is limited to two levels.")
+    # If this module already has children, it must stay top-level
+    has_children = (await db.execute(
+        select(func.count()).select_from(CfgModule).where(CfgModule.parent_module_code == self_code)
+    )).scalar_one()
+    if has_children:
+        raise HTTPException(400, f"Cannot demote '{self_code}' to a sub-module — it already has {has_children} sub-module(s). Move those to another parent first.")
 
 
 # ─── Endpoints ────────────────────────────────────────────────────────────────
@@ -122,6 +152,7 @@ async def create_module(
     if exists.scalar_one_or_none():
         raise HTTPException(400, f"Module code '{payload.module_code}' already exists")
 
+    await _validate_parent_module(payload.parent_module_code, payload.module_code, db)
     mod = CfgModule(**payload.model_dump())
     db.add(mod)
     await db.commit()
@@ -136,8 +167,9 @@ async def update_module(
     db: AsyncSession = Depends(get_db),
     user=Depends(get_current_user),
 ):
-    """Update module name, icon, description, is_active, and order_index."""
+    """Update module name, icon, description, is_active, order_index, and parent."""
     mod = await _get_module_or_404(code, db)
+    await _validate_parent_module(payload.parent_module_code, code, db)
     for k, v in payload.model_dump().items():
         setattr(mod, k, v)
     await db.commit()

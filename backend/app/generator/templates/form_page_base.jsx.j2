@@ -46,6 +46,10 @@ const FIELD_CONFIG = {
     section:          '{{ col.section_name or "Details" }}',
     colSpan:          {{ col.col_span or 1 }},
     placeholder:      {{ ('\''+col.placeholder+'\'') if col.placeholder and col.placeholder != 'None' else 'null' }},
+    padLength:        {{ col.pad_length or 0 }},
+    boolTrueLabel:    {{ ('\''+col.bool_true_label+'\'')  if col.bool_true_label  else 'null' }},
+    boolFalseLabel:   {{ ('\''+col.bool_false_label+'\'') if col.bool_false_label else 'null' }},
+    hideEmptyOption:  {{ 'true' if col.hide_empty_option else 'false' }},
     isMultiSelect:    {{ 'true' if col.is_multi_select else 'false' }},
     lookupLimit:      {{ col.lookup_limit if col.lookup_limit else 'null' }},
     codeSnippet:      {{ col.code_snippet | tojson if col.code_snippet else 'null' }},
@@ -221,13 +225,51 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
   const qc       = useQueryClient()
   const isNew    = !id || id === 'new'
 
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const _appId      = searchParams.get('app_id')
   const _appStage   = searchParams.get('stage_code')
   const _isEmbed    = searchParams.get('embed') === '1'
   const _isReadonly = searchParams.get('readonly') === '1'
+  const auditEventId = searchParams.get('auditEvent')
 
   const { toasts, show: toast, remove: removeToast } = useToast()
+
+  // ── Audit context & changed field highlight ───────────────────────────
+  const { data: auditEventData } = useQuery({
+    queryKey: ['audit-log', auditEventId],
+    queryFn:  () => client.get(`/admin/audit/logs/${auditEventId}`).then(r => r.data),
+    enabled:  !!auditEventId,
+  })
+
+  const changedFieldsMap = useMemo(() => {
+    if (!auditEventData?.changes || !Array.isArray(auditEventData.changes)) return {}
+    const m: Record<string, { old: any; new: any }> = {}
+    for (const c of auditEventData.changes) {
+      if (c?.field) {
+        m[c.field] = { old: c.old, new: c.new }
+      }
+    }
+    return m
+  }, [auditEventData])
+
+  useEffect(() => {
+    if (!auditEventId || Object.keys(changedFieldsMap).length === 0) return
+    const firstFieldCode = Object.keys(changedFieldsMap)[0]
+    if (!firstFieldCode) return
+    const timer = setTimeout(() => {
+      const el = document.querySelector(`[data-field-code="${firstFieldCode}"]`)
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }
+    }, 400)
+    return () => clearTimeout(timer)
+  }, [auditEventId, changedFieldsMap])
+
+  const clearAuditHighlight = () => {
+    const next = new URLSearchParams(searchParams)
+    next.delete('auditEvent')
+    setSearchParams(next, { replace: true })
+  }
 
   const [form, setForm]             = useState<any>({})
   const [errors, setErrors]         = useState<any>({})
@@ -282,8 +324,15 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
       try {
         // eslint-disable-next-line no-new-func
         const result = new Function('row', cfg.codeSnippet)(form)
-        if (result !== undefined && result !== form[cfg.code]) {
-          updates[cfg.code] = result ?? null
+        if (result === undefined) return
+        // Normalize NaN (e.g. qty*rate with a blank operand) to null so it
+        // never reaches a controlled input, and compare with Object.is so a
+        // NaN-vs-NaN "change" can't re-trigger setForm every render (NaN !== NaN
+        // is always true, which previously caused an infinite update loop).
+        const normalized = (typeof result === 'number' && Number.isNaN(result)) ? null : result
+        const current = form[cfg.code] ?? null
+        if (!Object.is(normalized, current)) {
+          updates[cfg.code] = normalized
         }
       } catch { /* ignore snippet errors */ }
     })
@@ -344,6 +393,9 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
   }, [record])
 
   const isReadonly = _isReadonly || (!isNew && hasWorkflow && READONLY_STATUSES.includes(record?.status))
+  // Hold-Edit-Until-Approve — record.is_locked comes from a workflow stage with lock_on_entry=TRUE.
+  // Editing is still allowed; the backend stages the payload into pending_edits until workflow approval.
+  const isPendingLock = !isNew && !!record?.is_locked
 
   const set = (field, value) => {
     setForm(f => {
@@ -509,6 +561,11 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
                     {record.status}
                   </span>
                 )}
+                {isPendingLock && (
+                  <span className="text-xs px-2.5 py-0.5 rounded-full font-semibold bg-amber-100 text-amber-800 border border-amber-300" title="This record is locked pending workflow approval. Edits you save will be staged and applied once approved.">
+                    🔒 Locked · edits staged for approval
+                  </span>
+                )}
               </div>
               {!isNew && <p className="text-xs mt-0.5" style={% raw %}{{ color: _HEADER_LIGHT ? FORM_THEME.primaryColor : `${FORM_THEME.primaryColor}99` }}{% endraw %}>{_DISPLAY_NAME}</p>}
             </div>
@@ -548,6 +605,33 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
 
       {/* ── Content ───────────────────────────────────────────────────── */}
       <div className="p-4 sm:p-6" style={% raw %}{{ ..._INPUT_VARS, maxWidth: _FORM_MAX_W, margin: '0 auto' }}{% endraw %}>
+
+        {/* ── Audit Context Banner ────────────────────────────────────────── */}
+        {auditEventId && auditEventData && (
+          <div className="mb-5 p-3.5 bg-amber-50 border border-amber-300 rounded-xl flex items-center justify-between gap-3 shadow-sm">
+            <div className="flex items-center gap-2.5 text-xs text-amber-900">
+              <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse flex-shrink-0" />
+              <div>
+                <span className="font-bold">Audit Event #{auditEventId}:</span>{' '}
+                <span>
+                  Viewing {auditEventData.action} by <span className="font-semibold">{auditEventData.changed_by_name || 'System Admin'}</span>
+                  {auditEventData.changed_at && ` on ${new Date(auditEventData.changed_at).toLocaleString('en-IN')}`}
+                </span>
+                {Object.keys(changedFieldsMap).length > 0 && (
+                  <span className="ml-2 text-amber-800 font-medium">
+                    ({Object.keys(changedFieldsMap).length} field{Object.keys(changedFieldsMap).length === 1 ? '' : 's'} highlighted)
+                  </span>
+                )}
+              </div>
+            </div>
+            <button
+              onClick={clearAuditHighlight}
+              className="px-2.5 py-1 text-xs font-semibold text-amber-800 hover:text-amber-950 bg-amber-100 hover:bg-amber-200 rounded-lg border border-amber-300 transition-colors flex items-center gap-1 flex-shrink-0"
+            >
+              <X className="h-3.5 w-3.5" /> Clear Highlight
+            </button>
+          </div>
+        )}
 
 {% if fixed_filters %}
       {/* ── Variant context banner ─────────────────────────────────────── */}
@@ -600,7 +684,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
                       const cfg = slot.cfg
                       if (hiddenFields.has(cfg.code)) return null
                       return (
-                        <div key={cfg.code} className={_spanCls(cfg.colSpan)}>
+                        <div key={cfg.code} data-field-code={cfg.code} className={_spanCls(cfg.colSpan)}>
                           <FieldRenderer
                             config={cfg}
                             value={form[cfg.code] ?? null}
@@ -613,6 +697,8 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
                             cascadeRules={cascadeRules}
                             fieldConfigs={FIELD_CONFIG}
                             labelPosition={FORM_THEME.labelPosition}
+                            highlighted={!!changedFieldsMap[cfg.code]}
+                            highlightInfo={changedFieldsMap[cfg.code]}
                             {...(cfg.dataType === 'DATE' ? getDateConstraints(cfg.code) : {})}
                           />
                           {lockedFields.has(cfg.code) && !isReadonly && (
@@ -698,6 +784,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
       )}
 
       {/* ── Document Requirements ──────────────────────────────────────── */}
+{% if show_document_panel %}
       <div className="mt-6 bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
         <DocChecklistPanel
           tableCode="{{ table.table_code }}"
@@ -708,6 +795,7 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
           onMandatoryStatus={setDocStatus}
         />
       </div>
+{% endif %}
 
       {/* ── Digital Signature ──────────────────────────────────────────── */}
       {!isNew && <ESignPanel tableCode="{{ table.table_code }}" recordId={id} />}

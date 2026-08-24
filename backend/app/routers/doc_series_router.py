@@ -39,6 +39,7 @@ class DocSeriesIn(BaseModel):
     scope_entity_id:      Optional[int]  = None
     scope_branch_id:      Optional[int]  = None
     target_column:        Optional[str]  = None
+    series_mode:          str            = "SEQUENCE"   # SEQUENCE | MAX_PLUS_ONE
     is_active:            bool           = True
     series_status:        Optional[str]  = None   # ACTIVE | WINDING_DOWN | INACTIVE (governs is_active when set)
 
@@ -50,6 +51,14 @@ class DocSeriesIn(BaseModel):
             raise ValueError("Prefix is required")
         if len(v) > 3:
             raise ValueError("Prefix must be at most 3 characters")
+        return v
+
+    @field_validator("series_mode")
+    @classmethod
+    def _series_mode_valid(cls, v: str) -> str:
+        v = (v or "SEQUENCE").upper()
+        if v not in ("SEQUENCE", "MAX_PLUS_ONE"):
+            raise ValueError("series_mode must be SEQUENCE or MAX_PLUS_ONE")
         return v
 
     @field_validator("series_name")
@@ -86,6 +95,7 @@ def _series_row(s: DocSeries, max_used: int | None = None) -> dict:
         "scope_entity_id":      s.scope_entity_id,
         "scope_branch_id":      s.scope_branch_id,
         "target_column":        s.target_column,
+        "series_mode":          getattr(s, "series_mode", None) or "SEQUENCE",
         "is_locked":            s.is_locked,
         "is_active":            s.is_active,
         "series_status":        getattr(s, "series_status", None) or ("ACTIVE" if s.is_active else "INACTIVE"),
@@ -181,8 +191,13 @@ async def create_series(
     effective_tenant = body.tenant_id if _cu.is_superuser and body.tenant_id else _cu.tenant_id
     data = body.model_dump()
     data.pop("tenant_id")   # remove from kwargs — we set it explicitly
+    # MAX_PLUS_ONE has no period concept — MAX is read from the target column, bucketed
+    # by the Referenced Column only. Force reset_period so downstream code can't stumble.
+    if (data.get("series_mode") or "SEQUENCE").upper() == "MAX_PLUS_ONE":
+        data["reset_period"] = "NEVER"
+        data["include_period_in_no"] = False
     status, active, wd_key = _normalize_status(
-        body.series_status, body.is_active, body.reset_period, body.fy_start_month, body.reset_day)
+        body.series_status, body.is_active, data["reset_period"], body.fy_start_month, body.reset_day)
     data["series_status"]        = status
     data["is_active"]            = active
     data["wind_down_period_key"] = wd_key
@@ -233,7 +248,11 @@ async def update_series(
         s.is_active            = active
         s.wind_down_period_key = wd_key
     else:
-        for k, v in body.model_dump().items():
+        payload = body.model_dump()
+        if (payload.get("series_mode") or "SEQUENCE").upper() == "MAX_PLUS_ONE":
+            payload["reset_period"] = "NEVER"
+            payload["include_period_in_no"] = False
+        for k, v in payload.items():
             setattr(s, k, v)
         status, active, wd_key = _normalize_status(
             body.series_status, body.is_active, s.reset_period, s.fy_start_month, s.reset_day)

@@ -41,9 +41,13 @@ class TableCreate(BaseModel):
     number_prefix:     Optional[str]  = None
     order_index:       int            = 0
     form_type:         str            = 'SINGLE'   # SINGLE | HEAD_LINES | VARIANT
+    form_kind:         str            = 'TRANSACTION'  # MASTER | TRANSACTION | REPORT
+    show_document_panel: bool         = True         # false = hide DocChecklistPanel (defaults off for MASTER via UI)
     lines_table_code:  Optional[str]  = None        # used when form_type=HEAD_LINES
     link_columns:      Optional[list] = None        # HEAD_LINES: head columns copied onto each line
     batch_config:      Optional[dict] = None        # BATCH_GRID: batch+lines single-table config
+    relation_config:   Optional[dict] = None        # RELATION: 1..5 levels mapped onto source table FK columns
+    line_entry_mode:   Optional[str]  = None        # BATCH_GRID / HEAD_LINES: 'MODAL' (default) | 'INLINE'
     child_collections: Optional[list] = None        # HEAD_LINES: N child collections + nested sub-tables
     base_table_code:   Optional[str]  = None        # used when form_type=VARIANT
     fixed_filters:     Optional[dict] = None        # used when form_type=VARIANT e.g. {"transaction_type": "RECEIPT"}
@@ -113,6 +117,8 @@ class ColumnCreate(BaseModel):
     help_text:           Optional[str]   = None
     placeholder:         Optional[str]   = None
     col_span:            int             = 2
+    pad_length:          Optional[int]   = None   # zero-pad numeric text codes on blur
+    hide_empty_option:   Optional[bool]  = None   # suppress "— Select —" on STATIC / BOOLEAN dropdowns
     order_index:         int             = 0
     code_snippet:        Optional[str]   = None
     is_multi_select:     bool            = False
@@ -164,14 +170,58 @@ async def list_master_tables(
     db: AsyncSession = Depends(get_db),
     user=Depends(get_current_user),
 ):
-    result = await db.execute(
+    """Master tables offered as reference targets to Field Library and Form Designer.
+
+    Source of truth is now the `master_*` physical tables (managed via DB Designer +
+    Form Designer with form_kind=MASTER). We also surface any legacy ref_target values
+    already referenced by cfg_gen_columns so existing forms don't lose their master,
+    and the admin-managed custom-masters registry — but the hard-coded BUILTIN list
+    is dropped in favour of scanning the database.
+    """
+    from sqlalchemy import text as _text
+    # 1) master_ tables from information_schema (the primary source now).
+    # Plain `master_%` — the `_` matches any single char, but every table that begins
+    # with those seven characters is a master by our convention, so this is safe.
+    master_rows = (await db.execute(_text(
+        "SELECT table_name FROM information_schema.tables "
+        "WHERE table_schema='public' AND table_type='BASE TABLE' AND table_name LIKE 'master_%' "
+        "ORDER BY table_name"
+    ))).all()
+    master_prefixed = [
+        {"code": r[0], "name": r[0].replace("master_", "").replace("_", " ").title(), "group": "Master"}
+        for r in master_rows
+    ]
+
+    # 2) Core masters — legacy tables that predate the master_ prefix (financial_years,
+    #    departments, offices, countries, states, cities, transaction codes). They stay
+    #    under their original names and appear here in a dedicated "Core" group.
+    from app.routers.db_designer_router import CORE_MASTER_TABLES as _CORE
+    core = [
+        {"code": c, "name": c.replace("_", " ").title(), "group": "Core"}
+        for c in sorted(_CORE)
+    ]
+
+    # 3) Legacy: any other non-master_ tables already referenced by cfg_gen_columns.ref_target.
+    #    Kept in the dropdown so existing forms remain valid until they are migrated to master_.
+    used = (await db.execute(_text(
+        "SELECT DISTINCT ref_target FROM cfg_gen_columns "
+        "WHERE ref_type='MASTER' AND ref_target IS NOT NULL"
+    ))).scalars().all()
+    legacy = [
+        {"code": c, "name": c.replace("_", " ").title(), "group": "Legacy"}
+        for c in sorted({u for u in used if u and not u.startswith("master_") and u not in _CORE})
+    ]
+
+    # 3) Custom masters (cfg_custom_masters registry)
+    custom_result = await db.execute(
         select(CfgCustomMaster).where(CfgCustomMaster.is_active == True).order_by(CfgCustomMaster.master_name)
     )
     custom = [
         {"code": m.table_name, "name": m.master_name, "group": "Custom"}
-        for m in result.scalars().all()
+        for m in custom_result.scalars().all()
     ]
-    return BUILTIN_MASTER_TABLES + custom
+
+    return core + master_prefixed + legacy + custom
 
 
 async def _remember_label_pairs(db: AsyncSession, raw_label: object, source_locale: str = "en") -> None:
@@ -307,16 +357,22 @@ async def get_source_tables(
     db: AsyncSession = Depends(get_db),
     user=Depends(get_current_user),
 ):
-    """Return all tb_ tables with columns (from information_schema) for table-source form building."""
+    """Return all non-cfg_ tables with columns (from information_schema) for table-source form building
+    (form tables `tb_*`, master tables, and any relational tables — everything except platform config tables)."""
     from sqlalchemy import text
     result = await db.execute(text("""
         SELECT c.table_name, c.column_name, c.data_type, c.is_nullable, c.column_default
         FROM information_schema.columns c
+        JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name
         WHERE c.table_schema = 'public'
-          AND c.table_name LIKE 'tb\\_%%'
+          AND t.table_type = 'BASE TABLE'
+          AND c.table_name NOT LIKE 'cfg\\_%%'
           AND c.column_name NOT IN (
-              'id','tenant_id','entity_id','branch_id',
-              'is_active','created_at','updated_at','created_by','updated_by',
+              -- Truly system columns — never business fields.
+              -- `is_active` is intentionally NOT here so masters can expose it as a form field
+              -- (rendered as Active/Inactive via bool_true_label/bool_false_label on the column).
+              'id','row_id','tenant_id','entity_id','branch_id',
+              'created_at','updated_at','created_by','updated_by',
               'parent_id','status','record_number'
           )
         ORDER BY c.table_name, c.ordinal_position
@@ -400,6 +456,10 @@ async def list_tables(
             "save_button_position":   getattr(t, 'save_button_position', 'BOTTOM'),
             "order_index":      t.order_index,
             "form_type":        t.form_type if t.form_type else 'SINGLE',
+            # Kind is needed by the Form Designer list to filter Masters/Transactions/Reports.
+            "form_kind":        (getattr(t, 'form_kind', None) or 'TRANSACTION').upper(),
+            "source_type":      getattr(t, 'source_type', None) or 'LIBRARY',
+            "source_tables":    getattr(t, 'source_tables', None) or [],
             "lines_table_code": t.lines_table_code,
             "base_table_code":  t.base_table_code,
             "fixed_filters":    t.fixed_filters or {},
@@ -429,6 +489,23 @@ async def create_table(
     # Empty string → None so the form starts as "save only" (no workflow)
     if not data.get('workflow_code'):
         data['workflow_code'] = None
+
+    # MASTER kind: enforce the underlying table starts with 'master_' so masters are
+    # visually distinct from transaction tables (`form_*`) and lookups (`tb_*`).
+    # For LIBRARY source, the generator emits `master_<code>` (see engine.py) — we
+    # only need to validate here that the chosen source_table is master_-prefixed
+    # when the admin points at an existing physical table.
+    if (data.get('form_kind') or 'TRANSACTION').upper() == 'MASTER':
+        if (data.get('source_type') or 'LIBRARY').upper() == 'TABLE':
+            srcs = data.get('source_tables') or []
+            if not srcs:
+                raise HTTPException(400, "MASTER kind requires a source table when source_type is TABLE")
+            for s in srcs:
+                if not str(s).lower().startswith('master_'):
+                    raise HTTPException(
+                        400,
+                        f"Master forms must point at tables that start with 'master_'. Table '{s}' does not — rename it in DB Designer first."
+                    )
 
     table = CfgGenTable(**data)
     db.add(table)
@@ -547,6 +624,18 @@ async def update_table(
     user=Depends(get_current_user),
 ):
     t = await _get_table_or_404(table_code, db)
+    # MASTER kind: same source_table master_ guard as create.
+    if (payload.form_kind or 'TRANSACTION').upper() == 'MASTER':
+        if (payload.source_type or 'LIBRARY').upper() == 'TABLE':
+            srcs = payload.source_tables or []
+            if not srcs:
+                raise HTTPException(400, "MASTER kind requires a source table when source_type is TABLE")
+            for s in srcs:
+                if not str(s).lower().startswith('master_'):
+                    raise HTTPException(
+                        400,
+                        f"Master forms must point at tables that start with 'master_'. Table '{s}' does not — rename it in DB Designer first."
+                    )
     # workflow_code is managed exclusively by WorkflowDesigner — never let a
     # TableEditor save accidentally override it with a stale in-memory value.
     for k, v in payload.model_dump(exclude={"table_code", "workflow_code"}).items():
@@ -1145,6 +1234,8 @@ def _table_to_dict(t: CfgGenTable) -> dict:
         "section_config":    getattr(t, 'section_config',    None) or {},
         "link_columns":      getattr(t, 'link_columns',      None) or [],
         "batch_config":      getattr(t, 'batch_config',      None) or {},
+        "relation_config":   getattr(t, 'relation_config',   None) or {},
+        "line_entry_mode":   (getattr(t, 'line_entry_mode',   None) or 'MODAL').upper(),
         "child_collections": getattr(t, 'child_collections', None) or [],
         "list_row_density":  getattr(t, 'list_row_density',  'normal'),
         # Phase 3 & 4
@@ -1164,6 +1255,8 @@ def _table_to_dict(t: CfgGenTable) -> dict:
         "list_show_export":   bool(getattr(t, 'list_show_export', False)),
         "order_index":      t.order_index,
         "form_type":        t.form_type if t.form_type else 'SINGLE',
+        "form_kind":        (getattr(t, 'form_kind', None) or 'TRANSACTION').upper(),
+        "show_document_panel": bool(getattr(t, 'show_document_panel', True)),
         "lines_table_code": t.lines_table_code,
         "base_table_code":  t.base_table_code,
         "fixed_filters":    t.fixed_filters or {},
@@ -1223,6 +1316,8 @@ def _col_to_dict(c: CfgGenColumn) -> dict:
         "help_text":         c.help_text,
         "placeholder":       c.placeholder,
         "col_span":          c.col_span if c.col_span is not None else 1,
+        "pad_length":        getattr(c, 'pad_length', None) or 0,
+        "hide_empty_option": bool(getattr(c, 'hide_empty_option', False)),
         "order_index":       c.order_index,
         "code_snippet":      c.code_snippet,
         "is_multi_select":   c.is_multi_select if c.is_multi_select is not None else False,

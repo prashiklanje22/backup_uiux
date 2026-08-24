@@ -6,7 +6,7 @@ import {
   GitBranch, BarChart2, Plug, Database, Box,
   BookOpen, Layers, KeyRound, ShieldCheck, Wrench,
   PanelTop, FileText, List, Code2, Zap, Sparkles, ArrowLeft, FileCode2, ChevronLeft,
-  Building2, Hash, Rocket, Activity, HardDrive, Bell,
+  Building2, Hash, Rocket, Activity, HardDrive, Bell, Lock, ScrollText,
 } from 'lucide-react'
 
 const NAV_SECTIONS = [
@@ -27,12 +27,12 @@ const NAV_SECTIONS = [
     label: 'Access',
     items: [
       { to: '/admin/access', end: false, icon: KeyRound, label: 'Access Control', color: '#ef4444', toolCode: 'ACCESS_CONTROL' },
+      { to: '/admin/security', end: false, icon: Lock, label: 'Security', color: '#0ea5e9' },
     ],
   },
   {
     label: 'Design',
     items: [
-      { to: '/admin/masters',        end: false, icon: Database,    label: 'Master Data',      color: '#10b981', toolCode: 'MASTER_DATA'      },
       { to: '/admin/field-library',  end: false, icon: BookOpen,    label: 'Field Library',    color: '#f59e0b', toolCode: 'FIELD_LIBRARY'    },
       { to: '/admin/db-designer',    end: false, icon: HardDrive,   label: 'DB Designer',      color: '#10b981', toolCode: 'DB_DESIGNER'      },
       { to: '/admin/table-designer', end: false, icon: Table2,      label: 'Form Designer',    color: '#3b82f6', toolCode: 'TABLE_DESIGNER'   },
@@ -60,6 +60,7 @@ const NAV_SECTIONS = [
       { to: '/admin/dev-tools',    end: false, icon: Wrench,    label: 'Dev Tools',        color: '#64748b', toolCode: 'DEV_TOOLS'        },
       { to: '/admin/deploy',       end: false, icon: Rocket,    label: 'Deploy',           color: '#6366f1', toolCode: 'DEPLOY'           },
       { to: '/admin/audit-trail',    end: false, icon: Activity,  label: 'Audit Trail',    color: '#8b5cf6', toolCode: 'AUDIT_TRAIL'    },
+      { to: '/admin/audit-activity', end: false, icon: ScrollText, label: 'Audit Activity', color: '#14b8a6', toolCode: 'AUDIT_TRAIL'   },
       { to: '/admin/notifications',  end: false, icon: Bell,      label: 'Notifications',  color: '#6366f1'                                  },
       { to: '/admin/esign',          end: false, icon: ShieldCheck, label: 'E-Signing',    color: '#e11d48'                                  },
     ],

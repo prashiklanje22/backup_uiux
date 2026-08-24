@@ -141,13 +141,17 @@ async def list_records(
             M.{{ col.column_code }}.ilike(_q_pat),
 {% endfor %}
         ))
-    # Scope filter — strict: each scope sees only its own data; SUPER sees all
+    # Scope filter — strict: each scope sees only its own data; SUPER sees all.
+    # MASTER-kind forms are global reference data — never scope-filtered, so admins
+    # can see the seed rows (which have NULL tenant/entity/branch by design).
+{% if table.form_kind != 'MASTER' %}
     if hasattr(M, 'branch_id') and user.user_scope == "BRANCH" and user.branch_id is not None:
-        query = query.where(M.branch_id == user.branch_id)
+        query = query.where(or_(M.branch_id == user.branch_id, M.branch_id.is_(None)))
         if hasattr(M, 'entity_id') and user.entity_id is not None:
-            query = query.where(M.entity_id == user.entity_id)
+            query = query.where(or_(M.entity_id == user.entity_id, M.entity_id.is_(None)))
     elif hasattr(M, 'entity_id') and user.user_scope == "ENTITY" and user.entity_id is not None:
-        query = query.where(M.entity_id == user.entity_id)
+        query = query.where(or_(M.entity_id == user.entity_id, M.entity_id.is_(None)))
+{% endif %}
 {% if has_head_id_col %}
     if head_id is not None:
         query = query.where(M.head_id == head_id)
@@ -441,10 +445,14 @@ async def create_record(
     from app.core.rule_engine import run_form_rules as _run_rules
     await _run_rules("{{ table.table_code }}", "after_create", db, record)
     # Search index outbox — one row per record, drained by the LISTEN worker.
-    # Insert is a no-op if the outbox table doesn't exist (search feature off).
-    await db.execute(_text(
-        "INSERT INTO gfp_search_outbox (form_code, record_id, op) VALUES (:fc, :rid, 'upsert')"
-    ), {"fc": "{{ table.table_code }}", "rid": record.id})
+    # Best-effort like audit logging: never let a missing/broken outbox table
+    # (e.g. SEARCH feature not migrated on this deployment) fail the save.
+    try:
+        await db.execute(_text(
+            "INSERT INTO gfp_search_outbox (form_code, record_id, op) VALUES (:fc, :rid, 'upsert')"
+        ), {"fc": "{{ table.table_code }}", "rid": record.id})
+    except Exception:
+        await db.rollback()
     await db.commit()
     return _to_dict(record)
 
@@ -472,6 +480,30 @@ async def update_record(
     record = result.scalar_one_or_none()
     if not record:
         raise HTTPException(status_code=404, detail="Record not found")
+
+    # ── Hold-Edit-Until-Approve ────────────────────────────────────────────────
+    # If the row is currently locked by workflow (CfgWorkflowStage.lock_on_entry),
+    # do NOT mutate the row. Stage the payload into pending_edits for approval.
+    # Superusers bypass so ops can still hot-fix. See HANDOFF.md §3.
+    if getattr(record, "is_locked", False) and not getattr(user, "is_superuser", False):
+        import json as _json_pe
+        from sqlalchemy import text as _text_pe
+        _changes = {
+            k: v for k, v in payload.model_dump(exclude_none=True).items()
+            if k not in _PROTECTED_FIELDS and k != "status"
+        }
+        await db.execute(_text_pe("""
+            INSERT INTO pending_edits (table_code, record_id, user_id, changes_json, status)
+            VALUES (:t, :r, :u, :c, 'PENDING')
+        """), {"t": "{{ table.table_code }}", "r": record_id, "u": user.id,
+               "c": _json_pe.dumps(_changes)})
+        await db.commit()
+        return {
+            "id": record_id, "pending": True,
+            "message": "Record is locked pending approval. Your edit has been staged and will apply on approval.",
+            "staged_fields": list(_changes.keys()),
+        }
+
 {% if src_has_status %}
     from app.models.config_models import CfgGenTable as _CGT
     _tbl = (await db.execute(select(_CGT).where(_CGT.table_code == "{{ table.table_code }}"))).scalar_one_or_none()
@@ -504,6 +536,7 @@ async def update_record(
         if _ec in data and data[_ec] is not None:
             data[_ec] = _encrypt(str(data[_ec]))
 {% endif %}
+    _old_dict = {}
 {% if is_table_source %}
     for _tbl_name, _TblModel in _all_models().items():
         _tbl_cols = _SOURCE_COL_MAP[_tbl_name]
@@ -512,6 +545,9 @@ async def update_record(
         _where = (getattr(_TblModel, _fk) == record_id) if _fk else (_TblModel.id == record_id)
         _tbl_rec = (await db.execute(select(_TblModel).where(_where))).scalar_one_or_none()
         if _tbl_rec:
+            for k in _tbl_cols:
+                if hasattr(_tbl_rec, k):
+                    _old_dict[k] = getattr(_tbl_rec, k)
             for k, v in _tbl_data.items():
                 if hasattr(_tbl_rec, k):
                     setattr(_tbl_rec, k, v)
@@ -522,6 +558,9 @@ async def update_record(
         await db.rollback()
         raise HTTPException(status_code=422, detail=f"Data integrity error: {str(e.orig)[:200]}")
 {% else %}
+    for k in data.keys():
+        if hasattr(record, k):
+            _old_dict[k] = getattr(record, k)
     try:
         for k, v in data.items():
             if hasattr(record, k):          # only set columns that exist on the model
@@ -534,12 +573,18 @@ async def update_record(
 {% endif %}
     from app.core.hook_registry import run_hooks as _run_hooks
     await _run_hooks("{{ table.table_code }}", "after_update", db, record)
-    from app.services.audit_service import log_audit as _la; await _la(db, "{{ table.table_code }}", record.id, "UPDATE", user)
+    from app.services.audit_service import diff_records as _diff_records, log_audit as _la
+    _audit_changes = _diff_records(_old_dict, data)
+    await _la(db, "{{ table.table_code }}", record.id, "UPDATE", user, changes=_audit_changes)
     from app.core.rule_engine import run_form_rules as _run_rules
     await _run_rules("{{ table.table_code }}", "after_update", db, record)
-    await db.execute(_text(
-        "INSERT INTO gfp_search_outbox (form_code, record_id, op) VALUES (:fc, :rid, 'upsert')"
-    ), {"fc": "{{ table.table_code }}", "rid": record.id})
+    # Search index outbox — best-effort, mirrors the create-path guard above.
+    try:
+        await db.execute(_text(
+            "INSERT INTO gfp_search_outbox (form_code, record_id, op) VALUES (:fc, :rid, 'upsert')"
+        ), {"fc": "{{ table.table_code }}", "rid": record.id})
+    except Exception:
+        await db.rollback()
     await db.commit()
     return _to_dict(record)
 
@@ -570,10 +615,16 @@ async def delete_record(
     from app.services.audit_service import log_audit as _la; await _la(db, "{{ table.table_code }}", record.id, "DELETE", user)
     _rid = record.id
     await db.delete(record)
-    await db.execute(_text(
-        "INSERT INTO gfp_search_outbox (form_code, record_id, op) VALUES (:fc, :rid, 'delete')"
-    ), {"fc": "{{ table.table_code }}", "rid": _rid})
     await db.commit()
+    # Search index outbox — best-effort, run only after the delete is durably
+    # committed so a missing/broken outbox table can never undo the delete.
+    try:
+        await db.execute(_text(
+            "INSERT INTO gfp_search_outbox (form_code, record_id, op) VALUES (:fc, :rid, 'delete')"
+        ), {"fc": "{{ table.table_code }}", "rid": _rid})
+        await db.commit()
+    except Exception:
+        await db.rollback()
 
 
 async def _get_workflow_transitions(db: AsyncSession, workflow_code: str, from_status: str):
@@ -898,7 +949,11 @@ async def bg_create_line(
 ):
     M = _model()
     cols = M.__table__.columns.keys()
-    data = {k: v for k, v in payload.items() if k in cols}
+    # Never trust the client for server-managed columns — including these here
+    # is how `created_at` used to arrive as an ISO string and crash asyncpg's
+    # timestamp encoder. _stamp_sys sets them freshly below.
+    _SERVER_MANAGED = {'id', 'created_at', 'updated_at', 'created_by', 'updated_by'}
+    data = {k: v for k, v in payload.items() if k in cols and k not in _SERVER_MANAGED}
     data["parent_id"] = head_id
     data.setdefault("status", "DRAFT")
     _bg_stamp_scope(data, user)
@@ -989,17 +1044,26 @@ async def bg_seed_from_source(
             raise HTTPException(400, f"Head field '{m.get('head_field')}' is empty — fill it before loading lines")
         conds.append(f'"{m["source_col"]}" = :p{i}')
         params[f"p{i}"] = hv
-    scope = (_LS.get("source_scope") or "LINES").upper()
-    if scope == "LINES":
-        conds.append("parent_id IS NOT NULL")
-    elif scope == "HEADS":
-        conds.append("parent_id IS NULL")
+    _src_type = (_LS.get("source_type") or "FORM").upper()
+    # FORM sources are cfg_gen_tables (head+lines in one physical table with parent_id);
+    # TABLE sources are raw physical tables that don't have a parent_id column.
+    if _src_type == "FORM":
+        scope = (_LS.get("source_scope") or "LINES").upper()
+        if scope == "LINES":
+            conds.append("parent_id IS NOT NULL")
+        elif scope == "HEADS":
+            conds.append("parent_id IS NULL")
     if _LS.get("source_filter"):
         conds.append("(" + _LS["source_filter"] + ")")
     where = " AND ".join(conds) if conds else "TRUE"
     src_rows = (await db.execute(_text(f"SELECT * FROM {_LS_TABLE} WHERE {where}"), params)).mappings().all()
 
-    seed_map = _LS.get("seed_columns", {})              # {source_col: target_col}
+    # seed_columns may be persisted as {source_col: target_col} or as a list of {source_col, target_col}
+    _seed_raw = _LS.get("seed_columns") or {}
+    if isinstance(_seed_raw, list):
+        seed_map = {r.get("source_col"): r.get("target_col") for r in _seed_raw if r.get("source_col") and r.get("target_col")}
+    else:
+        seed_map = _seed_raw                            # {source_col: target_col}
     dedup = [t for t in seed_map.values() if t in cols]
     existing = set()
     if dedup:
@@ -1066,6 +1130,174 @@ async def bg_bulk_delete(
         await db.execute(_del(M).where(M.parent_id == head_id, M.id.in_(payload.ids)))
         await db.commit()
     return {"deleted": len(payload.ids)}
+{% endif %}
+
+
+{# ── RELATION form type — hierarchy + shuttle-at-leaf endpoints ──────────── #}
+{% if table.form_type == 'RELATION' and relation_levels %}
+# Loaded via json.loads so JSON literals (true/false/null) stay valid Python.
+import json as _json_rel
+_REL_LEVELS = _json_rel.loads({{ relation_levels | tojson | tojson }})
+_REL_LEVEL_KEYS = [L["key"] for L in _REL_LEVELS]
+
+
+@router.get("/tree")
+async def rel_tree(
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """Return every row as a nested tree grouped by level order. Cheap for
+    typical relation sizes (up to a few thousand rows); paginate if needed."""
+    M = _model()
+    q = select(M)
+    if hasattr(M, 'is_active'):
+        q = q.where(or_(M.is_active == True, M.is_active.is_(None)))
+    rows = (await db.execute(q.order_by(M.id))).scalars().all()
+    return {"rows": [_to_dict(r) for r in rows], "levels": _REL_LEVEL_KEYS}
+
+
+import re as _re
+def _safe_ident_rel(name):
+    return bool(name) and _re.match(r'^[A-Za-z_][A-Za-z0-9_]*$', str(name)) is not None
+
+
+@router.get("/lookup/{level_key}")
+async def rel_lookup(
+    level_key: str,
+    parent_val: Optional[int] = Query(None),
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """Picker options for the given level.
+
+    Cascade modes (per level config):
+      NONE      → return every row in the source master.
+      DIRECT    → filter by cascade_col = parent_val on the source master itself.
+      JUNCTION  → source ids restricted to those appearing in the junction table
+                  where cascade_junction_parent_col = parent_val (many-to-many).
+    """
+    lvl = next((L for L in _REL_LEVELS if L["key"] == level_key), None)
+    if not lvl:
+        raise HTTPException(404, f"Unknown level '{level_key}'")
+    src = lvl.get("source_ref")
+    if not src or not _safe_ident_rel(src):
+        raise HTTPException(400, f"Level '{level_key}' has no valid source configured")
+
+    mode = (lvl.get("cascade_mode") or "NONE").upper()
+    where_clause = "COALESCE(is_active, TRUE) = TRUE"
+    params: dict = {}
+
+    if mode == "DIRECT" and parent_val is not None:
+        col = lvl.get("cascade_col")
+        if not _safe_ident_rel(col):
+            raise HTTPException(400, f"Level '{level_key}' cascade_col is invalid")
+        where_clause += f' AND "{col}" = :pv'
+        params["pv"] = parent_val
+
+    elif mode == "JUNCTION" and parent_val is not None:
+        jt = lvl.get("cascade_junction")
+        pcol = lvl.get("cascade_junction_parent_col")
+        ccol = lvl.get("cascade_junction_child_col")
+        if not (_safe_ident_rel(jt) and _safe_ident_rel(pcol) and _safe_ident_rel(ccol)):
+            raise HTTPException(400, f"Level '{level_key}' junction config is invalid")
+        where_clause += (f' AND id IN (SELECT "{ccol}" FROM "{jt}" '
+                         f'WHERE "{pcol}" = :pv AND COALESCE(is_active, TRUE) = TRUE)')
+        params["pv"] = parent_val
+
+    # Resolve which columns to project as code/name from the level's `display` config.
+    # Falls back to whatever the source actually exposes: code/name → dept_code/dept_name → id.
+    display_cols = [c.strip() for c in str(lvl.get("display") or "").split(",") if c.strip()]
+    src_cols_rows = (await db.execute(_text(
+        "SELECT column_name FROM information_schema.columns "
+        "WHERE table_schema='public' AND table_name = :t"
+    ), {"t": src})).all()
+    src_cols = {r[0] for r in src_cols_rows}
+    def _pick(candidates):
+        for c in candidates:
+            if c in src_cols and _safe_ident_rel(c): return c
+        return None
+    code_col = _pick([*(display_cols[:1] or []), 'code', 'dept_code', 'office_code', 'year_code'])
+    name_col = _pick([*(display_cols[1:2] or []), 'name', 'dept_name', 'office_name', 'year_name',
+                      'scheme_name', 'description'])
+
+    # ORDER BY only real columns — masters differ in what they expose.
+    order_parts = [f'"{c}"' for c in (code_col, name_col) if c]
+    order_sql = ', '.join(order_parts) if order_parts else 'id'
+    rows = (await db.execute(_text(f'SELECT * FROM "{src}" WHERE {where_clause} ORDER BY {order_sql}'), params)).mappings().all()
+    return [{
+        "id":   r.get("id"),
+        "code": (r.get(code_col) if code_col else None) or str(r.get("id") or ''),
+        "name":  r.get(name_col) if name_col else None,
+    } for r in rows]
+
+
+class _RelSaveIn(BaseModel):
+    values:      dict = {}         # {level_key: id} for levels 1..N-1
+    leaf_values: list = []         # array of ids for the last level (multi=true), or single-item array
+
+
+@router.post("/relate", status_code=201)
+async def rel_save(
+    payload: _RelSaveIn,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    """Save one row per leaf value. Skips duplicates that already exist."""
+    if not _REL_LEVELS or len(_REL_LEVEL_KEYS) < 1:
+        raise HTTPException(400, "Relation levels not configured")
+    parent_keys = _REL_LEVEL_KEYS[:-1]
+    leaf_key    = _REL_LEVEL_KEYS[-1]
+    # Validate parent values
+    for pk in parent_keys:
+        if payload.values.get(pk) in (None, ""):
+            raise HTTPException(400, f"Missing value for level '{pk}'")
+    leaves = [v for v in (payload.leaf_values or []) if v not in (None, "")]
+    if not leaves:
+        raise HTTPException(400, f"Provide at least one value for '{leaf_key}'")
+
+    M = _model()
+    cols = M.__table__.columns.keys()
+    # Existing tuples so we skip duplicates
+    where_parents = " AND ".join([f'"{pk}" = :{pk}' for pk in parent_keys]) or "TRUE"
+    existing = set()
+    if parent_keys:
+        rows = (await db.execute(_text(f'SELECT "{leaf_key}" FROM {{ table.db_table_name }} WHERE {where_parents}'),
+                                  {pk: payload.values[pk] for pk in parent_keys})).all()
+        existing = {r[0] for r in rows}
+    created, skipped = 0, 0
+    for leaf in leaves:
+        if leaf in existing:
+            skipped += 1
+            continue
+        data = {pk: payload.values[pk] for pk in parent_keys if pk in cols}
+        if leaf_key in cols:
+            data[leaf_key] = leaf
+        data.setdefault('is_active', True)
+        if 'tenant_id' in cols and user.tenant_id is not None: data['tenant_id'] = user.tenant_id
+        if 'entity_id' in cols and user.entity_id is not None: data['entity_id'] = user.entity_id
+        if 'branch_id' in cols and user.branch_id is not None: data['branch_id'] = user.branch_id
+        if 'created_by' in cols: data['created_by'] = user.id
+        if 'updated_by' in cols: data['updated_by'] = user.id
+        db.add(M(**data))
+        created += 1
+    try:
+        await db.commit()
+    except IntegrityError as e:
+        await db.rollback()
+        raise HTTPException(422, f"Save failed: {str(e.orig)[:200]}")
+    return {"created": created, "skipped_duplicate": skipped}
+
+
+@router.delete("/relate/{row_id}", status_code=204)
+async def rel_delete_one(
+    row_id: int,
+    db: AsyncSession = Depends(get_db),
+    user=Depends(get_current_user),
+):
+    from sqlalchemy import delete as _del
+    M = _model()
+    await db.execute(_del(M).where(M.id == row_id))
+    await db.commit()
 {% endif %}
 
 

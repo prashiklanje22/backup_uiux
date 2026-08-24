@@ -55,6 +55,8 @@ export interface FieldRendererProps {
   fieldConfigs?: any
   labelPosition?: string
   icon?: any
+  highlighted?: boolean
+  highlightInfo?: { old?: any; new?: any }
 }
 
 export default function FieldRenderer({
@@ -72,6 +74,8 @@ export default function FieldRenderer({
   fieldConfigs = {},
   labelPosition = 'top',
   icon = null,
+  highlighted = false,
+  highlightInfo = undefined,
 }: FieldRendererProps) {
   const { user } = (useAuth() || {}) as any
   // Resolve label / section to the current locale up-front. Labels are stored
@@ -109,8 +113,9 @@ export default function FieldRenderer({
     ? applyDisplayMask(value, privacyMode, config.dataMaskVisible, config.dataMaskChar)
     : (maskPat ? maskDisplay(value) : (value ?? ''))
 
-  // ── MASTER reference → searchable dropdown ────────────────────────────────
-  if (refType === 'MASTER' && refTarget) {
+  const renderContent = () => {
+    // ── MASTER reference → searchable dropdown ────────────────────────────────
+    if (refType === 'MASTER' && refTarget) {
     // Compute cascade filter URL if this field is a CASCADE_FILTER target
     const cascadeRule = cascadeRules.find(
       r => r.action === 'CASCADE_FILTER' && r.target_column === config.code
@@ -400,6 +405,7 @@ export default function FieldRenderer({
           value={value}
           onChange={onChange}
           fetchUrl={fetchUrl}
+          resolveUrl={`/lookups/${lookup_code}/resolve`}
           placeholder={`Select ${config.label}…`}
           disabled={disabled}
           onSelectFull={hasLov ? (item) => onLovSelect?.(config.code, item) : undefined}
@@ -497,7 +503,7 @@ export default function FieldRenderer({
           disabled={disabled}
           className="input"
         >
-          <option value="">— Select {config.label} —</option>
+          {!config.hideEmptyOption && <option value="">— Select {config.label} —</option>}
           {staticOptions.map(opt => (
             <option key={opt.value} value={opt.value}>{opt.label}</option>
           ))}
@@ -642,6 +648,42 @@ export default function FieldRenderer({
 
   // ── BOOLEAN ───────────────────────────────────────────────────────────────
   if (dataType === 'BOOLEAN') {
+    // Admin can pick the input style via ui_widget on the column:
+    //   SELECT / DROPDOWN  → labelled dropdown (uses bool_true_label / bool_false_label)
+    //   TOGGLE             → handled earlier as effectiveWidget = 'TOGGLE'
+    //   (default)          → checkbox
+    const _boolWidget = (uiWidget || '').toUpperCase()
+    const _tLabel = config.boolTrueLabel  || 'Yes'
+    const _fLabel = config.boolFalseLabel || 'No'
+    if (_boolWidget === 'SELECT' || _boolWidget === 'DROPDOWN') {
+      // Coerce a range of truthy/falsy shapes to real booleans:
+      //   true | "true" | 1 | "1"  → true
+      //   false | "false" | 0 | "0" → false
+      // This matters because cfg.default_value is stored as a string ("true"),
+      // and edit-mode payloads occasionally return "t"/"f" from Postgres too.
+      const _vb =
+        value === true  || value === 'true'  || value === 't' || value === '1' || value === 1 ? true  :
+        value === false || value === 'false' || value === 'f' || value === '0' || value === 0 ? false : null
+      const _sv = _vb === true ? '1' : _vb === false ? '0' : ''
+      const _hideEmpty = !!config.hideEmptyOption
+      return (
+        <FieldWrap config={config} error={error} labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
+          <select
+            className="input"
+            value={_sv}
+            disabled={disabled}
+            onChange={e => {
+              const v = e.target.value
+              onChange(v === '' ? null : v === '1')
+            }}
+          >
+            {!_hideEmpty && <option value="">— Select —</option>}
+            <option value="1">{_tLabel}</option>
+            <option value="0">{_fLabel}</option>
+          </select>
+        </FieldWrap>
+      )
+    }
     return (
       <FieldWrap config={config} error={error} inline labelPosition={labelPosition} iconEl={icon} disabled={disabled}>
         <input
@@ -707,20 +749,44 @@ export default function FieldRenderer({
   }
 
   // ── Default: text input ───────────────────────────────────────────────────
-  return (
-    <FieldWrap config={config} error={error} disabled={disabled}>
-      <input
-        type="text"
-        value={textValue}
-        onChange={e => onChange(applyInput(e.target.value))}
-        readOnly={showMasked}
-        disabled={disabled}
-        className="input"
-        placeholder={maskPat ? (config.maskPlaceholder || config.label) : config.label}
-        style={caseStyle}
-      />
-    </FieldWrap>
-  )
+    return (
+      <FieldWrap config={config} error={error} disabled={disabled}>
+        <input
+          type="text"
+          value={textValue}
+          onChange={e => onChange(applyInput(e.target.value))}
+          readOnly={showMasked}
+          disabled={disabled}
+          className="input"
+          placeholder={maskPat ? (config.maskPlaceholder || config.label) : config.label}
+          style={caseStyle}
+        />
+      </FieldWrap>
+    )
+  }
+
+  const content = renderContent()
+
+  if (highlighted) {
+    return (
+      <div className="relative rounded-xl p-3 bg-amber-50/70 border-2 border-amber-400 ring-4 ring-amber-200/50 shadow-sm transition-all duration-300">
+        {highlightInfo && (
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-900 bg-amber-200/80 border border-amber-300 px-2 py-0.5 rounded-md mb-2 w-fit">
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-600 animate-pulse" />
+            <span>Changed:</span>
+            {highlightInfo.old !== undefined && (
+              <span className="line-through text-slate-500 font-normal">{String(highlightInfo.old ?? '—')}</span>
+            )}
+            <span className="text-amber-700">→</span>
+            <span className="font-bold text-amber-950">{String(highlightInfo.new ?? '—')}</span>
+          </div>
+        )}
+        {content}
+      </div>
+    )
+  }
+
+  return content
 }
 
 // ─── Label + help + error wrapper ────────────────────────────────────────────

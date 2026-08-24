@@ -26,6 +26,9 @@ const DEFAULT_PALETTE = { bar: 'bg-slate-400', badge: 'bg-slate-50 text-slate-60
 
 function getPalette(code) { return MODULE_PALETTE[code?.toUpperCase()] || DEFAULT_PALETTE }
 
+// Core masters that predate the master_ prefix — treated as MASTER kind everywhere.
+const CORE_MASTERS_LIST = new Set(['financial_years','departments','offices','countries','states','cities','t_codes','master_t_codes'])
+
 // ─── Searchable Module Dropdown ────────────────────────────────────────────────
 function ModuleSelect({ modules, value, onChange, error }) {
   const [open, setOpen] = useState(false)
@@ -126,16 +129,21 @@ const MODAL_FORM_TYPES = [
   { val: 'SHUTTLE',     emoji: '↔️', label: 'Shuttle Form',              desc: 'Dual list-box transfer' },
   { val: 'FILTER_GRID', emoji: '🔍', label: 'Grid Form',                 desc: 'Tabular list / search view' },
   { val: 'BATCH_GRID',  emoji: '🧾', label: 'Batch + Lines Grid',        desc: 'One batch (head) + many lines in a single table' },
+  { val: 'RELATION',    emoji: '🌳', label: 'Relation Entry',            desc: 'Hierarchy of up to 5 levels + shuttle at the leaf' },
 ]
 
 function NewFormModal({ modules, presetModule, onClose, onNext, creating = false }) {
   const [step, setStep]       = useState(1)
+  // Step 1 is now split into 3 sub-steps: 1=Kind → 2=Form Type → 3=Details.
+  // Existing Step 2 (Source Tables) and Step 3 (Workflow) unchanged.
+  const [setupSubStep, setSetupSubStep] = useState<1 | 2 | 3>(1)
   const [selCols, setSelCols] = useState<any>({}) // { [table_name]: string[] }
   const [batchMap, setBatchMap] = useState<any>({}) // BATCH_GRID: { [colName]: { side:'HEAD'|'LINE', section:'', filter:bool } }
   const [batchShowHead, setBatchShowHead] = useState(false) // BATCH_GRID: show head summary on line entry
   const [tableSearch, setTableSearch] = useState('') // Step-2 source-table filter
   const [form, setForm] = useState<any>({
     form_type:     'SINGLE',
+    form_kind:     'TRANSACTION',           // MASTER | TRANSACTION | REPORT
     source_type:   'TABLE',
     source_tables: [],
     table_code:    '',
@@ -144,6 +152,7 @@ function NewFormModal({ modules, presetModule, onClose, onNext, creating = false
     module_code:   presetModule || '',
     workflow_code: '',
     active_stages: [],
+    show_document_panel: true,              // MASTER kind will flip this to false below
   })
   const [errors, setErrors] = useState<any>({})
 
@@ -191,16 +200,28 @@ function NewFormModal({ modules, presetModule, onClose, onNext, creating = false
     staleTime: 30_000,
   })
 
+  // Core masters that stay on their pre-master_ names (backend also treats these as masters).
+  const CORE_MASTERS = new Set([
+    'financial_years','departments','offices','countries','states','cities','t_codes','master_t_codes',
+  ])
   const moduleFilteredTables = useMemo<any>(() => {
-    if (!form.module_code || !allSourceTables.length) return allSourceTables
+    // Kind-first filter: Master forms only see master_/core tables; other kinds only see tb_ tables.
+    const kindFiltered = allSourceTables.filter((t: any) => {
+      const n = String(t.table_name || '').toLowerCase()
+      if (form.form_kind === 'MASTER') return n.startsWith('master_') || CORE_MASTERS.has(n)
+      return n.startsWith('tb_')
+    })
+    if (!form.module_code || !kindFiltered.length) return kindFiltered
+    // Masters aren't module-scoped by naming convention, so skip the module prefix filter for them.
+    if (form.form_kind === 'MASTER') return kindFiltered
     const prefix   = `tb_${form.module_code.toLowerCase()}_`
     const exact    = `tb_${form.module_code.toLowerCase()}`
-    const filtered = allSourceTables.filter(t =>
+    const filtered = kindFiltered.filter((t: any) =>
       t.table_name.toLowerCase().startsWith(prefix) ||
       t.table_name.toLowerCase() === exact
     )
-    return filtered.length > 0 ? filtered : allSourceTables
-  }, [allSourceTables, form.module_code])
+    return filtered.length > 0 ? filtered : kindFiltered
+  }, [allSourceTables, form.module_code, form.form_kind])
 
   const visibleTables = useMemo<any>(() => {
     const q = tableSearch.trim().toLowerCase()
@@ -225,6 +246,18 @@ function NewFormModal({ modules, presetModule, onClose, onNext, creating = false
 
   const handleNext = () => {
     if (step === 1) {
+      // Walk sub-steps first: Kind → Form Type → Details.
+      if (setupSubStep === 1) {
+        if (!form.form_kind) return setErrors({ form_kind: 'Pick a kind to continue' })
+        setSetupSubStep(2)
+        return
+      }
+      if (setupSubStep === 2) {
+        if (!form.form_type) return setErrors({ form_type: 'Pick a form type to continue' })
+        setSetupSubStep(3)
+        return
+      }
+      // Sub-step 3 → validate the full form, then advance to the outer step.
       if (!validate()) return
       setStep(form.source_type === 'TABLE' ? 2 : 3)
       return
@@ -594,14 +627,79 @@ function NewFormModal({ modules, presetModule, onClose, onNext, creating = false
 
           ) : (
 
-            /* ── Step 1: Form setup ─────────────────────────────── */
+            /* ── Step 1: Form setup — internal 3 sub-panels (no extra indicator) ── */
             <div className="space-y-5">
 
-              {/* Form Type */}
+              {/* Kind — Master vs Transaction vs Report; drives table naming (master_*)
+                  and the sidebar grouping (Masters / Transactions / Reports). */}
+              {setupSubStep === 1 && (
               <div>
-                <label className="label mb-2">Form Type <span className="text-red-500">*</span></label>
+                <label className="label mb-2">Kind <span className="text-red-500">*</span></label>
                 <div className="grid grid-cols-3 gap-3">
-                  {MODAL_FORM_TYPES.map(opt => {
+                  {[
+                    { val: 'MASTER',      emoji: '📚', label: 'Master',      desc: 'Reference data — points to a master_ table' },
+                    { val: 'TRANSACTION', emoji: '💼', label: 'Transaction', desc: 'Business record with workflow' },
+                    { val: 'REPORT',      emoji: '📈', label: 'Report',      desc: 'Read-only view over data' },
+                  ].map((opt: any) => {
+                    const active = form.form_kind === opt.val
+                    return (
+                      <button
+                        key={opt.val}
+                        type="button"
+                        onClick={() => {
+                          set('form_kind', opt.val)
+                          // MASTER kinds default to no document panel — admin can flip
+                          // this on later in the Form Designer.
+                          if (opt.val === 'MASTER') {
+                            set('show_document_panel', false)
+                            // Masters only have one form type — the SINGLE (Master Form) layout.
+                            set('form_type', 'SINGLE')
+                          } else {
+                            set('show_document_panel', true)
+                          }
+                          // Reset the picked source table when Kind flips so the user
+                          // doesn't accidentally point a Master at a tb_ table.
+                          set('source_tables', [])
+                        }}
+                        className={`relative flex flex-col items-center gap-2 px-2 py-3 rounded-2xl border-2 text-center transition-all ${
+                          active
+                            ? 'border-indigo-400 bg-indigo-50/60 shadow-sm'
+                            : 'border-slate-200 bg-white hover:border-indigo-200 hover:shadow-sm'
+                        }`}
+                      >
+                        {active && (
+                          <div className="absolute top-2 right-2 w-4 h-4 rounded-full bg-indigo-400 flex items-center justify-center">
+                            <Check className="h-2.5 w-2.5 text-white" />
+                          </div>
+                        )}
+                        <span className="text-2xl leading-none">{opt.emoji}</span>
+                        <div>
+                          <p className={`text-[11px] font-bold leading-snug ${active ? 'text-slate-900' : 'text-slate-700'}`}>{opt.label}</p>
+                          <p className="text-[10px] text-slate-400 mt-0.5 leading-relaxed">{opt.desc}</p>
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              )}
+
+              {/* Form Type — MASTER kind is locked to the Master Form (SINGLE) layout. */}
+              {setupSubStep === 2 && (
+              <div>
+                <label className="label mb-2">
+                  Form Type <span className="text-red-500">*</span>
+                  {form.form_kind === 'MASTER' && (
+                    <span className="ml-2 text-[10px] font-normal text-indigo-600 normal-case">
+                      Master kind only supports the Master Form layout
+                    </span>
+                  )}
+                </label>
+                <div className="grid grid-cols-3 gap-3">
+                  {MODAL_FORM_TYPES
+                    .filter(opt => form.form_kind !== 'MASTER' || opt.val === 'SINGLE')
+                    .map(opt => {
                     const active = form.form_type === opt.val
                     return (
                       <button
@@ -630,7 +728,10 @@ function NewFormModal({ modules, presetModule, onClose, onNext, creating = false
                 </div>
               </div>
 
+              )}
+
               {/* Fields */}
+              {setupSubStep === 3 && (<>
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="label">Form Code <span className="text-red-500">*</span></label>
@@ -699,6 +800,7 @@ function NewFormModal({ modules, presetModule, onClose, onNext, creating = false
                   </button>
                 </div>
               </div>
+              </>)}
 
             </div>
           )}
@@ -711,12 +813,13 @@ function NewFormModal({ modules, presetModule, onClose, onNext, creating = false
             onClick={
               step === 3 ? () => setStep(form.source_type === 'TABLE' ? 2 : 1)
               : step === 2 ? () => setStep(1)
+              : step === 1 && setupSubStep > 1 ? () => setSetupSubStep((setupSubStep - 1) as 1|2|3)
               : onClose
             }
             disabled={creating}
             className="px-4 py-2 text-sm font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
-            {step === 1 ? 'Cancel' : '← Back'}
+            {step === 1 && setupSubStep === 1 ? 'Cancel' : '← Back'}
           </button>
           <button
             type="button"
@@ -815,6 +918,21 @@ function ModuleSection({ module, tables, collapsed, onToggle, onNavigate, onGene
                     <div>
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <p className="text-sm font-medium text-slate-800">{t.display_name}</p>
+                        {(() => {
+                          const _kind = String(t.form_kind || '').toUpperCase()
+                              || ((t.source_tables || [])[0]?.startsWith?.('master_') || CORE_MASTERS_LIST.has((t.source_tables || [])[0]) ? 'MASTER' : 'TRANSACTION')
+                          if (_kind === 'MASTER') return (
+                            <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+                              📚 Master
+                            </span>
+                          )
+                          if (_kind === 'REPORT') return (
+                            <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200">
+                              📈 Report
+                            </span>
+                          )
+                          return null
+                        })()}
                         {t.form_type === 'HEAD_LINES' && (
                           <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200">
                             <Layers className="h-2.5 w-2.5" /> H+L
@@ -947,6 +1065,7 @@ export default function TableList() {
   const [genResult,  setGenResult]        = useState<any>(null)
   const [sqlPreview, setSqlPreview]       = useState<any>(null)
   const [activeModule, setActiveModule]   = useState('ALL')
+  const [kindFilter, setKindFilter]       = useState<'ALL' | 'MASTER' | 'TRANSACTION' | 'REPORT'>('ALL')
   const [collapsed,  setCollapsed]        = useState<any>({})
   const [showNewModal, setShowNewModal]   = useState(false)
   const [newModalPreset, setNewModalPreset] = useState('')
@@ -959,6 +1078,12 @@ export default function TableList() {
     try {
       const saved = await adminApi.createTable(formData)
       qc.invalidateQueries({ queryKey: ['admin-tables'] })
+      // A newly-created MASTER form must show up in the Field Library + Column Editor
+      // reference-target pickers on the next open — bust the downstream caches now.
+      if (String(formData.form_kind || '').toUpperCase() === 'MASTER') {
+        qc.invalidateQueries({ queryKey: ['master-tables'] })
+      }
+      qc.invalidateQueries({ queryKey: ['source-tables'] })
 
       // Attach workflow + stages if chosen in the Workflow step
       if (workflow_code) {
@@ -1076,14 +1201,29 @@ export default function TableList() {
     moduleMeta[code] = { code, name: m.module_name || m.name || code }
   })
 
-  // Filter by search term
+  // Kind normally comes from cfg_gen_tables.form_kind, but for older forms saved before
+  // the field existed we fall back to inferring from the physical table name.
+  const kindOfForm = (t: any): 'MASTER' | 'TRANSACTION' | 'REPORT' => {
+    const raw = String(t.form_kind || '').toUpperCase()
+    if (raw === 'MASTER' || raw === 'TRANSACTION' || raw === 'REPORT') return raw as any
+    const src = (t.source_tables || [])[0] || ''
+    if (String(src).startsWith('master_') || CORE_MASTERS_LIST.has(src)) return 'MASTER'
+    return 'TRANSACTION'
+  }
+
+  // Filter by search term + kind
   const searchLower = search.trim().toLowerCase()
-  const filteredTables = searchLower
-    ? tables.filter(t =>
-        t.display_name?.toLowerCase().includes(searchLower) ||
-        t.table_code?.toLowerCase().includes(searchLower)
-      )
-    : tables
+  const filteredTables = tables
+    .filter(t => !searchLower
+      || t.display_name?.toLowerCase().includes(searchLower)
+      || t.table_code?.toLowerCase().includes(searchLower))
+    .filter(t => kindFilter === 'ALL' || kindOfForm(t) === kindFilter)
+
+  const kindCount = {
+    MASTER:      tables.filter(t => kindOfForm(t) === 'MASTER').length,
+    TRANSACTION: tables.filter(t => kindOfForm(t) === 'TRANSACTION').length,
+    REPORT:      tables.filter(t => kindOfForm(t) === 'REPORT').length,
+  }
 
   // Group tables by module_code
   const grouped: any = {}
@@ -1151,6 +1291,35 @@ export default function TableList() {
       </div>
       <div className="p-3 sm:p-6 max-w-6xl">
 
+      {/* ── Kind filter tabs (Master / Transaction / Report) ─────────────────── */}
+      <div className="flex items-center gap-2 mb-3 flex-wrap">
+        <span className="text-[11px] font-bold text-slate-400 uppercase tracking-widest mr-1">Kind</span>
+        {[
+          { val: 'ALL' as const,         label: 'All',         icon: '',   count: tables.length },
+          { val: 'MASTER' as const,      label: 'Masters',     icon: '📚', count: kindCount.MASTER },
+          { val: 'TRANSACTION' as const, label: 'Transactions',icon: '💼', count: kindCount.TRANSACTION },
+          { val: 'REPORT' as const,      label: 'Reports',     icon: '📈', count: kindCount.REPORT },
+        ].map(opt => {
+          const active = kindFilter === opt.val
+          return (
+            <button key={opt.val}
+              onClick={() => setKindFilter(opt.val)}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium border transition-colors ${
+                active
+                  ? 'bg-indigo-600 text-white border-indigo-600'
+                  : 'bg-white text-slate-500 border-slate-200 hover:border-indigo-300 hover:text-indigo-700'
+              }`}
+            >
+              {opt.icon && <span>{opt.icon}</span>}
+              {opt.label}
+              <span className={`text-xs px-1.5 py-0.5 rounded-full font-semibold ${
+                active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'
+              }`}>{opt.count}</span>
+            </button>
+          )
+        })}
+      </div>
+
       {/* ── Module filter tabs ───────────────────────────────────────────────── */}
       {moduleOrder.length > 1 && (
         <div className="flex items-center gap-2 mb-5 flex-wrap">
@@ -1166,7 +1335,7 @@ export default function TableList() {
             All
             <span className={`text-xs px-1.5 py-0.5 rounded-full font-semibold ${
               activeModule === 'ALL' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'
-            }`}>{tables.length}</span>
+            }`}>{filteredTables.length}</span>
           </button>
 
           {/* Per-module tabs */}

@@ -23,9 +23,25 @@ class CfgGenTable(Base):
     number_prefix: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     active_stages: Mapped[Optional[str]] = mapped_column(String(150), nullable=True, default='MAKER,APPROVER')
     form_type: Mapped[str] = mapped_column(String(20), default='SINGLE')             # SINGLE | HEAD_LINES | WIZARD | TABBED | SHUTTLE | VARIANT | FILTER_GRID
+    # Business role of the form — drives sidebar grouping (Masters/Transactions/Reports)
+    # and enforces naming conventions (MASTER kind → underlying table must start with 'master_')
+    form_kind: Mapped[str] = mapped_column(String(20), nullable=False, default='TRANSACTION', server_default='TRANSACTION')
+    # Gate for the Document Requirements checklist panel on the form. Default TRUE keeps
+    # transactions working unchanged; MASTER forms typically don't attach documents,
+    # so the Form Designer pre-unticks this for new MASTER kinds.
+    show_document_panel: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default='true')
     lines_table_code: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)  # for HEAD_LINES
     link_columns: Mapped[Optional[list]] = mapped_column(JSONB, nullable=True)           # for HEAD_LINES — head column codes copied onto each line row
     batch_config: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)           # for BATCH_GRID — {head_fields, line_fields, matrix_dim_1, matrix_dim_2, line_approval_mode}
+    # RELATION form type — hierarchy of 1..5 levels mapped onto a source table's FK columns.
+    # Shape: {levels:[{key,label,source_ref,display,cascade,multi}], cascade:bool}
+    # Physical table is NOT auto-generated; RELATION uses source_type=TABLE and admin
+    # creates the table via DB Designer first.
+    relation_config: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
+    # Add-line UX for line-having form types (BATCH_GRID + HEAD_LINES child collections).
+    # MODAL  = click Add Line → opens dialog (current behaviour, more validation-friendly)
+    # INLINE = click Add Line → appends an empty editable row to the grid, saves on Enter/blur
+    line_entry_mode: Mapped[str] = mapped_column(String(10), default='MODAL', nullable=True)
     child_collections: Mapped[Optional[list]] = mapped_column(JSONB, nullable=True)      # for HEAD_LINES — N child collections [{code,table,link_column,render,label,sub_tables[],is_document_collection}]; null falls back to single lines_table_code
     base_table_code: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)   # for VARIANT — shares this table's DB schema
     fixed_filters: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)          # for VARIANT — e.g. {"transaction_type": "RECEIPT"}
@@ -124,6 +140,12 @@ class CfgGenColumn(Base):
     help_text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     col_span: Mapped[int] = mapped_column(Integer, default=2)
     placeholder: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
+    # Zero-pad length for numeric-code text fields (e.g. major head "5" -> "0005").
+    # NULL/0 disables padding. Applied on blur in the FieldRenderer.
+    pad_length: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # Suppress the "— Select —" placeholder row on STATIC / BOOLEAN dropdowns.
+    # Recommended when default_value is set or the field is required.
+    hide_empty_option: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default='false')
     ref_config: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
     code_snippet: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     is_multi_select: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -222,6 +244,9 @@ class CfgModule(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     module_code: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)
     module_name: Mapped[str] = mapped_column(String(150), nullable=False)
+    # NULL = top-level module; non-NULL = sub-module of that code.
+    # Depth is capped at one level in the router — no grand-children.
+    parent_module_code: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     icon:        Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
     description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     is_active:   Mapped[bool] = mapped_column(Boolean, default=True)
@@ -368,6 +393,9 @@ class CfgWorkflowStage(Base):
     # ── SLA config ─────────────────────────────────────────────────────────
     sla_days: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)           # calendar days allowed at this stage
     sla_warning_pct: Mapped[int] = mapped_column(Integer, default=25)                 # show AT_RISK when ≤ this % remaining
+    # ── Edit-lock config (Hold-Edit-Until-Approve) ─────────────────────────
+    lock_on_entry:   Mapped[bool] = mapped_column(Boolean, default=False)             # flip AppFormRecord.is_locked=TRUE when record enters this stage
+    unlock_on_exit:  Mapped[bool] = mapped_column(Boolean, default=True)              # flip is_locked=FALSE when record leaves this stage (belt+braces)
 
 
 # ─── Stage → Role mapping ─────────────────────────────────────────────────────

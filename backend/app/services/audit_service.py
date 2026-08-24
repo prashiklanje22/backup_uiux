@@ -6,6 +6,60 @@ from __future__ import annotations
 from typing import Optional, Any
 
 
+def serialize_audit_val(val: Any) -> Any:
+    if val is None:
+        return None
+    if hasattr(val, "isoformat"):
+        return val.isoformat()
+    if isinstance(val, (int, float, bool, str)):
+        return val
+    return str(val)
+
+
+def _are_values_equal(v1: Any, v2: Any) -> bool:
+    if v1 is None and v2 is None:
+        return True
+    if v1 is None or v2 is None:
+        if (v1 is None and v2 == "") or (v1 == "" and v2 is None):
+            return True
+        return False
+    try:
+        if isinstance(v1, (int, float)) or isinstance(v2, (int, float)):
+            return float(v1) == float(v2)
+    except (ValueError, TypeError):
+        pass
+    s1 = v1.isoformat() if hasattr(v1, "isoformat") else str(v1)
+    s2 = v2.isoformat() if hasattr(v2, "isoformat") else str(v2)
+    return s1 == s2
+
+
+def diff_records(old_data: dict, new_data: dict, skip_keys: Optional[set] = None) -> list[dict]:
+    """
+    Compare old and new record dictionaries.
+    Returns list of {"field": key, "old": old_val, "new": new_val}.
+    """
+    ignored = {
+        "id", "created_at", "created_by", "updated_at", "updated_by",
+        "version_number", "is_deleted", "deleted_at", "deleted_by",
+        "status", "_sub", "_deletedSub", "_key", "_id", "_editing"
+    }
+    if skip_keys:
+        ignored.update(skip_keys)
+
+    changes = []
+    for key, new_val in new_data.items():
+        if key in ignored or key.startswith("_"):
+            continue
+        old_val = old_data.get(key)
+        if not _are_values_equal(old_val, new_val):
+            changes.append({
+                "field": key,
+                "old": serialize_audit_val(old_val),
+                "new": serialize_audit_val(new_val),
+            })
+    return changes
+
+
 async def log_audit(
     db,
     table_code: str,

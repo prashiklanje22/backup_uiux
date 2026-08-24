@@ -42,6 +42,7 @@ const _spanStyle = (n) => ({ gridColumn: `span ${Math.min(n || 1, 4)} / span ${M
 const _spanCls = (n) => ['', 'md:col-span-1', 'md:col-span-2', 'md:col-span-3', 'md:col-span-4'][Math.min(n || 1, 4)]
 const SHOW_HEAD_ON_LINE = {{ 'true' if batch_show_head_on_line else 'false' }}
 const SHOW_BULK_ADD = {{ 'true' if batch_show_bulk_add else 'false' }}
+const SHOW_LOAD_LINES = {{ 'true' if batch_show_load_lines else 'false' }}
 const SHOW_STATUS_FILTER = {{ 'true' if batch_show_status_filter else 'false' }}
 const LINE_FILTER_CODES = {{ batch_line_filters | tojson }}
 const LINE_FILTER_CFG = LINE_FILTER_CODES.map(code => _CFG_BY_CODE[code]).filter(Boolean)
@@ -73,7 +74,13 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
       if (!cfg.codeSnippet) return
       try {
         const result = new Function('row', cfg.codeSnippet)(headForm)
-        if (result !== undefined && result !== headForm[cfg.code]) { updates[cfg.code] = result ?? null }
+        if (result === undefined) return
+        // Normalize NaN to null and compare with Object.is so a NaN-vs-NaN
+        // "change" can't re-trigger setHeadForm every render (NaN !== NaN is
+        // always true, which previously caused an infinite update loop).
+        const normalized = (typeof result === 'number' && Number.isNaN(result)) ? null : result
+        const current = headForm[cfg.code] ?? null
+        if (!Object.is(normalized, current)) { updates[cfg.code] = normalized }
       } catch { /* ignore snippet errors */ }
     })
     if (Object.keys(updates).length) setHeadForm(f => ({ ...f, ...updates }))
@@ -141,27 +148,137 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
     LINE_CFG.forEach(cfg => { if (cfg.defaultValue != null) d[cfg.code] = cfg.defaultValue })
     return d
   }
-  const openAddLine = () => { setLineDraft(_lineDefaults()); setLineModal({ mode: 'add' }) }
-  const openEditLine = (l) => { setLineDraft({ ...l }); setLineModal({ mode: 'edit', line: l }) }
+  // ── Line entry UX — MODAL (dialog) vs INLINE (editable rows in the grid) ──
+  // INLINE keeps a local ARRAY of unsaved drafts. Admin clicks "Add Line" to
+  // append one blank row, fills any/many, then clicks "Save Lines" once to
+  // POST them all sequentially. This matches the Excel-fill-then-save pattern
+  // users want, and lets required-field validation run over the batch before
+  // any network call is made.
+  const _LINE_ENTRY_MODE: string = '{{ line_entry_mode }}'
+  const [inlineDrafts, setInlineDrafts] = useState<any[]>([])   // INLINE: pending rows
+  const [inlineSaving, setInlineSaving] = useState(false)
+  const openAddLine = () => {
+    if (_LINE_ENTRY_MODE === 'INLINE') {
+      setInlineDrafts(prev => [...prev, _lineDefaults()])
+      setLineModal(null)
+    } else {
+      setLineDraft(_lineDefaults()); setLineModal({ mode: 'add' })
+    }
+  }
+  // MODAL edit opens the dialog. INLINE edit turns the row into editable cells;
+  // per-row ✓ saves that single row, × cancels. Tracked by editingLineId so
+  // only one existing row is in "edit" state at a time.
+  const [editingLineId, setEditingLineId] = useState<number | null>(null)
+  const [editDraft, setEditDraft] = useState<any>({})
+  const openEditLine = (l) => {
+    if (_LINE_ENTRY_MODE === 'INLINE') {
+      setEditingLineId(l.id); setEditDraft({ ...l }); setLineModal(null)
+    } else {
+      setLineDraft({ ...l }); setLineModal({ mode: 'edit', line: l })
+    }
+  }
+  const cancelInlineEdit = () => { setEditingLineId(null); setEditDraft({}) }
+  const setEditCell = (code: string, value: any) => setEditDraft(d => ({ ...d, [code]: value }))
+  // Reuse the same required-field check for inline edit as for pending drafts.
+  const saveInlineEdit = async () => {
+    const miss = LINE_CFG
+      .filter(c => c.required && (editDraft[c.code] === null || editDraft[c.code] === undefined || editDraft[c.code] === ''))
+      .map(c => c.label)
+    if (miss.length) { notify(`${miss.join(', ')} required`, false); return }
+    try {
+      await client.put(`/forms/${_KEBAB}/records/${editingLineId}`, editDraft)
+      cancelInlineEdit(); refetchLines(); notify('Line updated')
+    } catch (e: any) {
+      notify(e?.response?.data?.detail || 'Update failed', false)
+    }
+  }
+  const setInlineCell = (idx: number, code: string, value: any) => setInlineDrafts(rows =>
+    rows.map((r, i) => i === idx ? { ...r, [code]: value } : r)
+  )
+  const removeInlineDraft = (idx: number) => setInlineDrafts(rows => rows.filter((_, i) => i !== idx))
+  const clearInlineDrafts = () => setInlineDrafts([])
 
-  // ── Run code snippets (computed LINE fields) on the open line draft ───────
+  // ── Run code snippets (computed LINE fields) — for the modal AND every inline row (header available as `header`) ──
   useEffect(() => {
     if (!lineModal) return
     const updates: any = {}
     LINE_CFG.forEach(cfg => {
       if (!cfg.codeSnippet) return
       try {
-        const result = new Function('row', cfg.codeSnippet)(lineDraft)
-        if (result !== undefined && result !== lineDraft[cfg.code]) { updates[cfg.code] = result ?? null }
+        const result = new Function('row', 'header', cfg.codeSnippet)(lineDraft, headForm)
+        if (result === undefined) return
+        // Normalize NaN to null and compare with Object.is so a NaN-vs-NaN
+        // "change" can't re-trigger setLineDraft every render (NaN !== NaN is
+        // always true, which previously caused an infinite update loop).
+        const normalized = (typeof result === 'number' && Number.isNaN(result)) ? null : result
+        const current = lineDraft[cfg.code] ?? null
+        if (!Object.is(normalized, current)) { updates[cfg.code] = normalized }
       } catch { /* ignore snippet errors */ }
     })
     if (Object.keys(updates).length) setLineDraft(d => ({ ...d, ...updates }))
-  }, [lineDraft, lineModal]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [lineDraft, lineModal, headForm]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (_LINE_ENTRY_MODE !== 'INLINE' || inlineDrafts.length === 0) return
+    let changed = false
+    const next = inlineDrafts.map(row => {
+      const upd: any = {}
+      LINE_CFG.forEach(cfg => {
+        if (!cfg.codeSnippet) return
+        try {
+          const r = new Function('row', 'header', cfg.codeSnippet)(row, headForm)
+          if (r === undefined) return
+          // Normalize NaN to null and compare with Object.is so a NaN-vs-NaN
+          // "change" can't re-trigger this map every render (NaN !== NaN is
+          // always true, which previously caused an infinite update loop).
+          const rNorm = (typeof r === 'number' && Number.isNaN(r)) ? null : r
+          const rCurrent = row[cfg.code] ?? null
+          if (!Object.is(rNorm, rCurrent)) upd[cfg.code] = rNorm
+        } catch { /* ignore */ }
+      })
+      if (Object.keys(upd).length) { changed = true; return { ...row, ...upd } }
+      return row
+    })
+    if (changed) setInlineDrafts(next)
+  }, [inlineDrafts, headForm]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Required-field validation for one row (returns array of missing labels).
+  const _missingRequired = (row: any) => LINE_CFG
+    .filter(c => c.required && (row[c.code] === null || row[c.code] === undefined || row[c.code] === ''))
+    .map(c => c.label)
+
   const addLine = useMutation({
     mutationFn: () => client.post(`/forms/${_KEBAB}/records/${id}/lines`, lineDraft).then(r => r.data),
     onSuccess: () => { setLineModal(null); setLineDraft({}); refetchLines(); notify('Line added') },
     onError: (e: any) => notify(e?.response?.data?.detail || 'Add failed', false),
   })
+
+  // INLINE bulk save: validate all pending rows → POST sequentially → clear on success.
+  const saveInlineDrafts = async () => {
+    if (inlineDrafts.length === 0) return
+    for (let i = 0; i < inlineDrafts.length; i++) {
+      const miss = _missingRequired(inlineDrafts[i])
+      if (miss.length) {
+        notify(`Row ${i + 1}: ${miss.join(', ')} required`, false)
+        return
+      }
+    }
+    setInlineSaving(true)
+    let saved = 0
+    try {
+      for (const draft of inlineDrafts) {
+        await client.post(`/forms/${_KEBAB}/records/${id}/lines`, draft)
+        saved++
+      }
+      notify(`${saved} line${saved !== 1 ? 's' : ''} saved`)
+      clearInlineDrafts()
+      refetchLines()
+    } catch (e: any) {
+      notify(`Saved ${saved}/${inlineDrafts.length} — ${e?.response?.data?.detail || 'error on remaining'}`, false)
+      // Keep the un-saved rows visible so admin can retry.
+      setInlineDrafts(rows => rows.slice(saved))
+      if (saved) refetchLines()
+    } finally { setInlineSaving(false) }
+  }
   const updateLine = useMutation({
     mutationFn: () => client.put(`/forms/${_KEBAB}/records/${lineModal.line.id}`, lineDraft).then(r => r.data),
     onSuccess: () => { setLineModal(null); setLineDraft({}); refetchLines(); notify('Line updated') },
@@ -323,10 +440,17 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
                 {SHOW_BULK_ADD && _DIM1 && _DIM2 && (
                   <button onClick={() => setMxOpen(true)} className="flex items-center gap-1 px-3 py-1.5 text-sm font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100 self-end"><Grid3x3 className="h-4 w-4" /> Bulk Add</button>
                 )}
-                {LINE_SOURCE && !isNew && HEAD_EDITABLE && (
+                {LINE_SOURCE && SHOW_LOAD_LINES && !isNew && HEAD_EDITABLE && (
                   <button onClick={() => { if (allLines.length === 0 || window.confirm('Reload lines from the source for the current header? Existing draft lines will be replaced.')) seedFromSource.mutate(true) }} disabled={seedFromSource.isPending} className="flex items-center gap-1 px-3 py-1.5 text-sm font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 self-end">{seedFromSource.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />} {LINE_SOURCE.load_label || 'Load Lines'}</button>
                 )}
                 <button onClick={openAddLine} className="flex items-center gap-1 px-3 py-1.5 text-sm font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 self-end"><Plus className="h-4 w-4" /> Add Line</button>
+                {_LINE_ENTRY_MODE === 'INLINE' && inlineDrafts.length > 0 && (
+                  <button onClick={saveInlineDrafts} disabled={inlineSaving}
+                    className="flex items-center gap-1 px-3 py-1.5 text-sm font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-60 self-end">
+                    {inlineSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+                    Save Lines ({inlineDrafts.length})
+                  </button>
+                )}
               </div>
             </div>
             <div className="overflow-x-auto">
@@ -344,26 +468,72 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
                 <tbody className="divide-y divide-slate-100">
                   {lines.length === 0 ? (
                     <tr><td colSpan={tableCols.length + (_APPROVAL_MODE === 'LINE_BULK' ? 2 : 1) + (_showRowActions ? 1 : 0)} className="px-4 py-10 text-center text-slate-400 text-sm">No lines. Add lines or use Bulk Add.</td></tr>
-                  ) : lines.map(l => (
-                    <tr key={l.id} className={`hover:bg-slate-50/60 ${sel.has(l.id) ? 'bg-indigo-50/40' : ''}`}>
+                  ) : lines.map(l => {
+                    const _isEditing = _LINE_ENTRY_MODE === 'INLINE' && editingLineId === l.id
+                    return (
+                    <tr key={l.id} className={`hover:bg-slate-50/60 ${sel.has(l.id) ? 'bg-indigo-50/40' : ''} ${_isEditing ? 'bg-amber-50/40 border-y border-amber-200' : ''}`}>
                       {_APPROVAL_MODE === 'LINE_BULK' && (
-                        <td className="px-3 py-2"><input type="checkbox" checked={sel.has(l.id)} onChange={() => toggleSel(l.id)} /></td>
+                        <td className="px-3 py-2"><input type="checkbox" checked={sel.has(l.id)} onChange={() => toggleSel(l.id)} disabled={_isEditing} /></td>
                       )}
                       {tableCols.map(c => (
-                        <td key={c.code} className="px-3 py-2">
-                          {(c.refType) ? <FieldRenderer config={c} value={l[c.code] ?? null} onChange={() => {}} disabled /> : <span className="text-slate-700">{l[c.code] ?? '—'}</span>}
+                        <td key={c.code} className={`px-3 py-2 ${_isEditing ? 'min-w-[160px]' : ''}`}>
+                          {_isEditing
+                            ? <FieldRenderer config={c} value={editDraft[c.code] ?? null} onChange={v => setEditCell(c.code, v)} />
+                            : ((c.refType) ? <FieldRenderer config={c} value={l[c.code] ?? null} onChange={() => {}} disabled /> : <span className="text-slate-700">{l[c.code] ?? '—'}</span>)}
                         </td>
                       ))}
                       <td className="px-3 py-2"><span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${STATUS_COLORS[l.status] || 'bg-slate-100 text-slate-600'}`}>{l.status}</span></td>
                       {_showRowActions && (
                         <td className="px-3 py-2">
                           <div className="flex items-center justify-end gap-1">
-                            {lineEditable(l) && (
-                              <button onClick={() => openEditLine(l)} title="Edit line" className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50"><Pencil className="h-4 w-4" /></button>
+                            {_isEditing ? (
+                              <>
+                                <button onClick={saveInlineEdit} title="Save changes"
+                                  className="p-1.5 rounded-lg text-white bg-emerald-600 hover:bg-emerald-700"><Check className="h-4 w-4" /></button>
+                                <button onClick={cancelInlineEdit} title="Cancel"
+                                  className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"><X className="h-4 w-4" /></button>
+                              </>
+                            ) : (
+                              <>
+                                {lineEditable(l) && (
+                                  <button onClick={() => openEditLine(l)} title="Edit line" className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50"><Pencil className="h-4 w-4" /></button>
+                                )}
+                                {lineEditable(l) && (
+                                  <button onClick={() => { if (window.confirm('Delete this line?')) deleteLine.mutate(l.id) }} title="Delete line" className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>
+                                )}
+                              </>
                             )}
-                            {lineEditable(l) && (
-                              <button onClick={() => { if (window.confirm('Delete this line?')) deleteLine.mutate(l.id) }} title="Delete line" className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>
-                            )}
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                    )
+                  })}
+                  {/* INLINE — one editable row per pending draft. Save-all lives
+                      in the toolbar so users fill many rows and commit once. Fields
+                      here are ALWAYS editable regardless of workflow state — this
+                      is a "new pending" row, not an existing saved one. */}
+                  {_LINE_ENTRY_MODE === 'INLINE' && inlineDrafts.map((draft, idx) => (
+                    <tr key={`_inline_${idx}`} className="bg-indigo-50/40 border-t border-indigo-200">
+                      {_APPROVAL_MODE === 'LINE_BULK' && <td className="px-3 py-2"></td>}
+                      {tableCols.map(c => (
+                        <td key={c.code} className="px-2 py-1.5 min-w-[160px]">
+                          <FieldRenderer
+                            config={c}
+                            value={draft[c.code] ?? null}
+                            onChange={v => setInlineCell(idx, c.code, v)}
+                          />
+                        </td>
+                      ))}
+                      <td className="px-3 py-2 text-[11px] italic text-indigo-500 whitespace-nowrap">new</td>
+                      {_showRowActions && (
+                        <td className="px-3 py-2">
+                          <div className="flex items-center justify-end">
+                            <button onClick={() => removeInlineDraft(idx)} title="Remove this pending row"
+                                    disabled={inlineSaving}
+                                    className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 disabled:opacity-40">
+                              <X className="h-4 w-4" />
+                            </button>
                           </div>
                         </td>
                       )}

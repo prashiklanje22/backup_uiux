@@ -125,6 +125,8 @@ def build_column_context(col: CfgGenColumn) -> dict:
         "help_text":      col.help_text,
         "placeholder":    col.placeholder,
         "col_span":        col.col_span if col.col_span is not None else 1,
+        "pad_length":      getattr(col, 'pad_length', None) or 0,
+        "hide_empty_option": bool(getattr(col, 'hide_empty_option', False)),
         "order_index":     col.order_index,
         "ref_config":      col.ref_config,
         "is_multi_select":  col.is_multi_select if col.is_multi_select is not None else False,
@@ -289,7 +291,12 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
                 'fk_column':         fk_col,   # None for primary; FK col name for secondaries
             })
     else:
-        db_table_name   = f"form_{table_code}"
+        # MASTER kind → master_<code>, everything else → form_<code>. The prefix
+        # is a business-role signal (masters are user-managed lookup data), not
+        # just a name — the DB Designer and Form Designer both key off it.
+        _form_kind = (getattr(table, 'form_kind', None) or 'TRANSACTION').upper()
+        _tbl_prefix = 'master_' if _form_kind == 'MASTER' else 'form_'
+        db_table_name   = f"{_tbl_prefix}{table_code}"
         base_class_name = None
         primary_existing = None  # Not needed for standard forms
         source_table_groups = []
@@ -362,16 +369,20 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
     except Exception:
         system_columns_present = []
 
-    # BATCH_GRID line-sourcing (config-driven "load lines from a source form")
+    # BATCH_GRID line-sourcing (config-driven "load lines from a form or a table")
     _batch_line_source = (getattr(table, 'batch_config', None) or {}).get('line_source')
     _line_source_table = None
-    if _batch_line_source and _batch_line_source.get('source_form'):
-        _srow = (await db.execute(
-            select(CfgGenTable).where(CfgGenTable.table_code == _batch_line_source['source_form'])
-        )).scalar_one_or_none()
-        if _srow:
-            _st = getattr(_srow, 'source_tables', None) or []
-            _line_source_table = _st[0] if _st else f"form_{_batch_line_source['source_form']}"
+    if _batch_line_source:
+        _ls_type = (_batch_line_source.get('source_type') or 'FORM').upper()
+        if _ls_type == 'TABLE' and _batch_line_source.get('source_table'):
+            _line_source_table = _batch_line_source['source_table']
+        elif _batch_line_source.get('source_form'):
+            _srow = (await db.execute(
+                select(CfgGenTable).where(CfgGenTable.table_code == _batch_line_source['source_form'])
+            )).scalar_one_or_none()
+            if _srow:
+                _st = getattr(_srow, 'source_tables', None) or []
+                _line_source_table = _st[0] if _st else f"form_{_batch_line_source['source_form']}"
 
     ctx = {
         "system_columns_present": system_columns_present,
@@ -386,6 +397,8 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
             "number_prefix":       table.number_prefix or table_code.upper(),
             "db_table_name":       db_table_name,
             "form_type":           form_type,
+            "form_kind":           (getattr(table, 'form_kind', None) or 'TRANSACTION').upper(),
+            "show_document_panel": bool(getattr(table, 'show_document_panel', True)),
             "is_transaction":      bool(getattr(table, 'is_transaction', False)),
             "save_button_position": getattr(table, 'save_button_position', 'BOTTOM') or 'BOTTOM',
             # UI Theme — baked in at generation time (Phase 1)
@@ -464,12 +477,23 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
         # Toolbar toggles (default ON) — admin can hide the Bulk Add button / Status filter
         "batch_show_bulk_add":     bool((getattr(table, 'batch_config', None) or {}).get('show_bulk_add', True)),
         "batch_show_status_filter": bool((getattr(table, 'batch_config', None) or {}).get('show_status_filter', True)),
+        # Load Lines button (seed from configured line_source). Default TRUE to
+        # preserve historical behaviour; admin can hide it per-form for cases
+        # where line_source is defined but manual entry is the intended flow.
+        "batch_show_load_lines":   bool((getattr(table, 'batch_config', None) or {}).get('show_load_lines', True)),
         # Line column codes that render as filters on the lines grid (head or line cols)
         "batch_line_filters":   (getattr(table, 'batch_config', None) or {}).get('line_filter_fields') or [],
         # Per-head-column section override (editable post-creation without touching columns)
         "batch_head_sections":  (getattr(table, 'batch_config', None) or {}).get('head_sections') or {},
         # Ordered list of line column codes shown in the lines grid (empty = auto: first 6)
         "batch_line_grid":      (getattr(table, 'batch_config', None) or {}).get('line_grid_fields') or [],
+        # RELATION form type — pass full config through to the template
+        "relation_config":      getattr(table, 'relation_config', None) or {},
+        "relation_levels":      (getattr(table, 'relation_config', None) or {}).get('levels') or [],
+        "relation_cascade":     bool((getattr(table, 'relation_config', None) or {}).get('cascade', True)),
+        # Add-line UX: MODAL (dialog) | INLINE (editable row appended in the grid).
+        # Applies to BATCH_GRID (its lines) and HEAD_LINES (each child collection).
+        "line_entry_mode":      ((getattr(table, 'line_entry_mode', None) or 'MODAL') or 'MODAL').upper(),
         "source_table_groups":  source_table_groups if is_table_source else [],
         # WIZARD/TABBED multi-table + save mode
         "step_table_map":    step_table_map,
@@ -667,6 +691,7 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
         try:
             list_tmpl = ("form_filter_grid.jsx.j2" if form_type == 'FILTER_GRID'
                          else "batch_list.jsx.j2" if form_type == 'BATCH_GRID'
+                         else "form_relation.jsx.j2" if form_type == 'RELATION'
                          else "list_page_base.jsx.j2")
             content = jinja_env.get_template(list_tmpl).render(**ctx)
             _fe_write(FRONTEND_DIR / "pages" / f"{class_name}ListPageBase.tsx", content,
@@ -682,6 +707,7 @@ async def generate_table(table_code: str, db: AsyncSession) -> dict:
                 'TABBED':     "form_tabbed.jsx.j2",
                 'SHUTTLE':    "form_shuttle.jsx.j2",
                 'BATCH_GRID': "form_batch_grid.jsx.j2",
+                'RELATION':   "form_relation.jsx.j2",
             }
             form_tmpl = _FORM_TMPL_MAP.get(form_type, "form_page_base.jsx.j2")
             content = jinja_env.get_template(form_tmpl).render(**ctx)

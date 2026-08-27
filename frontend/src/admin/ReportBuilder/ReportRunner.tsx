@@ -134,7 +134,6 @@ export default function ReportRunner() {
   const [result,      setResult]      = useState<any>(null)
   const [runError,    setError]       = useState<any>(null)
   const [running,     setRunning]     = useState(false)
-  const [execMs,      setExecMs]      = useState<any>(null)
   const [colConfig,   setColConfig]   = useState<any>({})   // column settings (label/format/align/visible)
   const [cfgDirty,    setCfgDirty]    = useState(false) // unsaved changes flag
   const [saving,      setSaving]      = useState(false)
@@ -149,11 +148,9 @@ export default function ReportRunner() {
   // ── Run ──
   const handleRun = async (params = paramValues) => {
     setRunning(true); setError(null)
-    const t0 = performance.now()
     try {
       const r = await reportApi.run(reportId, params)
       setResult(r)
-      setExecMs(Math.round(performance.now() - t0))
     } catch (e) {
       setError(e.response?.data?.detail || 'Query failed')
     } finally {
@@ -232,7 +229,7 @@ export default function ReportRunner() {
     <div className="flex flex-col h-full overflow-hidden">
 
       {/* Header */}
-      <div className="flex items-center justify-between px-5 py-3 border-b border-slate-200 bg-white flex-shrink-0">
+      <div className="flex items-center justify-between px-5 py-3 bg-white flex-shrink-0">
         <div className="flex items-center gap-3">
           <button onClick={() => isAdminCtx ? navigate('/admin/reports') : navigate(-1)} className="text-slate-500 hover:text-slate-700">
             <ArrowLeft className="h-5 w-5" />
@@ -243,9 +240,6 @@ export default function ReportRunner() {
               <p className="text-xs text-slate-500 mt-0.5">{report.description}</p>
             )}
           </div>
-          {execMs !== null && (
-            <span className="text-xs text-slate-400 ml-2">· {execMs} ms</span>
-          )}
         </div>
 
         <div className="flex items-center gap-2">

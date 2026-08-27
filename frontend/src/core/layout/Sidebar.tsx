@@ -1,10 +1,11 @@
-import React, { useState } from 'react'
+import React, { useState, useRef, useLayoutEffect, useEffect } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
-  LayoutDashboard, Settings, ChevronDown, ChevronRight, ChevronLeft, FileText,
+  LayoutDashboard, Settings, ChevronDown, ChevronRight, Menu, FileText,
   BarChart2, Inbox, FolderPlus, FolderOpen,
   Sparkles, LogOut, FileCode2, Shield,
+  Wallet, ScrollText, Receipt,
 } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext'
 import { useI18n } from '../i18n'
@@ -13,7 +14,6 @@ import { formWorkflowApi } from '../api/moduleApi'
 import { reportApi } from '../api/reportApi'
 import client from '../api/client'
 import { GENERATED_ROUTES } from '../../generated/routes'
-import { useTheme } from '../context/ThemeContext'
 
 const routesByModule = GENERATED_ROUTES.reduce((acc, r) => {
   if (!acc[r.module_code]) acc[r.module_code] = []
@@ -47,7 +47,7 @@ function NavItem({ to, icon: Icon, label, end = false, badge = null, badgeUrgent
   return (
     <NavLink to={to} end={end}
       title={collapsed ? label : undefined}
-      className="flex items-center py-2 rounded-xl text-sm font-medium mx-2 transition-all duration-150"
+      className="flex items-center py-2 rounded-xl text-sm font-medium mx-2 transition-all duration-150 sidebar-hover-grow"
       style={({ isActive }) => ({
         justifyContent: collapsed ? 'center' : 'space-between',
         paddingLeft:    collapsed ? 0 : 12,
@@ -84,7 +84,7 @@ function NavItem({ to, icon: Icon, label, end = false, badge = null, badgeUrgent
 function ModuleLink({ to, icon: Icon, label }) {
   return (
     <NavLink to={to}
-      className="flex items-center gap-2 px-3 py-1.5 text-[13px] rounded-lg transition-all"
+      className="flex items-center gap-2 px-3 py-1.5 text-[13px] rounded-lg transition-all sidebar-hover-grow"
       style={({ isActive }) => isActive
         ? { color: 'var(--nav-active-text)', background: 'var(--nav-active-bg)', fontWeight: 600 }
         : { color: 'var(--nav-text)' }}
@@ -106,36 +106,112 @@ function ModuleLink({ to, icon: Icon, label }) {
   )
 }
 
+// Module icons are meant to be a single emoji (the admin form enforces
+// maxLength=4). Guard against stray text data (e.g. an icon *name* saved by
+// mistake) so a bad value can't stretch the row out of alignment — fall back
+// to the default folder icon instead.
+function safeModuleIcon(icon) {
+  return icon && icon.length <= 4 ? icon : '📁'
+}
+
+// Known modules get a line icon matching the rest of the nav (Dashboard,
+// My Inbox, etc. are all Lucide icons) instead of an admin-entered emoji, so
+// the module list doesn't read as a visually separate, later-added section.
+// Anything without a mapping — including modules an admin adds later —
+// still falls back to its own emoji via safeModuleIcon above.
+const MODULE_ICON_MAP = {
+  BUDGET: Wallet,
+  SANCTION: ScrollText,
+  BILL: Receipt,
+}
+
+function ModuleIcon({ module, size = 14 }: any) {
+  const Icon = MODULE_ICON_MAP[module.code]
+  if (Icon) return <Icon style={{ width: size, height: size, color: 'var(--nav-icon-color)' }} />
+  return <span style={{ fontSize: size }}>{safeModuleIcon(module.icon)}</span>
+}
+
+// ── Shared: scroll an expanding accordion group to the top of the sidebar,
+// in step with its own max-height expand animation rather than after it.
+// Re-reads scrollHeight every frame — as the accordion's real height grows,
+// the scroll's own ceiling grows with it, so the two motions land together
+// instead of "expand, then jump". Returns a cleanup fn for the calling effect.
+function animateGroupToTop(open: boolean, groupRef: any) {
+  if (!open) return undefined
+  const groupEl = groupRef.current
+  const navEl = groupEl?.closest('nav')
+  if (!groupEl || !navEl) return undefined
+
+  const groupTop = groupEl.getBoundingClientRect().top
+  const navTop = navEl.getBoundingClientRect().top
+  const delta = groupTop - navTop
+  if (delta <= 0) return undefined
+
+  const startScroll = navEl.scrollTop
+  const targetScroll = startScroll + delta
+  const duration = 300 // matches --dur-panel, so the scroll lands with the expand
+  const startTime = performance.now()
+  let raf = 0
+
+  const step = (now: number) => {
+    const t = Math.min(1, (now - startTime) / duration)
+    const eased = 1 - Math.pow(1 - t, 3)
+    const desired = startScroll + (targetScroll - startScroll) * eased
+    const maxScroll = navEl.scrollHeight - navEl.clientHeight
+    navEl.scrollTop = Math.min(desired, maxScroll)
+    if (t < 1) raf = requestAnimationFrame(step)
+  }
+  raf = requestAnimationFrame(step)
+  return () => cancelAnimationFrame(raf)
+}
+
 // ── Module accordion group ─────────────────────────────────────────────────────
 function ModuleGroup({ module, forms, customPages = [], collapsed = false }: any) {
   const [open, setOpen] = useState(false)
+  const accordionContentRef = useRef<any>(null)
+  const groupRef = useRef<any>(null)
+  const [accordionMaxH, setAccordionMaxH] = useState(0)
+
+  // Expanding a module scrolls it to the top of the sidebar in step with
+  // the accordion's own expand animation — not after it finishes. Each
+  // frame re-reads the live scrollHeight (which is growing as the
+  // max-height transition plays) so the scroll never outruns content
+  // that hasn't rendered yet, and both motions land together.
+  useEffect(() => { return animateGroupToTop(open, groupRef) }, [open])
   const items = [
     ...forms.map(f => ({ key: f.table_code, to: f.list_path, label: f.display_name, icon: FileText, order: f.order_index ?? 99 })),
     ...customPages.map(p => ({ key: `cp-${p.page_code}`, to: `/custom/${p.page_code}`, label: p.page_title, icon: FileCode2, order: p.order_index ?? 50 })),
   ].sort((a, b) => a.order - b.order)
 
+  // Measure the real content height (rather than relying on CSS auto/fr
+  // sizing, which collapsed unreliably this deep inside the sidebar's own
+  // flex/scroll context) so the accordion transitions to its exact height.
+  useLayoutEffect(() => {
+    if (accordionContentRef.current) setAccordionMaxH(accordionContentRef.current.scrollHeight)
+  }, [open, items.length])
+
   if (collapsed) {
     return (
       <div className="mx-2 flex justify-center py-1" title={module.name}>
-        <span className="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0"
+        <span className="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 overflow-hidden"
           style={{ background: 'var(--nav-icon-bg)', fontSize: 14 }}>
-          {module.icon}
+          <ModuleIcon module={module} />
         </span>
       </div>
     )
   }
 
   return (
-    <div className="mx-2">
+    <div className="mx-2" ref={groupRef}>
       <button type="button" onClick={() => setOpen(o => !o)}
-        className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium transition-all"
+        className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium transition-all sidebar-hover-grow"
         style={{ color: 'var(--nav-text)' }}
         onMouseEnter={e => { e.currentTarget.style.background = 'var(--nav-bg-hover)'; e.currentTarget.style.color = 'var(--nav-text-hover)' }}
         onMouseLeave={e => { e.currentTarget.style.background = ''; e.currentTarget.style.color = 'var(--nav-text)' }}>
         <span className="flex items-center gap-2.5">
-          <span className="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 text-base"
+          <span className="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 text-base overflow-hidden"
             style={{ background: 'var(--nav-icon-bg)' }}>
-            <span style={{ fontSize: 14 }}>{module.icon}</span>
+            <ModuleIcon module={module} />
           </span>
           <span className="truncate">{module.name}</span>
         </span>
@@ -144,14 +220,14 @@ function ModuleGroup({ module, forms, customPages = [], collapsed = false }: any
           : <ChevronRight className="h-3.5 w-3.5 flex-shrink-0" style={{ color: 'var(--nav-icon-color)' }} />}
       </button>
 
-      {open && (
-        <div className="ml-3 mt-0.5 pl-6 space-y-0.5"
+      <div className="sidebar-accordion" style={{ maxHeight: open ? accordionMaxH : 0 }}>
+        <div ref={accordionContentRef} className="ml-3 mt-0.5 pl-6 space-y-0.5"
           style={{ borderLeft: '2px solid var(--section-line)' }}>
           {items.map(item => (
             <ModuleLink key={item.key} to={item.to} icon={item.icon} label={item.label} />
           ))}
         </div>
-      )}
+      </div>
     </div>
   )
 }
@@ -160,6 +236,20 @@ function ModuleGroup({ module, forms, customPages = [], collapsed = false }: any
 function ReportsGroup({ reports, collapsed = false }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
+  const accordionContentRef = useRef<any>(null)
+  const groupRef = useRef<any>(null)
+  const [accordionMaxH, setAccordionMaxH] = useState(0)
+
+  // Expanding Reports scrolls it to the top of the sidebar in step with
+  // the accordion's own expand animation — not after it finishes. Each
+  // frame re-reads the live scrollHeight (which is growing as the
+  // max-height transition plays) so the scroll never outruns content
+  // that hasn't rendered yet, and both motions land together.
+  useEffect(() => { return animateGroupToTop(open, groupRef) }, [open])
+
+  useLayoutEffect(() => {
+    if (accordionContentRef.current) setAccordionMaxH(accordionContentRef.current.scrollHeight)
+  }, [open, reports.length])
   if (!reports.length) return null
   if (collapsed) {
     return (
@@ -172,9 +262,9 @@ function ReportsGroup({ reports, collapsed = false }) {
     )
   }
   return (
-    <div className="mx-2">
+    <div className="mx-2" ref={groupRef}>
       <button type="button" onClick={() => setOpen(o => !o)}
-        className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium transition-all"
+        className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm font-medium transition-all sidebar-hover-grow"
         style={{ color: 'var(--nav-text)' }}
         onMouseEnter={e => { e.currentTarget.style.background = 'var(--nav-bg-hover)'; e.currentTarget.style.color = 'var(--nav-text-hover)' }}
         onMouseLeave={e => { e.currentTarget.style.background = ''; e.currentTarget.style.color = 'var(--nav-text)' }}>
@@ -190,12 +280,12 @@ function ReportsGroup({ reports, collapsed = false }) {
           ? <ChevronDown className="h-3.5 w-3.5 flex-shrink-0" style={{ color: 'var(--nav-icon-color)' }} />
           : <ChevronRight className="h-3.5 w-3.5 flex-shrink-0" style={{ color: 'var(--nav-icon-color)' }} />}
       </button>
-      {open && (
-        <div className="ml-3 mt-0.5 pl-6 space-y-0.5"
+      <div className="sidebar-accordion" style={{ maxHeight: open ? accordionMaxH : 0 }}>
+        <div ref={accordionContentRef} className="ml-3 mt-0.5 pl-6 space-y-0.5"
           style={{ borderLeft: '2px solid var(--section-line)' }}>
           {reports.map(r => (
             <NavLink key={r.id} to={`/reports/${r.id}`}
-              className="flex items-center gap-2 px-3 py-1.5 text-[13px] rounded-lg transition-all"
+              className="flex items-center gap-2 px-3 py-1.5 text-[13px] rounded-lg transition-all sidebar-hover-grow"
               style={({ isActive }) => isActive
                 ? { color: 'var(--nav-active-text)', background: 'var(--nav-active-bg)', fontWeight: 600 }
                 : { color: 'var(--nav-text)' }}>
@@ -204,7 +294,7 @@ function ReportsGroup({ reports, collapsed = false }) {
             </NavLink>
           ))}
         </div>
-      )}
+      </div>
     </div>
   )
 }
@@ -219,30 +309,6 @@ function SectionLabel({ children, collapsed }) {
         {children}
       </span>
       <div className="flex-1 h-px" style={{ background: 'var(--section-line)' }} />
-    </div>
-  )
-}
-
-// ── Theme switcher (3 dots) ────────────────────────────────────────────────────
-const THEMES = [
-  { key: 'default', label: 'Default', dot: 'linear-gradient(135deg,#6366f1,#8b5cf6)' },
-  { key: 'dark',    label: 'Dark',    dot: 'linear-gradient(135deg,#0f172a,#1e293b)'  },
-  { key: 'blue',    label: 'Ocean',   dot: 'linear-gradient(135deg,#2563eb,#06b6d4)'  },
-]
-
-function ThemeSwitcher() {
-  const { theme, setTheme } = useTheme()
-  return (
-    <div className="flex items-center gap-1.5">
-      {THEMES.map(t => (
-        <button key={t.key} title={t.label} onClick={() => setTheme(t.key)}
-          style={{
-            width: 14, height: 14, borderRadius: '50%', background: t.dot,
-            outline: theme === t.key ? '2px solid var(--nav-active-border)' : '2px solid transparent',
-            outlineOffset: '1px', transition: 'outline 0.15s',
-            flexShrink: 0,
-          }} />
-      ))}
     </div>
   )
 }
@@ -407,38 +473,88 @@ export default function Sidebar({ open = false }) {
     <aside
       className={`flex flex-col flex-shrink-0 fixed inset-y-0 left-0 z-30 md:relative md:z-auto md:inset-auto transition-all duration-200 ease-in-out ${
         open ? 'translate-x-0' : '-translate-x-full'
-      } md:translate-x-0`}
+      } md:transform-none`}
       style={{
         width:        collapsed ? 64 : 256,
         background:   'var(--sidebar-bg)',
-        borderRight:  '1px solid var(--sidebar-border)',
-        boxShadow:    '2px 0 20px var(--sidebar-shadow)',
       }}>
 
-      {/* ── Brand area ── */}
+      {/* ── Brand area. Expanded: full width, logo + name + a corner toggle.
+           Collapsed: shrinks to the same width as the icon rail below it and
+           drops the logo/name entirely — the toggle button takes over that
+           spot instead of floating a full-width bar over the page. ── */}
       <div className="h-14 flex items-center px-3 gap-3 flex-shrink-0 relative overflow-hidden"
-        style={{ background: 'var(--sidebar-brand)' }}>
+        style={{
+          width: collapsed ? 64 : 256,
+          transition: 'width 0.2s ease-in-out',
+          // Above the header's z-10 so this overlaps ON TOP of it when
+          // collapsed (aside itself drops to z-auto at the md: breakpoint,
+          // so the header would otherwise paint over this on desktop).
+          // Paints the same gradient the same viewport-pinned way as the
+          // header (see Header.tsx) — same image, same size, same origin —
+          // so the two bars resolve to one continuous gradient.
+          zIndex: 20,
+          backgroundImage: 'var(--sidebar-brand)',
+          backgroundAttachment: 'fixed',
+          backgroundSize: '100vw 3.5rem',
+          backgroundPosition: '0 0',
+        }}>
         {/* Glow orb */}
         <div className="absolute pointer-events-none"
           style={{ top: -20, right: -20, width: 100, height: 100, borderRadius: '50%',
             background: `radial-gradient(circle, var(--sidebar-glow), transparent 70%)` }} />
+        {/* Logo + name stay mounted through the collapse/expand transition
+            (rather than popping in/out) and only fade — that's what turns
+            the previous hard "jump" into a smooth appearance. Expanding
+            delays the fade slightly so the strip has room to widen first;
+            collapsing fades immediately, right as it starts narrowing. */}
         <div className="relative w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0"
-          style={{ background: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.22)' }}>
-          <Sparkles style={{ width: 15, height: 15, color: '#fff' }} />
+          style={{
+            background: 'var(--strip-badge-bg)', border: '1px solid var(--strip-badge-border)',
+            opacity: collapsed ? 0 : 1, pointerEvents: collapsed ? 'none' : 'auto',
+            transition: collapsed ? 'opacity 0.12s ease' : 'opacity 0.15s ease 0.08s',
+          }}>
+          <Sparkles style={{ width: 15, height: 15, color: 'var(--strip-ink)' }} />
         </div>
-        {!collapsed && (
-          <div className="relative min-w-0 flex-1">
-            <img src={`${import.meta.env.BASE_URL}logo.png`} alt="GFP" className="h-5 w-auto object-contain"
-              onError={e => { e.currentTarget.style.display = 'none' }} />
-            <p className="text-white font-bold text-sm leading-none hidden" id="logo-fallback-s">GFP Platform</p>
-            <p className="text-[11px] mt-0.5" style={{ color: 'rgba(196,181,253,0.75)' }}>
-              {totalForms} form{totalForms !== 1 ? 's' : ''} active
-            </p>
-          </div>
-        )}
+        <div className="relative min-w-0 flex-1"
+          style={{
+            paddingRight: 34,
+            opacity: collapsed ? 0 : 1, pointerEvents: collapsed ? 'none' : 'auto',
+            transition: collapsed ? 'opacity 0.12s ease' : 'opacity 0.15s ease 0.08s',
+          }}>
+          {/* Light's brand strip is now a saturated color bar too (same as
+              Dark/Colorful), so all three themes use the same white-text
+              logo.png — no per-theme recolored variant needed any more. */}
+          <img
+            src={`${import.meta.env.BASE_URL}logo.png`}
+            alt="GFP" className="h-5 w-auto object-contain"
+            onError={e => { e.currentTarget.style.display = 'none' }} />
+          <p className="font-bold text-sm leading-none hidden" id="logo-fallback-s" style={{ color: 'var(--strip-ink)' }}>GFP Platform</p>
+          <p className="text-[11px] mt-0.5" style={{ color: 'var(--sidebar-brand-subtext)' }}>
+            {totalForms} form{totalForms !== 1 ? 's' : ''} active
+          </p>
+        </div>
+        {/* Toggle sits absolutely positioned — kept out of the flex flow so
+            it can never compete with (and overlap) the wordmark/text for row
+            width when expanded. Collapsed, it re-centers and takes over the
+            whole strip in place of the hidden logo/name. */}
+        <button
+          onClick={toggleCollapse}
+          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          className="absolute rounded-lg flex items-center justify-center sidebar-hover-grow"
+          style={{
+            top: 14, width: 28, height: 28, zIndex: 1,
+            ...(collapsed ? { left: '50%', transform: 'translateX(-50%)' } : { right: 10 }),
+            background: 'var(--strip-badge-bg)', border: '1px solid var(--strip-badge-border)', color: 'var(--strip-ink)',
+          }}>
+          <Menu style={{ width: 15, height: 15, transition: 'transform 0.2s ease', transform: collapsed ? 'rotate(90deg)' : 'rotate(0deg)' }} />
+        </button>
       </div>
 
-      {/* ── Navigation ── */}
+      {/* ── Nav + footer, bordered — kept separate from the brand strip above so
+           that strip can merge visually into the header bar without a seam ── */}
+      <div className="flex-1 flex flex-col min-h-0" style={{ borderRight: '1px solid var(--sidebar-border)', boxShadow: '2px 0 20px var(--sidebar-shadow)' }}>
       <nav className="flex-1 py-2 overflow-y-auto" style={{ scrollbarWidth: 'thin', scrollbarColor: 'var(--nav-icon-color) transparent' }}>
 
         {/* Dashboard */}
@@ -508,7 +624,7 @@ export default function Sidebar({ open = false }) {
                   .map(p => (
                     <NavLink key={p.page_code} to={`/custom/${p.page_code}`}
                       title={collapsed ? p.page_title : undefined}
-                      className="flex items-center py-2 rounded-xl text-sm font-medium transition-all"
+                      className="flex items-center py-2 rounded-xl text-sm font-medium transition-all sidebar-hover-grow"
                       style={({ isActive }) => ({
                         justifyContent: collapsed ? 'center' : 'flex-start',
                         paddingLeft: collapsed ? 0 : 12,
@@ -579,7 +695,7 @@ export default function Sidebar({ open = false }) {
           style={{ borderTop: '1px solid var(--sidebar-border)' }}>
           <div className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 text-white text-xs font-bold"
             title={user?.full_name ?? 'User'}
-            style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)', boxShadow: '0 2px 8px rgba(99,102,241,0.4)', letterSpacing: '0.05em' }}>
+            style={{ background: 'var(--btn-primary-bg)', boxShadow: 'var(--btn-primary-shadow)', letterSpacing: '0.05em' }}>
             {initials}
           </div>
           <button onClick={handleLogout} title={t('header_logout')}
@@ -596,7 +712,7 @@ export default function Sidebar({ open = false }) {
           <div className="flex items-center gap-2.5 px-2.5 py-2.5 rounded-xl"
             style={{ background: 'var(--footer-bg)', border: '1px solid var(--footer-border)' }}>
             <div className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 text-white text-xs font-bold"
-              style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)', boxShadow: '0 2px 8px rgba(99,102,241,0.4)', letterSpacing: '0.05em' }}>
+              style={{ background: 'var(--btn-primary-bg)', boxShadow: 'var(--btn-primary-shadow)', letterSpacing: '0.05em' }}>
               {initials}
             </div>
             <div className="flex-1 min-w-0">
@@ -604,13 +720,10 @@ export default function Sidebar({ open = false }) {
                 style={{ color: 'var(--footer-name)' }}>
                 {user?.full_name ?? 'User'}
               </p>
-              <div className="flex items-center gap-2 mt-0.5">
-                <p className="text-[10px] font-medium leading-tight"
-                  style={{ color: 'var(--footer-role)' }}>
-                  {user?.is_superuser ? 'Superuser' : isPortalUser ? 'Portal User' : isEntityAdmin ? 'Entity Admin' : userType === 'DEVELOPER' ? 'Developer' : (user?.role ?? 'User')}
-                </p>
-                <ThemeSwitcher />
-              </div>
+              <p className="text-[10px] font-medium leading-tight mt-0.5"
+                style={{ color: 'var(--footer-role)' }}>
+                {user?.is_superuser ? 'Superuser' : isPortalUser ? 'Portal User' : isEntityAdmin ? 'Entity Admin' : userType === 'DEVELOPER' ? 'Developer' : (user?.role ?? 'User')}
+              </p>
             </div>
             <button onClick={handleLogout} title={t('header_logout')}
               className="p-1.5 rounded-lg transition-all flex-shrink-0"
@@ -622,29 +735,7 @@ export default function Sidebar({ open = false }) {
           </div>
         </div>
       )}
-
-      {/* ── Floating collapse toggle ── */}
-      <button
-        onClick={toggleCollapse}
-        title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-        style={{
-          position: 'absolute', right: -13, top: 72,
-          width: 26, height: 26, borderRadius: '50%',
-          background: 'var(--sidebar-bg)',
-          border: '1.5px solid var(--sidebar-border)',
-          boxShadow: '0 2px 8px rgba(15,23,42,0.15)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          cursor: 'pointer', zIndex: 20,
-          transition: 'box-shadow 0.15s, background 0.15s',
-        }}
-        onMouseEnter={e => { e.currentTarget.style.background = '#eef2ff'; e.currentTarget.style.boxShadow = '0 4px 12px rgba(99,102,241,0.25)' }}
-        onMouseLeave={e => { e.currentTarget.style.background = 'var(--sidebar-bg)'; e.currentTarget.style.boxShadow = '0 2px 8px rgba(15,23,42,0.15)' }}
-      >
-        <ChevronLeft
-          className="h-3.5 w-3.5 transition-transform duration-200"
-          style={{ color: '#6366f1', transform: collapsed ? 'rotate(180deg)' : 'rotate(0deg)' }}
-        />
-      </button>
+      </div>
 
     </aside>
   )

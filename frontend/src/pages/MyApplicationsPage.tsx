@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { FolderOpen, RefreshCw, Loader2, Plus, Search, X } from 'lucide-react'
@@ -40,11 +40,22 @@ export default function MyApplicationsPage() {
     setParams(p, { replace: true })
   }
 
-  const { data: items = [], isLoading, refetch } = useQuery({
+  const { data: items = [], isLoading, isFetching, refetch } = useQuery({
     queryKey: ['my-applications', statusFilter, range.from, range.to],
     queryFn:  () => appApi.list(statusFilter, range.from, range.to),
     staleTime: 0,
   })
+
+  // A local dev API can resolve in a few ms — too fast for the spin to read as
+  // an animation. Force it to stay visible for a minimum stretch so clicking
+  // Refresh is unmistakably confirmed, even when nothing in the list changes.
+  const [forceSpin, setForceSpin] = useState(false)
+  const handleRefresh = () => {
+    setForceSpin(true)
+    refetch()
+    setTimeout(() => setForceSpin(false), 600)
+  }
+  const showSpin = isFetching || forceSpin
 
   const STATUS_TABS = ['', 'DRAFT', 'SUBMITTED', 'RETURNED', 'APPROVED', 'REJECTED']
 
@@ -77,7 +88,7 @@ export default function MyApplicationsPage() {
               value={search}
               onChange={e => patch({ q: e.target.value })}
               placeholder={t('common_search')}
-              className="pl-9 pr-8 py-1.5 rounded-lg border border-slate-200 bg-white text-sm outline-none focus:border-indigo-400 w-64"
+              className="input pl-9 pr-8 py-1.5 w-64"
             />
             {search && (
               <button onClick={() => patch({ q: '' })}
@@ -90,10 +101,9 @@ export default function MyApplicationsPage() {
           <DateRangeFilter
             from={range.from} to={range.to}
             onChange={({ from, to }) => patch({ from, to })}
-            onReset={() => patch({ from: initial.from, to: initial.to })}
           />
-          <button onClick={() => refetch()} className="btn-secondary flex items-center gap-1.5">
-            <RefreshCw className="h-4 w-4" /> {t('common_refresh')}
+          <button onClick={handleRefresh} disabled={showSpin} className="btn-secondary flex items-center gap-1.5">
+            <RefreshCw className={`h-4 w-4 ${showSpin ? 'animate-spin' : ''}`} /> {t('common_refresh')}
           </button>
           <button onClick={() => navigate('/applications/new')} className="btn-primary flex items-center gap-1.5">
             <Plus className="h-4 w-4" /> {t('apps_new')}
@@ -106,10 +116,7 @@ export default function MyApplicationsPage() {
         {STATUS_TABS.map(s => (
           <button key={s || 'all'}
             onClick={() => patch({ status: s })}
-            className={`text-xs px-3 py-1.5 rounded-full border font-semibold transition-colors
-              ${statusFilter === s
-                ? 'bg-indigo-600 text-white border-indigo-600'
-                : 'bg-white text-slate-500 border-slate-200 hover:border-indigo-400'}`}>
+            className={`text-xs px-3 py-1.5 rounded-full border font-semibold transition-colors ${statusFilter === s ? 'status-pill-active' : 'status-pill'}`}>
             {s || 'All'} {items.filter(a => s ? a.status === s : true).length > 0 && statusFilter !== s ? `(${items.filter(a => s ? a.status === s : true).length})` : ''}
           </button>
         ))}

@@ -2,7 +2,7 @@
 import React, { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { Plus, RefreshCw, Search, ChevronRight, Loader2, FileX, Download } from 'lucide-react'
+import { Plus, RefreshCw, Search, ChevronRight, Loader2, FolderOpen, Download } from 'lucide-react'
 {% if table.list_show_export %}import * as XLSX from 'xlsx'
 {% endif %}import client from '../../core/api/client'
 import LookupLabel from '../../engines/LookupLabel'
@@ -101,7 +101,7 @@ export function {{ class_name }}ListPageBase({ extraActions }: any) {
         {isLoading ? (
           <div className="p-10 text-center text-slate-400 flex items-center justify-center gap-2"><Loader2 className="h-5 w-5 animate-spin" /> Loading…</div>
         ) : items.length === 0 ? (
-          <div className="p-14 text-center text-slate-400"><FileX className="h-10 w-10 mx-auto mb-2 text-slate-200" /><p className="text-sm">No batches yet</p></div>
+          <div className="p-14 text-center text-slate-400"><FolderOpen className="h-10 w-10 mx-auto mb-2 text-slate-200" /><p className="text-sm">No batches yet</p></div>
         ) : (
           <div className="overflow-x-auto">
             <table className="min-w-full text-sm">

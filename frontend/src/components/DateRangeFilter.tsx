@@ -1,5 +1,5 @@
 import React from 'react'
-import { Calendar, RotateCcw } from 'lucide-react'
+import { RotateCcw } from 'lucide-react'
 
 // Local (not UTC) YYYY-MM-DD so the picker matches the user's calendar day
 export function ymd(d) {
@@ -34,28 +34,32 @@ export function inRange(dateVal, from, to) {
 export default function DateRangeFilter({ from, to, onChange, onReset }) {
   return (
     <div className="flex items-center gap-2">
-      <Calendar className="h-4 w-4 text-slate-400 flex-shrink-0" />
       <input
         type="date"
         value={from || ''}
         max={to || undefined}
         onChange={e => onChange({ from: e.target.value, to })}
-        className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-300"
+        className="input w-auto py-1.5"
+        style={{ background: 'var(--card-bg)', borderColor: 'var(--card-border)' }}
       />
-      <span className="text-slate-400 text-sm">→</span>
+      <span className="text-sm" style={{ color: 'var(--content-text-muted)' }}>→</span>
       <input
         type="date"
         value={to || ''}
         min={from || undefined}
         onChange={e => onChange({ from, to: e.target.value })}
-        className="border border-slate-200 rounded-lg px-2 py-1.5 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-300"
+        className="input w-auto py-1.5"
+        style={{ background: 'var(--card-bg)', borderColor: 'var(--card-border)' }}
       />
       {onReset && (
         <button
           type="button"
           onClick={onReset}
           title="Reset to last 7 days"
-          className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
+          className="p-1.5 rounded-lg transition-colors"
+          style={{ color: 'var(--content-text-muted)' }}
+          onMouseEnter={e => { e.currentTarget.style.color = 'var(--nav-active-text)'; e.currentTarget.style.background = 'var(--nav-active-bg)' }}
+          onMouseLeave={e => { e.currentTarget.style.color = 'var(--content-text-muted)'; e.currentTarget.style.background = '' }}
         >
           <RotateCcw className="h-3.5 w-3.5" />
         </button>

@@ -473,32 +473,32 @@ function PortalUserModal({ existing, branches, onClose }) {
           <div className="grid grid-cols-2 gap-4">
             <Field label="Login ID" required hint={isEdit ? 'cannot change' : 'unique'}>
               <input value={form.login_id} onChange={e => set('login_id', e.target.value)}
-                disabled={isEdit} className="form-input" placeholder="jane.doe" />
+                disabled={isEdit} className="input" placeholder="jane.doe" />
             </Field>
             <Field label="Full Name" required>
               <input value={form.full_name} onChange={e => set('full_name', e.target.value)}
-                className="form-input" placeholder="Jane Doe" />
+                className="input" placeholder="Jane Doe" />
             </Field>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <Field label="Email">
               <input type="email" value={form.email} onChange={e => set('email', e.target.value)}
-                className="form-input" placeholder="jane@example.com" />
+                className="input" placeholder="jane@example.com" />
             </Field>
             <Field label="Mobile">
               <input value={form.mobile} onChange={e => set('mobile', e.target.value)}
-                className="form-input" placeholder="9876543210" />
+                className="input" placeholder="9876543210" />
             </Field>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <Field label={isEdit ? 'New Password' : 'Password'} required={!isEdit} hint={isEdit ? 'leave blank to keep' : undefined}>
               <input type="password" value={form.password} onChange={e => set('password', e.target.value)}
-                className="form-input" placeholder={isEdit ? '(unchanged)' : 'Set password'} />
+                className="input" placeholder={isEdit ? '(unchanged)' : 'Set password'} />
             </Field>
             <Field label="Branch">
-              <select value={form.branch_id} onChange={e => set('branch_id', e.target.value)} className="form-input">
+              <select value={form.branch_id} onChange={e => set('branch_id', e.target.value)} className="input">
                 <option value="">— Any Branch —</option>
                 {branches.map(b => (
                   <option key={b.branch_id} value={b.branch_id}>{b.branch_name} ({b.branch_code})</option>
@@ -759,7 +759,7 @@ function BranchModal({ existing, entityId, branches, onClose }) {
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
           {needsEntityPick && (
             <Field label="Entity" required>
-              <select value={form.entity_id} onChange={e => set('entity_id', e.target.value)} className="form-input" disabled={isEdit}>
+              <select value={form.entity_id} onChange={e => set('entity_id', e.target.value)} className="input" disabled={isEdit}>
                 <option value="">— Select entity —</option>
                 {entities.map(en => <option key={en.entity_id} value={en.entity_id}>{en.entity_name}</option>)}
               </select>
@@ -767,42 +767,42 @@ function BranchModal({ existing, entityId, branches, onClose }) {
           )}
           <div className="grid grid-cols-2 gap-4">
             <Field label="Branch Code" required hint="UPPERCASE">
-              <input value={form.branch_code} onChange={e => set('branch_code', e.target.value.toUpperCase())} disabled={isEdit} className="form-input" placeholder="HO, BR01…" />
+              <input value={form.branch_code} onChange={e => set('branch_code', e.target.value.toUpperCase())} disabled={isEdit} className="input" placeholder="HO, BR01…" />
             </Field>
             <Field label="Branch Type">
-              <select value={form.branch_type} onChange={e => set('branch_type', e.target.value)} className="form-input">
+              <select value={form.branch_type} onChange={e => set('branch_type', e.target.value)} className="input">
                 {BRANCH_TYPES.map(t => <option key={t}>{t}</option>)}
               </select>
             </Field>
           </div>
           <div className="grid grid-cols-2 gap-4">
             <Field label="Branch Name" required>
-              <input value={form.branch_name} onChange={e => set('branch_name', e.target.value)} className="form-input" placeholder="Head Office" />
+              <input value={form.branch_name} onChange={e => set('branch_name', e.target.value)} className="input" placeholder="Head Office" />
             </Field>
             <Field label="Short Name">
-              <input value={form.branch_short_name} onChange={e => set('branch_short_name', e.target.value)} className="form-input" placeholder="HO" />
+              <input value={form.branch_short_name} onChange={e => set('branch_short_name', e.target.value)} className="input" placeholder="HO" />
             </Field>
           </div>
           <div className="grid grid-cols-2 gap-4">
             <Field label="Parent Branch">
-              <select value={form.parent_branch_id} onChange={e => set('parent_branch_id', e.target.value)} className="form-input">
+              <select value={form.parent_branch_id} onChange={e => set('parent_branch_id', e.target.value)} className="input">
                 <option value="">— None —</option>
                 {others.map(b => <option key={b.branch_id} value={b.branch_id}>{b.branch_name}</option>)}
               </select>
             </Field>
             <Field label="Manager Name">
-              <input value={form.manager_name} onChange={e => set('manager_name', e.target.value)} className="form-input" placeholder="Manager name" />
+              <input value={form.manager_name} onChange={e => set('manager_name', e.target.value)} className="input" placeholder="Manager name" />
             </Field>
           </div>
           <div className="grid grid-cols-2 gap-4">
-            <Field label="Phone"><input value={form.phone_no} onChange={e => set('phone_no', e.target.value)} className="form-input" placeholder="Phone" /></Field>
-            <Field label="Email"><input type="email" value={form.email_id} onChange={e => set('email_id', e.target.value)} className="form-input" placeholder="branch@example.com" /></Field>
+            <Field label="Phone"><input value={form.phone_no} onChange={e => set('phone_no', e.target.value)} className="input" placeholder="Phone" /></Field>
+            <Field label="Email"><input type="email" value={form.email_id} onChange={e => set('email_id', e.target.value)} className="input" placeholder="branch@example.com" /></Field>
           </div>
-          <Field label="Address"><input value={form.addr_line1} onChange={e => set('addr_line1', e.target.value)} className="form-input" placeholder="Street address" /></Field>
+          <Field label="Address"><input value={form.addr_line1} onChange={e => set('addr_line1', e.target.value)} className="input" placeholder="Street address" /></Field>
           <div className="grid grid-cols-3 gap-4">
-            <Field label="City"><input value={form.city_name} onChange={e => set('city_name', e.target.value)} className="form-input" placeholder="City" /></Field>
-            <Field label="State"><input value={form.state_name} onChange={e => set('state_name', e.target.value)} className="form-input" placeholder="State" /></Field>
-            <Field label="PIN"><input value={form.pin_code} onChange={e => set('pin_code', e.target.value)} className="form-input" placeholder="000000" /></Field>
+            <Field label="City"><input value={form.city_name} onChange={e => set('city_name', e.target.value)} className="input" placeholder="City" /></Field>
+            <Field label="State"><input value={form.state_name} onChange={e => set('state_name', e.target.value)} className="input" placeholder="State" /></Field>
+            <Field label="PIN"><input value={form.pin_code} onChange={e => set('pin_code', e.target.value)} className="input" placeholder="000000" /></Field>
           </div>
           <div className="flex items-center gap-2">
             <input type="checkbox" id="is-ho" checked={form.is_head_office} onChange={e => set('is_head_office', e.target.checked)} className="w-4 h-4 rounded border-slate-300 text-indigo-600 cursor-pointer" />
@@ -917,30 +917,11 @@ export default function EntityAccessControl() {
 
   return (
     <ToastProvider>
-      <style>{`
-        .form-input {
-          width: 100%; height: 36px; padding: 0 12px; font-size: 13px;
-          background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px;
-          outline: none; color: #0f172a; transition: border-color .15s, box-shadow .15s;
-        }
-        .form-input:focus { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,0.1); background: #fff; }
-        .form-input:disabled { opacity: .5; cursor: not-allowed; }
-        select.form-input { cursor: pointer; }
-        .btn-primary {
-          height: 36px; padding: 0 16px; border-radius: 8px; font-size: 13px; font-weight: 600;
-          background: #4f46e5; color: #fff; cursor: pointer; transition: background .15s;
-          display: inline-flex; align-items: center; gap: 6px;
-        }
-        .btn-primary:hover:not(:disabled) { background: #4338ca; }
-        .btn-primary:disabled { opacity: .6; cursor: not-allowed; }
-        .btn-ghost {
-          height: 36px; padding: 0 16px; border-radius: 8px; font-size: 13px; font-weight: 600;
-          background: transparent; color: #475569; cursor: pointer; border: 1px solid #e2e8f0;
-          transition: background .15s;
-        }
-        .btn-ghost:hover { background: #f1f5f9; }
-      `}</style>
-
+      {/* Buttons and inputs use the app's shared .btn-primary/.btn-ghost/.input
+          classes (index.css) — this page used to redefine those class names
+          locally with hardcoded colors via an unscoped <style> tag, which
+          leaked out and overrode the real theme-aware buttons everywhere else
+          on screen (sidebar, header) for as long as this page was mounted. */}
       <div className="h-full flex flex-col" style={{ background: '#f8fafc' }}>
         {/* Top header */}
         <div className="px-6 py-4 bg-white border-b border-slate-200 flex-shrink-0">

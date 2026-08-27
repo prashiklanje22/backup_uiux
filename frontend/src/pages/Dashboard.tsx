@@ -137,6 +137,17 @@ function ConfiguredDashboardView({ dashboard }) {
     static: true,
   }))
 
+  const GRID_COLS = { lg: 12, md: 12, sm: 6, xs: 4, xxs: 2 }
+
+  // sm/xs/xxs have fewer columns than the 12 the layout was authored for, so
+  // reusing that same layout there makes widgets overlap once their x offset
+  // no longer fits. Stack every widget full-width instead, in the same
+  // reading order (top-to-bottom, left-to-right) it has at desktop size.
+  const stackedLayout = (cols) =>
+    [...dashboard.widgets]
+      .sort((a, b) => (a.grid_y - b.grid_y) || (a.grid_x - b.grid_x))
+      .map((w, i) => ({ i: w.widget_key, x: 0, y: i, w: cols, h: w.grid_h, static: true }))
+
   return (
     <div className="p-6">
       <div className="flex items-center justify-between mb-4">
@@ -160,18 +171,26 @@ function ConfiguredDashboardView({ dashboard }) {
         <div ref={gridRef}>
           <ResponsiveGridLayout
             className="layout"
-            layouts={{ lg: layout, md: layout, sm: layout }}
+            layouts={{
+              lg: layout, md: layout,
+              sm: stackedLayout(GRID_COLS.sm), xs: stackedLayout(GRID_COLS.xs), xxs: stackedLayout(GRID_COLS.xxs),
+            }}
             breakpoints={{ lg: 1200, md: 996, sm: 768, xs: 480, xxs: 0 }}
-            cols={{ lg: 12, md: 12, sm: 6, xs: 4, xxs: 2 }}
+            cols={GRID_COLS}
             width={gridWidth}
             rowHeight={80}
             isDraggable={false}
             isResizable={false}
             margin={[12, 12]}
           >
-            {dashboard.widgets.map(w => (
+            {dashboard.widgets.map((w, i) => (
               <div key={w.widget_key}>
-                <WidgetWithData widget={w} />
+                {/* Inner wrapper carries the entrance animation — the outer
+                    div is the one react-grid-layout clones its own
+                    position/size styles onto, so it stays untouched. */}
+                <div className="widget-enter" style={{ height: '100%', animationDelay: `${Math.min(i * 110, 700)}ms` }}>
+                  <WidgetWithData widget={w} />
+                </div>
               </div>
             ))}
           </ResponsiveGridLayout>

@@ -272,6 +272,7 @@ export default function HeaderFooterDesigner({
 
                   <input
                     className="input mt-1"
+                    style={{ background: '#fff', color: '#1e293b', borderColor: '#e2e8f0' }}
                     value={config.header.companyName}
                     onChange={e =>
                       updateHeader(
@@ -294,6 +295,7 @@ export default function HeaderFooterDesigner({
 
                   <input
                     className="input mt-1"
+                    style={{ background: '#fff', color: '#1e293b', borderColor: '#e2e8f0' }}
                     value={config.header.reportTitle}
                     onChange={e =>
                       updateHeader(
@@ -316,6 +318,7 @@ export default function HeaderFooterDesigner({
 
                   <input
                     className="input mt-1"
+                    style={{ background: '#fff', color: '#1e293b', borderColor: '#e2e8f0' }}
                     value={config.header.subtitle}
                     onChange={e =>
                       updateHeader(
@@ -394,6 +397,7 @@ export default function HeaderFooterDesigner({
 
                     <input
                       className="input mt-1"
+                      style={{ background: '#fff', color: '#1e293b', borderColor: '#e2e8f0' }}
                       value={config.footer.left}
                       onChange={e =>
                         updateFooter(
@@ -416,6 +420,7 @@ export default function HeaderFooterDesigner({
 
                     <input
                       className="input mt-1"
+                      style={{ background: '#fff', color: '#1e293b', borderColor: '#e2e8f0' }}
                       value={config.footer.center}
                       onChange={e =>
                         updateFooter(
@@ -438,6 +443,7 @@ export default function HeaderFooterDesigner({
 
                     <input
                       className="input mt-1"
+                      style={{ background: '#fff', color: '#1e293b', borderColor: '#e2e8f0' }}
                       value={config.footer.right}
                       onChange={e =>
                         updateFooter(

@@ -801,7 +801,7 @@ function FieldWrap({ config, error, inline = false, labelPosition = 'top', iconE
         </label>
         <div style={{ flex: 1, minWidth: 0 }}>
           {children}
-          {error && <p className="text-xs text-red-500 mt-1">{error}</p>}
+          {error && <p className="text-xs text-red-500 mt-1 field-error-in">{error}</p>}
           {config.helpText && config.helpText !== 'None' && (
             <p className="text-xs text-slate-400 mt-1">{config.helpText}</p>
           )}

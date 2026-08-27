@@ -1,19 +1,23 @@
 import React from 'react'
-import { AlertTriangle, Clock, CheckCircle, ChevronRight } from 'lucide-react'
+import { AlertTriangle, Clock, CheckCircle, ChevronRight, FileEdit, Send, CheckCircle2, Undo2, XCircle } from 'lucide-react'
 
 // ─── Status pill ────────────────────────────────────────────────────────────────
+// Icon paired with each color so status still reads at a glance for colorblind
+// users, and so "Approved" (green) doesn't rely on hue alone to stand out from
+// the app's own green brand accent surrounding it.
 const STATUS_STYLE = {
-  DRAFT:     'bg-slate-100 text-slate-600 ring-slate-200',
-  SUBMITTED: 'bg-blue-50 text-blue-700 ring-blue-200',
-  APPROVED:  'bg-emerald-50 text-emerald-700 ring-emerald-200',
-  RETURNED:  'bg-amber-50 text-amber-700 ring-amber-200',
-  REJECTED:  'bg-red-50 text-red-700 ring-red-200',
+  DRAFT:     { cls: 'bg-slate-100 text-slate-600 ring-slate-200',        Icon: FileEdit },
+  SUBMITTED: { cls: 'bg-blue-50 text-blue-700 ring-blue-200',            Icon: Send },
+  APPROVED:  { cls: 'bg-emerald-100 text-emerald-800 ring-emerald-300',  Icon: CheckCircle2 },
+  RETURNED:  { cls: 'bg-amber-50 text-amber-700 ring-amber-200',         Icon: Undo2 },
+  REJECTED:  { cls: 'bg-red-50 text-red-700 ring-red-200',               Icon: XCircle },
 }
 
 function StatusPill({ status }) {
-  const cls = STATUS_STYLE[status] || 'bg-slate-100 text-slate-600 ring-slate-200'
+  const { cls, Icon } = STATUS_STYLE[status] || { cls: 'bg-slate-100 text-slate-600 ring-slate-200', Icon: null }
   return (
-    <span className={`text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-md ring-1 ${cls}`}>
+    <span className={`inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-md ring-1 ${cls}`}>
+      {Icon && <Icon className="h-2.5 w-2.5" />}
       {status}
     </span>
   )

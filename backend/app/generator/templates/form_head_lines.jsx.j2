@@ -629,9 +629,9 @@ export function {{ class_name }}FormPageBase({ extraFields, onAfterSave }: any) 
       {tabChildren.length > 0 && (
         <div className="px-6 pt-4 bg-slate-50/60 border-b border-slate-200">
           <div className="flex gap-1">
-            <button onClick={() => setActiveTab('__main__')} className={`px-4 py-2 text-sm font-medium rounded-t-lg transition-colors ${activeTab === '__main__' ? 'bg-white text-indigo-700 border border-b-0 border-slate-200' : 'text-slate-500 hover:text-slate-700'}`}>{{ table.display_name | tojson }}</button>
+            <button onClick={() => setActiveTab('__main__')} className={`tab-btn ${activeTab === '__main__' ? 'active' : ''}`}>{{ table.display_name | tojson }}</button>
             {tabChildren.map(cc => (
-              <button key={cc.code} onClick={() => setActiveTab(cc.code)} className={`px-4 py-2 text-sm font-medium rounded-t-lg transition-colors flex items-center gap-1.5 ${activeTab === cc.code ? 'bg-white text-indigo-700 border border-b-0 border-slate-200' : 'text-slate-500 hover:text-slate-700'}`}>
+              <button key={cc.code} onClick={() => setActiveTab(cc.code)} className={`tab-btn ${activeTab === cc.code ? 'active' : ''}`}>
                 {cc.label}<span className="text-xs bg-slate-200 text-slate-600 rounded-full px-1.5">{(childRows[cc.code] || []).length}</span>
               </button>
             ))}

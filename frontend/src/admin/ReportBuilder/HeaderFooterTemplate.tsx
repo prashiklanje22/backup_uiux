@@ -44,7 +44,7 @@ export default function HeaderFooterTemplate() {
 
   const handleNew = () => {
     setSelectedId(null)
-    setName('New Template')
+    setName('')
     setConfig(DEFAULT_HEADER_FOOTER)
   }
 
@@ -115,6 +115,9 @@ export default function HeaderFooterTemplate() {
           value={selectedId || ''}
           onChange={e => handleDropdownChange(e.target.value)}
           className="text-sm border border-slate-200 rounded-lg px-3 py-1.5 bg-white focus:outline-none min-w-[200px]">
+          {!selectedId && (
+            <option value="">{templates.length === 0 ? 'Primary Template' : 'New Template'} (unsaved)</option>
+          )}
           {templates.map(t => (
             <option key={t.id} value={t.id}>{t.name}{t.is_primary ? ' (Primary)' : ''}</option>
           ))}
@@ -156,6 +159,7 @@ export default function HeaderFooterTemplate() {
           <input
             value={name}
             onChange={e => setName(e.target.value)}
+            placeholder="Enter name"
             className="text-sm border border-slate-200 rounded-lg px-3 py-1.5 w-64 focus:outline-none focus:border-indigo-300"
           />
         </div>

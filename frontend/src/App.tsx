@@ -2,6 +2,7 @@ import React from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation, Link } from 'react-router-dom'
 import { AuthProvider, useAuth } from './core/auth/AuthContext'
 import { I18nProvider } from './core/i18n'
+import { useTheme } from './core/context/ThemeContext'
 import { Toaster } from 'sonner'
 import {
   Table2, GitBranch, BarChart2, Plug, Database, Box,
@@ -16,6 +17,8 @@ import AdminShell from './admin/AdminShell'
 
 // Auth
 import LoginPage from './core/auth/LoginPage'
+import OidcCallbackPage from './core/auth/OidcCallbackPage'
+import SecuritySettings from './core/auth/SecuritySettings'
 
 // Main pages
 import Dashboard from './pages/Dashboard'
@@ -252,14 +255,16 @@ function AdminOverview() {
 // ─── App ──────────────────────────────────────────────────────────────────────
 
 export default function App() {
+  const { theme } = useTheme()
   return (
     <AuthProvider>
     <I18nProvider>
-      <Toaster position="top-right" richColors closeButton duration={3500} />
+      <Toaster position="top-right" richColors closeButton duration={3500} theme={theme === 'dark' ? 'dark' : 'light'} />
       <BrowserRouter basename={(import.meta.env.VITE_BASE_PATH ?? '').replace(/\/$/, '') || undefined}>
         <Routes>
           {/* Public */}
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/oidc/callback" element={<OidcCallbackPage />} />
 
           {/* ── Admin ─────────────────────────────────────────────────────── */}
           <Route
@@ -322,6 +327,7 @@ export default function App() {
             <Route path="audit-activity"  element={<AuditActivity />} />
             <Route path="deploy"          element={<DeployPage />} />
             <Route path="platform"        element={<PlatformAdmin />} />
+            <Route path="security"        element={<SecuritySettings />} />
             <Route path="notifications"   element={<NotificationsAdmin />} />
             <Route path="esign"           element={<ESignSettings />} />
           </Route>

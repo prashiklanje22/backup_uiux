@@ -16,9 +16,11 @@ async def list_templates(db: AsyncSession = Depends(get_db), user=Depends(get_cu
 
 @router.post("")
 async def create_template(payload: dict, db: AsyncSession = Depends(get_db), user=Depends(get_current_user)):
+    count = (await db.execute(text("SELECT count(*) FROM report_header_footer_template"))).scalar()
+    is_primary = count == 0  # first template created becomes primary automatically
     row = (await db.execute(text(
-        "INSERT INTO report_header_footer_template (name, config, is_primary) VALUES (:name, :config, FALSE) RETURNING id"
-    ), {"name": payload["name"], "config": json.dumps(payload["config"])})).first()
+        "INSERT INTO report_header_footer_template (name, config, is_primary) VALUES (:name, :config, :is_primary) RETURNING id"
+    ), {"name": payload["name"], "config": json.dumps(payload["config"]), "is_primary": is_primary})).first()
     await db.commit()
     return {"id": row[0]}
 

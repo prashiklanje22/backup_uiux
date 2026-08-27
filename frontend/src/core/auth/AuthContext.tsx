@@ -34,10 +34,11 @@ export function AuthProvider({ children }) {
     }
   }
 
-  const login = async (loginId, password) => {
-    const res = await client.post('/auth/login', { login_id: loginId, password })
-    const { access_token, user: userData } = res.data
+  // Persist a completed session (from local login, MFA verify, or OIDC callback).
+  const applySession = async (data) => {
+    const { access_token, refresh_token, user: userData } = data
     localStorage.setItem('access_token', access_token)
+    if (refresh_token) localStorage.setItem('refresh_token', refresh_token)
     localStorage.setItem('user', JSON.stringify(userData))
     if (userData.tenant_id      != null) localStorage.setItem('tenant_id',      String(userData.tenant_id))
     if (userData.entity_id      != null) localStorage.setItem('entity_id',      String(userData.entity_id))
@@ -53,6 +54,20 @@ export function AuthProvider({ children }) {
       setToolCodes([])
     }
     return userData
+  }
+
+  // Returns either a completed user object, or an MFA challenge the caller must
+  // resolve: { mfaRequired: true, mfaSetupRequired, mfaToken }.
+  const login = async (loginId, password) => {
+    const res = await client.post('/auth/login', { login_id: loginId, password })
+    if (res.data?.mfa_required) {
+      return {
+        mfaRequired:      true,
+        mfaSetupRequired: !!res.data.mfa_setup_required,
+        mfaToken:         res.data.mfa_token,
+      }
+    }
+    return await applySession(res.data)
   }
 
   const logout = () => {
@@ -87,7 +102,7 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider value={{
-      user, isLoading, login, logout, hasRole,
+      user, isLoading, login, logout, hasRole, applySession,
       tenantId, entityId, branchId, userScope,
       userType, isPortalUser, isEntityAdmin, toolCodes,
     }}>

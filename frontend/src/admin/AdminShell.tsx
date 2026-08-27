@@ -112,7 +112,7 @@ export default function AdminShell() {
   })
 
   return (
-    <div className="flex h-screen overflow-hidden" style={{ background: '#f1f5f9' }}>
+    <div className="gfp-admin-panel flex h-screen overflow-hidden" style={{ background: '#f1f5f9' }}>
 
       {/* ── Sidebar ── */}
       <aside

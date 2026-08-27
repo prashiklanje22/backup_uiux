@@ -4,7 +4,7 @@
 {% set row_py = 'py-1.5' if table.list_row_density == 'compact' else ('py-4' if table.list_row_density == 'comfortable' else 'py-2.5') %}
 import React, { useState, useEffect, useCallback } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Plus, RefreshCw, Search, Loader2, FileX, X, Save, Trash2, AlertCircle, CheckCircle, XCircle, Pencil, ChevronUp, ChevronDown, ChevronsUpDown } from 'lucide-react'
+import { Plus, RefreshCw, Search, Loader2, FolderOpen, X, Save, Trash2, AlertCircle, CheckCircle, XCircle, Pencil, ChevronUp, ChevronDown, ChevronsUpDown } from 'lucide-react'
 import { {{ camel_name }}Api } from '../services/{{ camel_name }}Api'
 import LookupLabel from '../../engines/LookupLabel'
 import FieldRenderer from '../../engines/FieldRenderer'
@@ -524,7 +524,7 @@ export function {{ class_name }}ListPageBase({ extraFilters, extraActions }: any
           ) : items.length === 0 ? (
             <div className="p-16 text-center">
               <div className="w-16 h-16 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
-                <FileX className="h-8 w-8 text-slate-400" />
+                <FolderOpen className="h-8 w-8 text-slate-400" />
               </div>
               <p className="text-sm font-semibold text-slate-600">No records found</p>
               <p className="text-xs text-slate-400 mt-1">Try adjusting your filters{_ADD_VISIBLE ? ' or add a new record' : ''}</p>

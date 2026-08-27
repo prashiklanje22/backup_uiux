@@ -41,11 +41,19 @@ function StatCard({ icon: Icon, label, value, color, sub }: { icon: any; label: 
 // ── main page ─────────────────────────────────────────────────────────────────
 export default function Page() {
   const [page, setPage] = useState(1)
+  const [forceSpin, setForceSpin] = useState(false)
 
-  const { data: allocData, isLoading: loadingAlloc, refetch } = useQuery({
+  const { data: allocData, isLoading: loadingAlloc, isFetching, refetch } = useQuery({
     queryKey: ['cp-budget-alloc'],
     queryFn: () => client.get('/forms/budget-allocation/records?page=1&page_size=500').then(r => r.data),
   })
+
+  const handleRefresh = () => {
+    setForceSpin(true)
+    refetch()
+    setTimeout(() => setForceSpin(false), 600)
+  }
+  const showSpin = isFetching || forceSpin
 
   const { data: usersData } = useQuery({
     queryKey: ['cp-users'],
@@ -87,10 +95,11 @@ export default function Page() {
           <p className="text-sm text-slate-500 mt-0.5">Sample custom page — live data from Budget Allocation</p>
         </div>
         <button
-          onClick={() => refetch()}
-          className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm text-slate-600 border border-slate-200 hover:bg-slate-50 transition-colors"
+          onClick={handleRefresh}
+          disabled={showSpin}
+          className="btn-secondary flex items-center gap-2"
         >
-          <RefreshCw className="h-3.5 w-3.5" /> Refresh
+          <RefreshCw className={`h-3.5 w-3.5 ${showSpin ? 'animate-spin' : ''}`} /> Refresh
         </button>
       </div>
 

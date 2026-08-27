@@ -91,7 +91,7 @@ export default function SearchableSelect({
         <div
           ref={panelRef}
           style={{ position: 'fixed', left: pos.left, width: pos.width, top: pos.top, bottom: pos.bottom, zIndex: 60 }}
-          className="bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden"
+          className="bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden dropdown-panel-anim"
         >
           {searchable && (
             <div className="p-2 border-b border-slate-100">

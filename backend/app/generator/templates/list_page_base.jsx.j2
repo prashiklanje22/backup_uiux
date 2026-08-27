@@ -4,7 +4,7 @@
 import React, { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { Plus, RefreshCw, Search, FileX, ChevronUp, ChevronDown, ChevronsUpDown, ChevronRight, Download } from 'lucide-react'
+import { Plus, RefreshCw, Search, FolderOpen, ChevronUp, ChevronDown, ChevronsUpDown, ChevronRight, Download } from 'lucide-react'
 {% if table.list_show_export %}import * as XLSX from 'xlsx'
 {% endif %}import { {{ camel_name }}Api } from '../services/{{ camel_name }}Api'
 import LookupLabel from '../../engines/LookupLabel'
@@ -324,7 +324,7 @@ export function {{ class_name }}ListPageBase({ extraFilters, extraActions, extra
         ) : items.length === 0 ? (
           <div className="py-24 text-center">
             <div className="w-18 h-18 rounded-2xl flex items-center justify-center mx-auto mb-5 w-16 h-16" style={% raw %}{{ background: `${_LIST_PRIMARY}12` }}{% endraw %}>
-              <FileX className="h-8 w-8" style={% raw %}{{ color: _LIST_PRIMARY }}{% endraw %} />
+              <FolderOpen className="h-8 w-8" style={% raw %}{{ color: _LIST_PRIMARY }}{% endraw %} />
             </div>
             <p className="text-sm font-semibold text-slate-700 mt-4">No records found</p>
             <p className="text-xs text-slate-400 mt-1.5">Try adjusting your filters or add a new record</p>

@@ -129,10 +129,10 @@ export default function CmdKBar() {
         onClick={() => setOpen(true)}
         title="Search menus & records (Ctrl+K or Ctrl+F)"
         aria-label="Search"
-        className="p-2 rounded-xl transition-all"
-        style={{ color: 'rgba(255,255,255,0.65)', background: 'rgba(255,255,255,0.07)' }}
-        onMouseEnter={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.14)'; e.currentTarget.style.color = '#fff' }}
-        onMouseLeave={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.07)'; e.currentTarget.style.color = 'rgba(255,255,255,0.65)' }}>
+        className="flex items-center gap-1.5 px-2 py-2 rounded-xl transition-all"
+        style={{ color: 'color-mix(in srgb, var(--strip-ink) 65%, transparent)', background: 'color-mix(in srgb, var(--strip-ink) 7%, transparent)' }}
+        onMouseEnter={e => { e.currentTarget.style.background = 'color-mix(in srgb, var(--strip-ink) 14%, transparent)'; e.currentTarget.style.color = 'var(--strip-ink)' }}
+        onMouseLeave={e => { e.currentTarget.style.background = 'color-mix(in srgb, var(--strip-ink) 7%, transparent)'; e.currentTarget.style.color = 'color-mix(in srgb, var(--strip-ink) 65%, transparent)' }}>
         <Search style={{ width: 15, height: 15 }} />
       </button>
 

@@ -252,6 +252,60 @@ function SortIcon({ col, sort }) {
     : <ChevronDown className="h-3 w-3 text-indigo-500 flex-shrink-0" />
 }
 
+// ─── Grouped view ─────────────────────────────────────────────────────────────
+// Some reports flatten a batch/line-item hierarchy into one result set, where
+// only the first row of each batch carries the batch-level fields and every
+// other row leaves them null (see Budget Allocation Register). Grouping by
+// that leading key turns the null-filled flat grid into batch header + lines.
+const isBlank = (v) => v === null || v === undefined || v === ''
+
+const isNumericCol = (col, rows) => {
+  const vals = rows.map(r => r[col]).filter(v => !isBlank(v))
+  return vals.length > 0 && vals.every(v => typeof v === 'number' || !isNaN(Number(v)))
+}
+
+const sumField = (rows, col) => {
+  const vals = rows.map(r => r[col]).filter(v => !isBlank(v)).map(Number)
+  return vals.length ? vals.reduce((s, v) => s + v, 0) : 0
+}
+
+// A field is "header-level" if this group's header row carries a value for it,
+// or if no line in the group carries one either (a group-wide fact that's
+// simply not set yet). Otherwise it genuinely varies per line.
+function classifyGroupField(col, header, lines) {
+  if (!isBlank(header[col])) return { kind: 'header', value: header[col] }
+  if (!lines.some(r => !isBlank(r[col]))) return { kind: 'header', value: null }
+  return { kind: 'line' }
+}
+
+function buildGroups(rows, groupByCol, cols) {
+  if (!groupByCol || !rows.length) return null
+  const fieldCols = cols.filter(c => c !== groupByCol)
+  const raw: any[] = []
+  let current: any = null
+  for (const row of rows) {
+    if (!isBlank(row[groupByCol])) {
+      current = { key: row[groupByCol], header: row, lines: [] }
+      raw.push(current)
+    } else if (current) {
+      current.lines.push(row)
+    } else {
+      current = { key: null, header: row, lines: [] }
+      raw.push(current)
+    }
+  }
+  return raw.map(g => {
+    const fieldKinds = {}
+    fieldCols.forEach(c => { fieldKinds[c] = classifyGroupField(c, g.header, g.lines) })
+    const headerCols = fieldCols.filter(c => fieldKinds[c].kind === 'header')
+    const lineCols = fieldCols.filter(c => fieldKinds[c].kind === 'line')
+    // Drop filler rows that carry no value in any line-level field (e.g. a
+    // trailing blank row produced by the join that built this result set).
+    const lines = g.lines.filter(r => lineCols.some(c => !isBlank(r[c])))
+    return { ...g, headerCols, lineCols, fieldKinds, lines }
+  })
+}
+
 // ─── Row highlight ────────────────────────────────────────────────────────────
 const STATUS_COLS = ['status', 'record_status', 'approval_status', 'state']
 function rowHighlight(row) {
@@ -394,7 +448,19 @@ export default function InteractiveTable({ result, colConfig = {}, reportName = 
   const [localCfg, setLocalCfg] = useState<any>({})
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(50)
+  const [groupByCol, setGroupByCol] = useState<any>(null)
   const colPanelRef = useRef<any>(null)
+
+  // Small icon+label toolbar buttons (Filters, page size, exports): in the
+  // user portal these pick up the shared "accent border on hover" look
+  // (.toolbar-chip, driven by theme vars); the admin report editor keeps its
+  // original raw Tailwind styling untouched.
+  const chipClass = (active = false) => isAdmin
+    ? `flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border transition-colors ${active
+        ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
+        : 'border-slate-200 text-slate-600 hover:border-slate-300'
+      }`
+    : `flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border transition-colors toolbar-chip${active ? ' active' : ''}`
 
 
   const downloadExport = async (format: 'csv' | 'pdf' | 'docx' | 'xlsx') => {
@@ -474,7 +540,7 @@ export default function InteractiveTable({ result, colConfig = {}, reportName = 
   }
 
   // Reset when new result arrives
-  useEffect(() => { setPage(1); setFilters({}); setSort({ col: null, dir: 'asc' }) }, [result])
+  useEffect(() => { setPage(1); setFilters({}); setSort({ col: null, dir: 'asc' }); setGroupByCol(null) }, [result])
 
   const visibleCols = useMemo<any>(() => {
     if (!result) return []
@@ -503,8 +569,22 @@ export default function InteractiveTable({ result, colConfig = {}, reportName = 
     })
   }, [filtered, sort])
 
-  const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize))
-  const pageData = sorted.slice((page - 1) * pageSize, page * pageSize)
+  const groups = useMemo<any>(() => buildGroups(sorted, groupByCol, result?.columns || []), [sorted, groupByCol, result])
+
+  const groupTotals = useMemo<any>(() => {
+    if (!groups) return {}
+    const allLines = groups.flatMap(g => g.lines)
+    const allLineCols = Array.from(new Set(groups.flatMap(g => g.lineCols))) as any
+    const totals: any = {}
+    allLineCols.forEach((c: any) => { if (isNumericCol(c, allLines)) totals[c] = sumField(allLines, c) })
+    return totals
+  }, [groups])
+
+  const totalPages = groupByCol
+    ? Math.max(1, Math.ceil((groups?.length || 0) / pageSize))
+    : Math.max(1, Math.ceil(sorted.length / pageSize))
+  const pageData = groupByCol ? [] : sorted.slice((page - 1) * pageSize, page * pageSize)
+  const pageGroups = groupByCol ? (groups || []).slice((page - 1) * pageSize, page * pageSize) : []
 
   const aggregates = useMemo<any>(() => {
     const agg: any = {}
@@ -581,16 +661,8 @@ export default function InteractiveTable({ result, colConfig = {}, reportName = 
   return (
     <div className="flex flex-col h-full overflow-hidden">
       {/* Toolbar */}
-      <div className="flex-shrink-0 px-3 py-2 border-b border-slate-200 bg-white flex items-center gap-2">
+      <div className="flex-shrink-0 px-3 py-2 bg-white flex items-center gap-2">
         <div className="flex items-center gap-2 flex-1 min-w-0">
-          <span className="text-xs font-semibold text-slate-600 whitespace-nowrap">
-            {filtered.length.toLocaleString()} row{filtered.length !== 1 ? 's' : ''}
-          </span>
-          {filtered.length !== (result?.rows.length ?? 0) && (
-            <span className="text-xs text-slate-400 whitespace-nowrap">
-              (filtered from {result.rows.length})
-            </span>
-          )}
           {activeFilterCount > 0 && (
             <button
               onClick={() => { setFilters({}); setPage(1) }}
@@ -605,10 +677,7 @@ export default function InteractiveTable({ result, colConfig = {}, reportName = 
           {/* Filters — available to all viewers */}
           <button
             onClick={() => setShowFilters(f => !f)}
-            className={`flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border transition-colors ${showFilters
-              ? 'bg-indigo-50 border-indigo-300 text-indigo-700'
-              : 'border-slate-200 text-slate-600 hover:border-slate-300'
-              }`}
+            className={chipClass(showFilters)}
           >
             <Filter className="h-3 w-3" />
             Filters
@@ -618,6 +687,19 @@ export default function InteractiveTable({ result, colConfig = {}, reportName = 
               </span>
             )}
           </button>
+
+          {/* Group by — collapses a flattened batch/line-item result into
+              header + line rows; available to all viewers like Filters */}
+          <select
+            value={groupByCol ?? ''}
+            onChange={e => { setGroupByCol(e.target.value || null); setPage(1) }}
+            className={isAdmin
+              ? 'text-xs border border-slate-200 rounded px-2 py-1.5 text-slate-600 bg-white focus:outline-none'
+              : 'text-xs rounded px-2 py-1.5 input'}
+          >
+            <option value="">Flat view</option>
+            {result.columns.map(c => <option key={c} value={c}>Group by {localCfg[c]?.label || c}</option>)}
+          </select>
 
           {/* Columns — admin preview only; end users get a pure viewer */}
           {isAdmin && (
@@ -646,7 +728,9 @@ export default function InteractiveTable({ result, colConfig = {}, reportName = 
           <select
             value={pageSize}
             onChange={e => { setPageSize(Number(e.target.value)); setPage(1) }}
-            className="text-xs border border-slate-200 rounded px-2 py-1.5 text-slate-600 bg-white focus:outline-none"
+            className={isAdmin
+              ? 'text-xs border border-slate-200 rounded px-2 py-1.5 text-slate-600 bg-white focus:outline-none'
+              : 'text-xs rounded px-2 py-1.5 input'}
           >
             {[25, 50, 100, 200, 500].map(n => <option key={n} value={n}>{n}/page</option>)}
           </select>
@@ -655,25 +739,33 @@ export default function InteractiveTable({ result, colConfig = {}, reportName = 
             <>
               <button
                 onClick={() => downloadExport('xlsx')}
-                className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-slate-200 text-slate-600 hover:border-emerald-400 hover:text-emerald-700 hover:bg-emerald-50 transition-colors"
+                className={isAdmin
+                  ? 'flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-slate-200 text-slate-600 hover:border-emerald-400 hover:text-emerald-700 hover:bg-emerald-50 transition-colors'
+                  : chipClass()}
               >
                 <Download className="h-3 w-3" /> Excel
               </button>
               <button
                 onClick={() => downloadExport('csv')}
-                className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-slate-200 text-slate-600 hover:border-green-400 hover:text-green-700 hover:bg-green-50 transition-colors"
+                className={isAdmin
+                  ? 'flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-slate-200 text-slate-600 hover:border-green-400 hover:text-green-700 hover:bg-green-50 transition-colors'
+                  : chipClass()}
               >
                 <Download className="h-3 w-3" /> CSV
               </button>
               <button
                 onClick={() => downloadExport('pdf')}
-                className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-slate-200 text-slate-600 hover:border-red-400 hover:text-red-700 hover:bg-red-50 transition-colors"
+                className={isAdmin
+                  ? 'flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-slate-200 text-slate-600 hover:border-red-400 hover:text-red-700 hover:bg-red-50 transition-colors'
+                  : chipClass()}
               >
                 <Download className="h-3 w-3" /> PDF
               </button>
               <button
                 onClick={() => downloadExport('docx')}
-                className="flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-slate-200 text-slate-600 hover:border-blue-400 hover:text-blue-700 hover:bg-blue-50 transition-colors"
+                className={isAdmin
+                  ? 'flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-slate-200 text-slate-600 hover:border-blue-400 hover:text-blue-700 hover:bg-blue-50 transition-colors'
+                  : chipClass()}
               >
                 <Download className="h-3 w-3" /> Word
               </button>
@@ -682,11 +774,83 @@ export default function InteractiveTable({ result, colConfig = {}, reportName = 
         </div>
       </div>
 
-      {/* Table */}
-      <div className="flex-1 overflow-auto">
+      {/* Table — keyed on the active view so switching Flat/Group-by/column
+          replays the app's standard page-fade-in transition instead of an
+          instant swap */}
+      <div key={groupByCol || 'flat'} className="flex-1 overflow-auto page-fade-in m-3 rounded-2xl border border-slate-200 border-t-2 border-t-teal-500 shadow-sm bg-white">
         {result.rows.length === 0 ? (
           <div className="flex items-center justify-center p-10 text-slate-400 text-sm">
             No rows returned
+          </div>
+        ) : groupByCol ? (
+          <div className="p-3 flex flex-col gap-3">
+            {pageGroups.map((g, gi) => (
+              <div key={gi} className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+                {/* Batch header band */}
+                <div className="flex items-center justify-between gap-4 px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex-wrap">
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <span className="font-mono text-sm font-bold text-slate-900">{String(g.key ?? '—')}</span>
+                    {g.headerCols.map(c => (
+                      isBlank(g.fieldKinds[c].value)
+                        ? <span key={c} className="text-xs italic text-slate-300">{localCfg[c]?.label || c} not set</span>
+                        : <span key={c} className="text-xs text-slate-500"><FormatCell col={c} value={g.fieldKinds[c].value} colConfig={localCfg} /></span>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-5 flex-shrink-0">
+                    {g.lineCols.filter(c => isNumericCol(c, g.lines)).map(c => {
+                      const sum = sumField(g.lines, c)
+                      const pending = g.lines.filter(r => isBlank(r[c])).length
+                      return (
+                        <div key={c} className="text-right">
+                          <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">{localCfg[c]?.label || c}</div>
+                          <div className="text-sm font-bold text-slate-900 font-mono">
+                            {localCfg[c]?.format === 'currency' ? fmtCurrency(sum) : fmtNumber(sum)}
+                          </div>
+                          {pending > 0 && <div className="text-[10px] text-slate-400">{pending} pending</div>}
+                        </div>
+                      )
+                    })}
+                    <div className="text-right">
+                      <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">Lines</div>
+                      <div className="text-xs font-semibold text-slate-500">{g.lines.length}</div>
+                    </div>
+                  </div>
+                </div>
+                {/* Line items */}
+                {g.lines.length === 0 ? (
+                  <div className="px-4 py-2.5 pl-11 text-xs italic text-slate-300">No lines</div>
+                ) : g.lines.map((row, ri) => (
+                  <div key={ri} className="flex items-center gap-4 px-4 py-2 pl-11 border-b border-slate-50 last:border-0 hover:bg-indigo-50/30 transition-colors">
+                    {g.lineCols.map(c => (
+                      <span
+                        key={c}
+                        className={`text-xs ${isBlank(row[c]) ? 'italic text-slate-300' : ''} ${
+                          localCfg[c]?.format === 'currency' || localCfg[c]?.format === 'number' || isNumericCol(c, g.lines)
+                            ? 'ml-auto font-mono' : ''
+                        }`}
+                      >
+                        {isBlank(row[c]) ? 'not set' : <FormatCell col={c} value={row[c]} colConfig={localCfg} />}
+                      </span>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            ))}
+            {/* Grand total across every group, not just the current page */}
+            {groups && (
+              <div className="flex items-center justify-between px-4 py-3 bg-white border border-slate-200 rounded-lg">
+                <span className="text-xs text-slate-500">
+                  <b className="text-slate-700">{groups.length}</b> groups · <b className="text-slate-700">{groups.reduce((s, gr) => s + gr.lines.length, 0)}</b> lines
+                </span>
+                <div className="flex items-center gap-5">
+                  {Object.entries(groupTotals).map(([c, v]: any) => (
+                    <span key={c} className="text-sm font-bold text-slate-900 font-mono">
+                      {localCfg[c]?.label || c}: {localCfg[c]?.format === 'currency' ? fmtCurrency(v) : fmtNumber(v)}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           <table className="min-w-full text-xs">
@@ -697,7 +861,7 @@ export default function InteractiveTable({ result, colConfig = {}, reportName = 
                   <th
                     key={c}
                     onClick={() => toggleSort(c)}
-                    className="px-3 py-2.5 font-semibold text-slate-600 whitespace-nowrap cursor-pointer hover:bg-slate-200 transition-colors select-none"
+                    className="px-3 py-2.5 font-semibold text-slate-600 whitespace-nowrap cursor-pointer hover:bg-teal-50 transition-colors select-none"
                     style={{ textAlign: localCfg[c]?.align || 'left' }}
                   >
                     <div className={`flex items-center gap-1 ${localCfg[c]?.align === 'right' ? 'justify-end' : localCfg[c]?.align === 'center' ? 'justify-center' : 'justify-between'}`}>
@@ -733,7 +897,7 @@ export default function InteractiveTable({ result, colConfig = {}, reportName = 
               {pageData.map((row, i) => (
                 <tr
                   key={i}
-                  className={`hover:bg-indigo-50/30 transition-colors ${rowHighlight(row)}`}
+                  className={`hover:bg-teal-50/50 transition-colors ${rowHighlight(row)}`}
                 >
                   {visibleCols.map(c => {
                     // This cell is covered by a rowspan from a row above — skip it entirely
@@ -787,7 +951,9 @@ export default function InteractiveTable({ result, colConfig = {}, reportName = 
       {totalPages > 1 && (
         <div className="flex-shrink-0 flex items-center justify-between px-4 py-2 border-t border-slate-200 bg-white">
           <span className="text-xs text-slate-500">
-            Showing {((page - 1) * pageSize + 1).toLocaleString()}–{Math.min(page * pageSize, sorted.length).toLocaleString()} of {sorted.length.toLocaleString()}
+            {groupByCol
+              ? <>Showing groups {((page - 1) * pageSize + 1).toLocaleString()}–{Math.min(page * pageSize, groups?.length || 0).toLocaleString()} of {(groups?.length || 0).toLocaleString()}</>
+              : <>Showing {((page - 1) * pageSize + 1).toLocaleString()}–{Math.min(page * pageSize, sorted.length).toLocaleString()} of {sorted.length.toLocaleString()}</>}
           </span>
           <Pagination page={page} totalPages={totalPages} onChange={setPage} />
         </div>

@@ -46,7 +46,7 @@ export default function AppShell() {
   const isEmbed = new URLSearchParams(location.search).get('embed') === '1'
   if (isEmbed) {
     return (
-      <div className="h-screen overflow-y-auto bg-white">
+      <div className="gfp-user-panel h-screen overflow-y-auto bg-white">
         <Outlet context={{ setDocStage: setCurrentStage }} />
       </div>
     )
@@ -61,6 +61,7 @@ export default function AppShell() {
   }, [location.pathname])
 
   return (
+    <div className="gfp-user-panel">
     <div className="flex h-screen overflow-hidden bg-slate-50">
       {/* Mobile sidebar backdrop */}
       {sidebarOpen && (
@@ -78,7 +79,12 @@ export default function AppShell() {
         />
 
         <main className="flex-1 overflow-y-auto">
-          <Outlet context={{ setDocStage: setCurrentStage }} />
+          {/* Keyed on the path so each navigation gets a fresh, brief
+              fade-in — purely presentational, doesn't affect what Outlet
+              renders or how React Router mounts it. */}
+          <div key={location.pathname} className="page-fade-in">
+            <Outlet context={{ setDocStage: setCurrentStage }} />
+          </div>
         </main>
       </div>
 
@@ -107,7 +113,7 @@ export default function AppShell() {
 
           {/* Drawer panel */}
           {docDrawerOpen && (
-            <div className="fixed inset-y-0 right-0 z-50 w-[420px] flex flex-col bg-white shadow-2xl border-l border-slate-200">
+            <div className="fixed inset-y-0 right-0 z-50 w-[420px] flex flex-col bg-white shadow-2xl border-l border-slate-200 drawer-in-right">
               {/* Drawer header */}
               <div className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-indigo-600 to-violet-600 text-white flex-shrink-0">
                 <div className="flex items-center gap-2">
@@ -144,6 +150,7 @@ export default function AppShell() {
           )}
         </>
       )}
+    </div>
     </div>
   )
 }

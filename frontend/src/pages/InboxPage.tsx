@@ -31,20 +31,26 @@ export default function InboxPage() {
     if (v) p.set('q', v); else p.delete('q')
     setParams(p, { replace: true })
   }
-  const resetRange = () => {
-    const p = new URLSearchParams(params)
-    p.set('from', initial.from); p.set('to', initial.to)
-    setParams(p, { replace: true })
-  }
 
   // Date filter is applied server-side — the API returns only in-range rows.
-  const { data: items = [], isLoading, refetch } = useQuery({
+  const { data: items = [], isLoading, isFetching, refetch } = useQuery({
     queryKey: ['my-inbox', range.from, range.to],
     queryFn:  () => client.get('/applications/inbox', {
       params: { date_from: range.from, date_to: range.to },
     }).then(r => r.data),
     staleTime: 0,
   })
+
+  // A local dev API can resolve in a few ms — too fast for the spin to read as
+  // an animation. Force it to stay visible for a minimum stretch so clicking
+  // Refresh is unmistakably confirmed, even when nothing in the list changes.
+  const [forceSpin, setForceSpin] = useState(false)
+  const handleRefresh = () => {
+    setForceSpin(true)
+    refetch()
+    setTimeout(() => setForceSpin(false), 600)
+  }
+  const showSpin = isFetching || forceSpin
 
   const q = search.trim().toLowerCase()
   const matched = q
@@ -83,7 +89,7 @@ export default function InboxPage() {
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder={t('inbox_search_placeholder')}
-              className="pl-9 pr-8 py-1.5 rounded-lg border border-slate-200 bg-white text-sm outline-none focus:border-indigo-400 w-64"
+              className="input pl-9 pr-8 py-1.5 w-64"
             />
             {search && (
               <button onClick={() => setSearch('')}
@@ -96,10 +102,9 @@ export default function InboxPage() {
           <DateRangeFilter
             from={range.from} to={range.to}
             onChange={setRange}
-            onReset={resetRange}
           />
-          <button onClick={() => refetch()} className="btn-secondary flex items-center gap-1.5">
-            <RefreshCw className="h-4 w-4" /> {t('common_refresh')}
+          <button onClick={handleRefresh} disabled={showSpin} className="btn-secondary flex items-center gap-1.5">
+            <RefreshCw className={`h-4 w-4 ${showSpin ? 'animate-spin' : ''}`} /> {t('common_refresh')}
           </button>
         </div>
       </div>

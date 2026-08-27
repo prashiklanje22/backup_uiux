@@ -30,7 +30,15 @@ const CHART_COLORS = [
   '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6',
 ]
 
-// Gradient classes per color for stat cards
+// Gradient classes per color for stat cards. Every color a widget's config
+// can name (cfg_dashboard_widgets.config.color) needs an entry here — a
+// missing one silently fell back to "indigo" below, which in Light theme is
+// itself retrofitted to the brand green (same as purple/violet), so a
+// widget configured with any of those three colors rendered as an
+// indistinguishable green card. cfg_dashboard_widgets rows that were
+// actually set to "indigo"/"purple" were reassigned to "blue"/"teal" in the
+// DB for exactly this reason — keep that in mind if a card's color looks
+// unexpected relative to its config.
 const CARD_GRADIENT = {
   indigo: 'from-indigo-500 via-indigo-600 to-indigo-700',
   blue:   'from-blue-500 via-blue-600 to-blue-700',
@@ -42,6 +50,8 @@ const CARD_GRADIENT = {
   rose:   'from-rose-500 via-rose-600 to-rose-700',
   sky:    'from-sky-500 via-sky-600 to-sky-700',
   orange: 'from-orange-500 via-orange-600 to-orange-700',
+  cyan:   'from-cyan-500 via-cyan-600 to-cyan-700',
+  slate:  'from-slate-500 via-slate-600 to-slate-700',
 }
 
 const ICON_MAP = {
@@ -95,17 +105,25 @@ function StatCard({ widget, data, isLoading, error }) {
 
   // Derive main value
   let value = '—'
+  let numericValue = null
   if (data?.rows?.length) {
     const row      = data.rows[0]
     const valueKey = cfg.value_key || data.columns?.[0]
     const raw      = valueKey ? row[valueKey] : null
     if (raw != null) {
       const num = parseFloat(raw)
+      numericValue = isNaN(num) ? null : num
       value = isNaN(num)
         ? String(raw)
         : `${cfg.prefix || ''}${num.toLocaleString('en-IN')}${cfg.suffix || ''}`
     }
   }
+
+  // Opt-in per-widget flag (set in the widget's config, not inferred from its
+  // color) so a card can flag itself as worth a second look when its value
+  // is genuinely non-zero — e.g. frozen budget heads, pending re-appropriations.
+  // Every other card stays exactly as calm as it already is.
+  const needsAttention = !!cfg.alert_when_nonzero && !isLoading && !error && numericValue != null && numericValue !== 0
 
   // Trend config: trend_value (number), trend_label (string)
   const trendVal   = cfg.trend_value != null ? parseFloat(cfg.trend_value) : null
@@ -114,10 +132,16 @@ function StatCard({ widget, data, isLoading, error }) {
   const trendDown  = (trendVal ?? 0) < 0
 
   return (
-    <div className={`h-full flex flex-col bg-gradient-to-br ${gradient} rounded-xl shadow-lg overflow-hidden relative select-none`}>
+    <div className={`h-full flex flex-col bg-gradient-to-br ${gradient} rounded-xl border border-white/15 shadow-lg overflow-hidden relative select-none ${needsAttention ? 'ring-2 ring-amber-300' : ''}`}>
       {/* Decorative blobs */}
       <div className="absolute -right-5 -top-5 w-24 h-24 rounded-full bg-white/10" />
       <div className="absolute -right-8 -bottom-8 w-32 h-32 rounded-full bg-white/10" />
+
+      {needsAttention && (
+        <span className="absolute top-2 right-2 flex items-center gap-1 text-[9px] font-bold uppercase tracking-wide text-amber-900 bg-amber-300 px-1.5 py-0.5 rounded-full shadow-sm">
+          <AlertCircle className="h-2.5 w-2.5" /> Review
+        </span>
+      )}
 
       <div className="relative flex-1 flex items-center justify-between p-4 gap-3">
         {/* Left: label + value + subtitle */}
@@ -346,28 +370,30 @@ function DataTableWidget({ widget, data, isLoading, error }) {
     <WidgetShell title={widget.title} isLoading={isLoading} error={error} noSql={!widget.sql_query}>
       {rows.length > 0 && (
         <div className="absolute inset-0 overflow-auto">
-          <table className="min-w-full">
-            <thead className="sticky top-0 bg-slate-50 border-b border-slate-200">
-              <tr>
-                {columns.map(col => (
-                  <th key={col.key} className="px-3 py-2 text-xs font-semibold text-slate-500 text-left whitespace-nowrap">
-                    {col.label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-50">
-              {rows.map((row, ri) => (
-                <tr key={ri} className="hover:bg-slate-50">
+          <div className="rounded-lg border border-emerald-200 border-t-2 border-t-emerald-500 overflow-hidden">
+            <table className="min-w-full">
+              <thead className="sticky top-0 bg-slate-50 border-b border-emerald-200">
+                <tr>
                   {columns.map(col => (
-                    <td key={col.key} className="px-3 py-1.5 text-xs text-slate-700 whitespace-nowrap">
-                      {row[col.key] ?? '—'}
-                    </td>
+                    <th key={col.key} className="px-3 py-2 text-xs font-semibold text-slate-500 text-left whitespace-nowrap">
+                      {col.label}
+                    </th>
                   ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-emerald-50">
+                {rows.map((row, ri) => (
+                  <tr key={ri} className="hover:bg-emerald-50/60">
+                    {columns.map(col => (
+                      <td key={col.key} className="px-3 py-1.5 text-xs text-slate-700 whitespace-nowrap">
+                        {row[col.key] ?? '—'}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </WidgetShell>

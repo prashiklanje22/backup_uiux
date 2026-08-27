@@ -1,0 +1,1141 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── Driver.js tour popover overrides ────────────────────────────────────── */
+.gfp-tour-popover {
+  background: #ffffff !important;
+  border: 1px solid #e2e8f0 !important;
+  border-radius: 14px !important;
+  box-shadow: 0 20px 60px rgba(15,23,42,0.18), 0 4px 16px rgba(99,102,241,0.12) !important;
+  padding: 0 !important;
+  max-width: 360px !important;
+  font-family: inherit !important;
+}
+.gfp-tour-popover .driver-popover-title {
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  color: #1e293b !important;
+  padding: 16px 18px 8px !important;
+  border-bottom: 1px solid #f1f5f9 !important;
+  margin: 0 !important;
+  line-height: 1.4 !important;
+}
+.gfp-tour-popover .driver-popover-description {
+  font-size: 13px !important;
+  color: #475569 !important;
+  padding: 10px 18px 6px !important;
+  margin: 0 !important;
+  line-height: 1.65 !important;
+}
+.gfp-tour-popover .driver-popover-description strong {
+  color: #4f46e5 !important;
+  font-weight: 600 !important;
+}
+.gfp-tour-popover .driver-popover-description em {
+  color: #64748b !important;
+  font-style: italic !important;
+}
+.gfp-tour-popover .driver-popover-footer {
+  padding: 10px 18px 14px !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  border-top: 1px solid #f1f5f9 !important;
+  margin-top: 6px !important;
+}
+.gfp-tour-popover .driver-popover-progress-text {
+  font-size: 11px !important;
+  color: #94a3b8 !important;
+  font-weight: 500 !important;
+  flex: 1 !important;
+}
+.gfp-tour-popover .driver-popover-prev-btn,
+.gfp-tour-popover .driver-popover-next-btn,
+.gfp-tour-popover .driver-popover-done-btn {
+  border-radius: 8px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  padding: 6px 14px !important;
+  border: none !important;
+  cursor: pointer !important;
+  transition: opacity 0.15s !important;
+}
+.gfp-tour-popover .driver-popover-prev-btn {
+  background: #f1f5f9 !important;
+  color: #64748b !important;
+}
+.gfp-tour-popover .driver-popover-next-btn,
+.gfp-tour-popover .driver-popover-done-btn {
+  background: linear-gradient(135deg, #6366f1, #8b5cf6) !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 8px rgba(99,102,241,0.35) !important;
+}
+.gfp-tour-popover .driver-popover-prev-btn:hover { opacity: 0.8 !important; }
+.gfp-tour-popover .driver-popover-next-btn:hover,
+.gfp-tour-popover .driver-popover-done-btn:hover { opacity: 0.9 !important; }
+.gfp-tour-popover .driver-popover-close-btn {
+  top: 12px !important;
+  right: 14px !important;
+  color: #94a3b8 !important;
+  font-size: 18px !important;
+}
+/* Driver.js highlight ring */
+.driver-active-element {
+  border-radius: 10px !important;
+}
+
+/* ── Motion system (user panel) ───────────────────────────────────────────────
+   One consistent set of durations/easings for every animated surface in the
+   app — buttons, inputs, dropdowns, popovers, modals, drawers, the sidebar
+   accordion, page transitions. Timing-only, no color, so it is identical
+   across Light/Dark/Colorful; a single plain :root covers every theme without
+   repeating it in each [data-theme] block. Respects prefers-reduced-motion by
+   collapsing every animation/transition to effectively instant. ──────────── */
+:root {
+  --ease-out:      cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in:       cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-micro:     120ms;  /* checkbox/radio ticks, icon swaps, badges */
+  --dur-hover:     170ms;  /* button/link/row hover, input focus */
+  --dur-dropdown:  180ms;  /* dropdown panels, small popovers, tooltips */
+  --dur-modal:     260ms;  /* modals/dialogs */
+  --dur-panel:     300ms;  /* drawers and larger sliding panels */
+  --dur-page:      240ms;  /* route/page content transitions */
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@keyframes gfp-fade-in     { from { opacity: 0; } to { opacity: 1; } }
+@keyframes gfp-scale-in    { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
+@keyframes gfp-pop-in      { from { opacity: 0; transform: translateY(-6px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes gfp-drawer-in-r { from { transform: translateX(100%); } to { transform: translateX(0); } }
+@keyframes gfp-drawer-in-l { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+@keyframes gfp-page-in     { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes gfp-success-pop { 0% { transform: scale(0.7); opacity: 0.6; } 60% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+@keyframes gfp-shake       { 20%, 60% { transform: translateX(-3px); } 40%, 80% { transform: translateX(3px); } }
+
+/* Backdrops (`fixed inset-0` overlays behind modals/drawers/the mobile
+   sidebar) and prominent popovers/menus/dialogs (Tailwind's shadow-2xl is
+   used, almost exclusively, for exactly these) fade/pop in on mount instead
+   of snapping into place — every hand-rolled modal in the user panel picks
+   this up with no per-file change, since they all already use these classes. */
+.gfp-user-panel .fixed.inset-0 { animation: gfp-fade-in var(--dur-modal) var(--ease-out); }
+.gfp-user-panel .shadow-2xl { animation: gfp-pop-in var(--dur-modal) var(--ease-out); transform-origin: top; }
+/* Side drawers (AppShell.tsx's Document Checklist panel) also carry
+   shadow-2xl, but a fade+scale-from-top doesn't suit a full-height slide-out
+   panel — override with the correct directional slide; !important since it
+   must win over the shadow-2xl rule above on the same element. */
+.gfp-user-panel .drawer-in-right { animation: gfp-drawer-in-r var(--dur-panel) var(--ease-out) !important; }
+.gfp-user-panel .drawer-in-left  { animation: gfp-drawer-in-l var(--dur-panel) var(--ease-out) !important; }
+
+/* Field validation messages (FieldRenderer.tsx's FieldWrap) fade + settle in
+   instead of snapping into the layout the instant a field becomes invalid. */
+@keyframes gfp-field-msg-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: translateY(0); } }
+.field-error-in { animation: gfp-field-msg-in var(--dur-hover) var(--ease-out); }
+
+/* Generic entrance for one-off popovers/menus that don't already use
+   .dropdown-panel or .shadow-2xl (e.g. SearchableSelect.tsx). */
+.dropdown-panel-anim { animation: gfp-pop-in var(--dur-dropdown) var(--ease-out); transform-origin: top; }
+
+/* Page content — a brief fade+rise on every navigation (AppShell.tsx wraps
+   <Outlet> in an element keyed on the path, so this replays on each route
+   change without affecting what actually mounts). */
+.page-fade-in { animation: gfp-page-in var(--dur-page) var(--ease-out); }
+
+/* Dashboard widgets (stat cards, charts) — each one fades/rises in on
+   mount, staggered by the inline animation-delay Dashboard.tsx sets per
+   widget index. backwards fill-mode holds the widget at the animation's
+   opacity-0 starting frame during its delay, so cards reveal one after
+   another instead of all appearing at once and only THEN animating. */
+.widget-enter { animation: gfp-page-in 550ms var(--ease-out) backwards; }
+
+/* ── Universal page-open cascade ──────────────────────────────────────────────
+   Applies the same "header, then toolbar, then content, then rows one by
+   one" reveal to EVERY page, in every module, in every theme — and to pages
+   generated later, with zero per-page markup. It works purely off structure
+   every generated page already has: AppShell.tsx wraps whatever a route
+   renders in one .page-fade-in element (so its root is always
+   ".page-fade-in > *"), and every list/batch/report table is a plain
+   <table><tbody><tr>. Scoped to <main> so it never reaches a portaled
+   dropdown/menu (those already get their own quicker entrance elsewhere)
+   and to .gfp-user-panel so the Admin Console is never touched. */
+.gfp-user-panel main .page-fade-in > * > :nth-child(-n+4) {
+  animation-name: gfp-page-in;
+  animation-duration: var(--dur-hover);
+  animation-timing-function: var(--ease-out);
+  animation-fill-mode: backwards;
+}
+.gfp-user-panel main .page-fade-in > * > :nth-child(1) { animation-delay: 0ms; }
+.gfp-user-panel main .page-fade-in > * > :nth-child(2) { animation-delay: 90ms; }
+.gfp-user-panel main .page-fade-in > * > :nth-child(3) { animation-delay: 170ms; }
+.gfp-user-panel main .page-fade-in > * > :nth-child(4) { animation-delay: 240ms; }
+
+.gfp-user-panel main table tbody tr {
+  animation-name: gfp-page-in;
+  animation-duration: var(--dur-hover);
+  animation-timing-function: var(--ease-out);
+  animation-fill-mode: backwards;
+  animation-delay: 570ms; /* rows past the first dozen (below) share this cap */
+}
+.gfp-user-panel main table tbody tr:nth-child(1)  { animation-delay: 170ms; }
+.gfp-user-panel main table tbody tr:nth-child(2)  { animation-delay: 205ms; }
+.gfp-user-panel main table tbody tr:nth-child(3)  { animation-delay: 240ms; }
+.gfp-user-panel main table tbody tr:nth-child(4)  { animation-delay: 275ms; }
+.gfp-user-panel main table tbody tr:nth-child(5)  { animation-delay: 310ms; }
+.gfp-user-panel main table tbody tr:nth-child(6)  { animation-delay: 345ms; }
+.gfp-user-panel main table tbody tr:nth-child(7)  { animation-delay: 380ms; }
+.gfp-user-panel main table tbody tr:nth-child(8)  { animation-delay: 415ms; }
+.gfp-user-panel main table tbody tr:nth-child(9)  { animation-delay: 450ms; }
+.gfp-user-panel main table tbody tr:nth-child(10) { animation-delay: 485ms; }
+.gfp-user-panel main table tbody tr:nth-child(11) { animation-delay: 520ms; }
+.gfp-user-panel main table tbody tr:nth-child(12) { animation-delay: 555ms; }
+
+/* Skeleton loading rows (table data still loading) — a soft shimmer sweeping
+   across a placeholder bar, using theme surface tokens so it reads correctly
+   in Light/Dark/Colorful without any per-theme override. Continuous while
+   visible, but only ever shown during an actual load, never idly. */
+@keyframes gfp-shimmer { 0% { background-position: -150% 0; } 100% { background-position: 150% 0; } }
+.skeleton-bar {
+  display: inline-block;
+  height: 0.85em;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--surface-muted) 25%, var(--border-strong) 50%, var(--surface-muted) 75%);
+  background-size: 200% 100%;
+  animation: gfp-shimmer 1.4s ease-in-out infinite;
+}
+.skeleton-row { animation: gfp-fade-in var(--dur-hover) var(--ease-out); }
+
+/* Sidebar submenu accordion (ModuleGroup / ReportsGroup) — a height
+   transition instead of the previous instant mount/unmount. Sidebar.tsx
+   measures the real content height via a ref (scrollHeight) and sets
+   max-height inline to that exact pixel value; the CSS-grid 0fr/1fr trick
+   was tried first but its "auto" track sizing collapsed to 0 in both states
+   nested this deep inside the sidebar's own flex/scroll context. The inner
+   content stays mounted either way — this only changes how the height
+   transitions, not which items exist or navigate. */
+.sidebar-accordion {
+  overflow: hidden;
+  transition: max-height var(--dur-panel) var(--ease-standard);
+}
+
+/* ── Theme variables ─────────────────────────────────────────────────────────
+   Applied via data-theme attribute on <html>.
+   Default = light indigo/purple (current design).
+   ─────────────────────────────────────────────────────────────────────────── */
+:root {
+  --sidebar-bg:            #ffffff;
+  --sidebar-border:        #e2e8f0;
+  --sidebar-shadow:        rgba(15,23,42,0.06);
+  /* Light theme's own saturated brand bar (emerald→teal→cyan) — same idea as
+     Dark/Colorful's colored strips, not the plain white/pearl bar this used
+     to be. --strip-ink is the "foreground" color every icon/text on the
+     strip mixes from via color-mix(); white here, same as Dark/Colorful. */
+  --sidebar-brand:         linear-gradient(135deg,#059669 0%,#0d9488 55%,#0891b2 100%);
+  --sidebar-glow:          rgba(255,255,255,0.16);
+  --sidebar-brand-subtext: rgba(255,255,255,0.75);
+  --strip-ink:             #ffffff;
+  --strip-shadow:          0 2px 14px rgba(5,150,105,0.35);
+  --strip-badge-bg:        rgba(255,255,255,0.15);
+  --strip-badge-border:    rgba(255,255,255,0.22);
+  --nav-text:              #64748b;
+  --nav-text-hover:        #334155;
+  --nav-bg-hover:          #f8fafc;
+  --nav-active-bg:         rgba(16,185,129,0.08);
+  --nav-active-border:     #10b981;
+  --nav-active-text:       #059669;
+  --nav-icon-bg:           #f1f5f9;
+  --nav-icon-bg-active:    rgba(16,185,129,0.12);
+  --nav-icon-color:        #94a3b8;
+  --nav-icon-color-active: #10b981;
+  --section-label:         rgba(148,163,184,0.8);
+  --section-line:          #f1f5f9;
+  --footer-bg:             #f8fafc;
+  --footer-border:         #f1f5f9;
+  --footer-name:           #1e293b;
+  --footer-role:           #059669;
+  --badge-bg:              #e2e8f0;
+  --badge-text:            #475569;
+  --page-bg:               #f8fafc;
+
+  /* Content / card theming */
+  --form-header-bg:        linear-gradient(135deg,#065f46 0%,#047857 45%,#10b981 80%,#34d399 100%);
+  --form-header-shadow:    0 2px 14px rgba(5,150,105,0.35);
+  --card-bg:               #ffffff;
+  --card-border:           #f1f5f9;
+  --card-shadow:           rgba(15,23,42,0.06);
+  --content-heading:       #1e293b;
+  --content-text:          #475569;
+  --content-text-muted:    #94a3b8;
+  --section-accent:        #10b981;
+  --section-divider:       #f1f5f9;
+  --input-bg:              #ffffff;
+  --input-border:          #e2e8f0;
+  --input-text:            #1e293b;
+  --input-placeholder:     #94a3b8;
+  --input-focus-ring:      rgba(16,185,129,0.2);
+  --input-focus-border:    #34d399;
+  --label-text:            #475569;
+
+  --surface-muted:         #f8fafc;
+  --surface-hover:         #f1f5f9;
+  --border-strong:         #cbd5e1;
+  --btn-primary-bg:        linear-gradient(135deg,#10b981,#059669);
+  --btn-primary-hover:     linear-gradient(135deg,#059669,#047857);
+  --btn-primary-shadow:    0 2px 10px rgba(5,150,105,0.35);
+
+  /* Light-theme accent scale — replaces the app's default indigo brand accent */
+  --accent-50:  #ecfdf5;
+  --accent-100: #d1fae5;
+  --accent-200: #a7f3d0;
+  --accent-300: #6ee7b7;
+  --accent-400: #34d399;
+  --accent-500: #10b981;
+  --accent-600: #059669;
+  --accent-700: #047857;
+  --accent-800: #065f46;
+}
+
+/* ── Admin console: always the light/default palette ─────────────────────────
+   The theme switcher (Light/Dark/Colorful) is a user-panel-only feature — the
+   admin console must never change look with it. CSS custom properties inherit
+   normally down the DOM tree, so simply defining them on <html> would still
+   leak into the admin subtree; redefining them here, on the admin root, wins
+   for every element nested inside it regardless of the globally active theme.
+   This mirrors :root's values verbatim — update both together if they change. */
+.gfp-admin-panel {
+  --sidebar-bg:            #ffffff;
+  --sidebar-border:        #e2e8f0;
+  --sidebar-shadow:        rgba(15,23,42,0.06);
+  --sidebar-brand:         linear-gradient(135deg,#065f46 0%,#047857 45%,#10b981 80%,#34d399 100%);
+  --sidebar-glow:          rgba(52,211,153,0.3);
+  --sidebar-brand-subtext: rgba(167,243,208,0.85);
+  --strip-ink:             #ffffff;
+  --strip-shadow:          0 2px 14px rgba(5,150,105,0.35);
+  --strip-badge-bg:        rgba(255,255,255,0.15);
+  --strip-badge-border:    rgba(255,255,255,0.22);
+  --nav-text:              #64748b;
+  --nav-text-hover:        #334155;
+  --nav-bg-hover:          #f8fafc;
+  --nav-active-bg:         rgba(16,185,129,0.08);
+  --nav-active-border:     #10b981;
+  --nav-active-text:       #059669;
+  --nav-icon-bg:           #f1f5f9;
+  --nav-icon-bg-active:    rgba(16,185,129,0.12);
+  --nav-icon-color:        #94a3b8;
+  --nav-icon-color-active: #10b981;
+  --section-label:         rgba(148,163,184,0.8);
+  --section-line:          #f1f5f9;
+  --footer-bg:             #f8fafc;
+  --footer-border:         #f1f5f9;
+  --footer-name:           #1e293b;
+  --footer-role:           #059669;
+  --badge-bg:              #e2e8f0;
+  --badge-text:            #475569;
+  --page-bg:               #f8fafc;
+
+  --form-header-bg:        linear-gradient(135deg,#065f46 0%,#047857 45%,#10b981 80%,#34d399 100%);
+  --form-header-shadow:    0 2px 14px rgba(5,150,105,0.35);
+  --card-bg:               #ffffff;
+  --card-border:           #f1f5f9;
+  --card-shadow:           rgba(15,23,42,0.06);
+  --content-heading:       #1e293b;
+  --content-text:          #475569;
+  --content-text-muted:    #94a3b8;
+  --section-accent:        #10b981;
+  --section-divider:       #f1f5f9;
+  --input-bg:              #ffffff;
+  --input-border:          #e2e8f0;
+  --input-text:            #1e293b;
+  --input-placeholder:     #94a3b8;
+  --input-focus-ring:      rgba(16,185,129,0.2);
+  --input-focus-border:    #34d399;
+  --label-text:            #475569;
+
+  --surface-muted:         #f8fafc;
+  --surface-hover:         #f1f5f9;
+  --border-strong:         #cbd5e1;
+  --btn-primary-bg:        linear-gradient(135deg,#10b981,#059669);
+  --btn-primary-hover:     linear-gradient(135deg,#059669,#047857);
+  --btn-primary-shadow:    0 2px 10px rgba(5,150,105,0.35);
+}
+
+/* ── Legacy generated-page variable aliases ───────────────────────────────────
+   ~40 already-generated list/form pages (frontend/src/generated/pages) were
+   produced by an older generator template revision that referenced these
+   variable names directly — none of which were ever defined, so those pages
+   silently fell back to transparent/inherited styling regardless of theme.
+   Alias them onto the real theme system so those pages are themed correctly
+   too, in every theme, without regenerating a single page. */
+:root {
+  --accent:        var(--section-accent);
+  --accent-strong: var(--nav-active-text);
+  --accent-wash:   var(--nav-active-bg);
+  --border-default: var(--card-border);
+  --border-subtle:  var(--section-divider);
+  --surface-1:     var(--card-bg);
+  --surface-2:     var(--surface-hover);
+  --text-primary:  var(--content-heading);
+  --text-secondary: var(--content-text);
+  --text-muted:    var(--content-text-muted);
+}
+
+[data-theme="dark"] {
+  --sidebar-bg:            #1e293b;
+  --sidebar-border:        #334155;
+  --sidebar-shadow:        rgba(0,0,0,0.35);
+  /* Strip matches the sidebar/page's own near-black instead of a colorful
+     indigo banner — color comes from the glow orb and the active nav state
+     (sky blue) instead of a gradient fill. */
+  --sidebar-brand:         linear-gradient(135deg,#0f172a 0%,#1e293b 100%);
+  --sidebar-glow:          rgba(56,189,248,0.18);
+  --sidebar-brand-subtext: #94a3b8;
+  --strip-ink:             #ffffff;
+  --strip-shadow:          0 1px 0 rgba(255,255,255,0.04), 0 2px 16px rgba(0,0,0,0.5);
+  --strip-badge-bg:        rgba(255,255,255,0.08);
+  --strip-badge-border:    rgba(255,255,255,0.12);
+  --nav-text:              #94a3b8;
+  --nav-text-hover:        #e2e8f0;
+  --nav-bg-hover:          rgba(255,255,255,0.06);
+  --nav-active-bg:         rgba(56,189,248,0.12);
+  --nav-active-border:     #38bdf8;
+  --nav-active-text:       #38bdf8;
+  --nav-icon-bg:           rgba(255,255,255,0.06);
+  --nav-icon-bg-active:    rgba(56,189,248,0.15);
+  --nav-icon-color:        #475569;
+  --nav-icon-color-active: #38bdf8;
+  --section-label:         rgba(100,116,139,0.6);
+  --section-line:          rgba(255,255,255,0.07);
+  --footer-bg:             rgba(255,255,255,0.04);
+  --footer-border:         rgba(255,255,255,0.07);
+  --footer-name:           #e2e8f0;
+  --footer-role:           #818cf8;
+  --badge-bg:              rgba(255,255,255,0.1);
+  --badge-text:            #94a3b8;
+  --page-bg:               #0f172a;
+
+  --form-header-bg:        linear-gradient(135deg,#020617 0%,#1e1b4b 45%,#312e81 80%,#4338ca 100%);
+  --form-header-shadow:    0 2px 14px rgba(30,27,75,0.6);
+  --card-bg:               #1e293b;
+  --card-border:           #334155;
+  --card-shadow:           rgba(0,0,0,0.25);
+  --content-heading:       #e2e8f0;
+  --content-text:          #94a3b8;
+  --content-text-muted:    #64748b;
+  --section-accent:        #22d3ee;
+  --section-divider:       #334155;
+  --input-bg:              #0f172a;
+  --input-border:          #334155;
+  --input-text:            #e2e8f0;
+  --input-placeholder:     #475569;
+  --input-focus-ring:      rgba(56,189,248,0.2);
+  --input-focus-border:    #38bdf8;
+  --label-text:            #64748b;
+
+  --surface-muted:         #0b1220;
+  --surface-hover:         rgba(255,255,255,0.06);
+  --border-strong:         #475569;
+  --btn-primary-bg:        linear-gradient(135deg,#0369a1,#0891b2);
+  --btn-primary-hover:     linear-gradient(135deg,#075985,#0e7490);
+  --btn-primary-shadow:    0 2px 10px rgba(3,105,161,0.35);
+}
+
+[data-theme="colorful"] {
+  --sidebar-bg:            #fdf4ff;
+  --sidebar-border:        #f3d9f7;
+  --sidebar-shadow:        rgba(192,38,211,0.1);
+  --sidebar-brand:         linear-gradient(135deg,#7c3aed 0%,#c026d3 45%,#db2777 75%,#f97316 100%);
+  --sidebar-glow:          rgba(251,146,60,0.35);
+  --sidebar-brand-subtext: rgba(253,224,71,0.85);
+  --strip-ink:             #ffffff;
+  --strip-shadow:          0 2px 14px rgba(192,38,211,0.35);
+  --strip-badge-bg:        rgba(255,255,255,0.15);
+  --strip-badge-border:    rgba(255,255,255,0.22);
+  --nav-text:              #a21caf;
+  --nav-text-hover:        #86198f;
+  --nav-bg-hover:          #fae8ff;
+  --nav-active-bg:         rgba(192,38,211,0.1);
+  --nav-active-border:     #c026d3;
+  --nav-active-text:       #a21caf;
+  --nav-icon-bg:           #fae8ff;
+  --nav-icon-bg-active:    rgba(192,38,211,0.15);
+  --nav-icon-color:        #e879f9;
+  --nav-icon-color-active: #c026d3;
+  --section-label:         rgba(192,38,211,0.6);
+  --section-line:          #f3d9f7;
+  --footer-bg:             #fdf2f8;
+  --footer-border:         #f3d9f7;
+  --footer-name:           #86198f;
+  --footer-role:           #db2777;
+  --badge-bg:              #fce7f3;
+  --badge-text:            #be185d;
+  --page-bg:               #fdf4ff;
+
+  --form-header-bg:        linear-gradient(135deg,#7c3aed 0%,#c026d3 45%,#db2777 75%,#f97316 100%);
+  --form-header-shadow:    0 2px 14px rgba(192,38,211,0.35);
+  --card-bg:               #ffffff;
+  --card-border:           #f3d9f7;
+  --card-shadow:           rgba(192,38,211,0.08);
+  --content-heading:       #701a75;
+  --content-text:          #a21caf;
+  --content-text-muted:    #b56aa8;
+  --section-accent:        #c026d3;
+  --section-divider:       #f3d9f7;
+  --input-bg:              #fffbff;
+  --input-border:          #f3d9f7;
+  --input-text:            #701a75;
+  --input-placeholder:     #e2a8ec;
+  --input-focus-ring:      rgba(192,38,211,0.15);
+  --input-focus-border:    #c026d3;
+  --label-text:            #a21caf;
+
+  --surface-muted:         #fdf2f8;
+  --surface-hover:         #fae8ff;
+  --border-strong:         #e9b8f0;
+  --btn-primary-bg:        linear-gradient(135deg,#a21caf,#f97316);
+  --btn-primary-hover:     linear-gradient(135deg,#86198f,#ea580c);
+  --btn-primary-shadow:    0 2px 10px rgba(192,38,211,0.35);
+}
+
+@layer base {
+  body {
+    background: var(--page-bg);
+    @apply text-slate-900 antialiased;
+  }
+}
+
+/* Theme overrides for component classes */
+[data-theme="dark"] .gfp-user-panel .card,
+[data-theme="colorful"] .gfp-user-panel .card {
+  background: var(--card-bg);
+  border-color: var(--card-border);
+  box-shadow: 0 1px 8px var(--card-shadow);
+}
+
+[data-theme="dark"] .gfp-user-panel .input,
+[data-theme="colorful"] .gfp-user-panel .input {
+  background: var(--input-bg);
+  border-color: var(--input-border);
+  color: var(--input-text);
+}
+[data-theme="dark"] .gfp-user-panel .input::placeholder,
+[data-theme="colorful"] .gfp-user-panel .input::placeholder { color: var(--input-placeholder); }
+[data-theme="dark"] .gfp-user-panel .input:focus,
+[data-theme="colorful"] .gfp-user-panel .input:focus {
+  border-color: var(--input-focus-border);
+  box-shadow: 0 0 0 3px var(--input-focus-ring);
+}
+
+[data-theme="dark"] .gfp-user-panel .label,
+[data-theme="colorful"] .gfp-user-panel .label {
+  color: var(--label-text);
+}
+
+/* ── Status filter pills (My Applications / My Inbox) ────────────────────────
+   Previously hardcoded to bg-indigo-600 / hover:border-indigo-400, so they
+   stayed indigo in Dark and Colorful. Driven by theme variables now, matching
+   how .btn-secondary/.btn-primary already behave: accent-filled when active,
+   plain card surface otherwise, accent border revealed on hover. */
+.gfp-user-panel .status-pill {
+  background: var(--card-bg);
+  color: var(--content-text-muted);
+  border-color: var(--card-border);
+}
+.gfp-user-panel .status-pill:hover {
+  border-color: var(--nav-active-border);
+  color: var(--nav-active-text);
+}
+.gfp-user-panel .status-pill-active {
+  background: var(--section-accent);
+  color: #fff;
+  border-color: var(--section-accent);
+}
+
+/* ── Toolbar chips (report table's Filters / page-size / export buttons) ─────
+   Same "plain card surface, accent border+text revealed on hover" language as
+   .status-pill/.btn-secondary. InteractiveTable.tsx is shared with the Admin
+   report editor, which keeps its original raw Tailwind styling — this only
+   applies where the component renders inside the user portal. */
+.gfp-user-panel .toolbar-chip {
+  background: var(--card-bg);
+  border-color: var(--card-border);
+  color: var(--content-text-muted);
+}
+.gfp-user-panel .toolbar-chip:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--nav-active-border);
+  color: var(--nav-active-text);
+}
+.gfp-user-panel .toolbar-chip.active {
+  background: var(--nav-active-bg);
+  border-color: var(--nav-active-border);
+  color: var(--nav-active-text);
+}
+
+/* ── Sidebar hover-grow ───────────────────────────────────────────────────────
+   A transform never affects layout — the element's box stays exactly where it
+   was for flow purposes, so growing it on hover can't push sibling rows up or
+   down (unlike a padding/margin/font-size change, which does). The GPU-layer
+   properties (backface-visibility, will-change) only apply on :hover itself —
+   applying them at rest forces text in the whole sidebar onto a compositing
+   layer permanently, which renders with different (blurrier) anti-aliasing
+   even when nothing is being hovered. */
+.sidebar-hover-grow {
+  transform-origin: left center;
+}
+.sidebar-hover-grow:hover {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transform: scale3d(1.03, 1.03, 1);
+  z-index: 1;
+}
+
+/* ── Native <input type="date"> calendar icon ────────────────────────────────
+   The browser draws this icon itself (not styleable via ordinary CSS) and
+   assumes a light background by default, rendering it dark — invisible on a
+   dark card. color-scheme tells the browser which native-chrome palette to
+   use, so it switches the icon to a light variant that's actually visible. */
+[data-theme="dark"] .gfp-user-panel input[type="date"] { color-scheme: dark; }
+
+/* ── Dark theme: .btn-primary matches .btn-secondary exactly ─────────────────
+   A filled accent gradient read as too bright/neon against the muted dark
+   navy palette. In dark mode only, use the exact same background, border and
+   text color as .btn-secondary/Refresh — fully matching, no accent color. */
+[data-theme="dark"] .gfp-user-panel .btn-primary {
+  background: var(--card-bg);
+  border: 1.5px solid var(--card-border);
+  color: var(--content-text);
+  box-shadow: none;
+}
+[data-theme="dark"] .gfp-user-panel .btn-primary:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--nav-active-border);
+  color: var(--nav-active-text);
+}
+
+/* ── Checkboxes / radios follow the theme accent everywhere ─────────────────── */
+.gfp-user-panel input[type="checkbox"], .gfp-user-panel input[type="radio"] { accent-color: var(--section-accent, #6366f1); }
+
+/* ── Light-theme accent retrofit ──────────────────────────────────────────────
+   The app's buttons, badges, links and focus rings are built with Tailwind's
+   indigo-* palette directly (1000+ usages app-wide across every shade), not
+   the CSS-variable system above. Remap the full indigo-* scale to the new
+   green accent for the default (Light) theme only — Dark and Colorful are
+   untouched and keep their own accents. */
+[data-theme="default"] .gfp-user-panel .bg-indigo-50,    [data-theme="default"] .gfp-user-panel .hover\:bg-indigo-50:hover    { background-color: var(--accent-50)  !important; }
+[data-theme="default"] .gfp-user-panel .bg-indigo-100,   [data-theme="default"] .gfp-user-panel .hover\:bg-indigo-100:hover   { background-color: var(--accent-100) !important; }
+[data-theme="default"] .gfp-user-panel .bg-indigo-200,   [data-theme="default"] .gfp-user-panel .hover\:bg-indigo-200:hover   { background-color: var(--accent-200) !important; }
+[data-theme="default"] .gfp-user-panel .bg-indigo-300                                                          { background-color: var(--accent-300) !important; }
+[data-theme="default"] .gfp-user-panel .bg-indigo-400                                                          { background-color: var(--accent-400) !important; }
+[data-theme="default"] .gfp-user-panel .bg-indigo-500,   [data-theme="default"] .gfp-user-panel .hover\:bg-indigo-500:hover   { background-color: var(--accent-500) !important; }
+[data-theme="default"] .gfp-user-panel .bg-indigo-600,   [data-theme="default"] .gfp-user-panel .hover\:bg-indigo-600:hover   { background-color: var(--accent-600) !important; }
+[data-theme="default"] .gfp-user-panel .bg-indigo-700,   [data-theme="default"] .gfp-user-panel .hover\:bg-indigo-700:hover,
+[data-theme="default"] .gfp-user-panel .active\:bg-indigo-700:active                                           { background-color: var(--accent-700) !important; }
+
+[data-theme="default"] .gfp-user-panel .text-indigo-100                                                        { color: var(--accent-100) !important; }
+[data-theme="default"] .gfp-user-panel .text-indigo-200                                                        { color: var(--accent-200) !important; }
+[data-theme="default"] .gfp-user-panel .text-indigo-300                                                        { color: var(--accent-300) !important; }
+[data-theme="default"] .gfp-user-panel .text-indigo-400,  [data-theme="default"] .gfp-user-panel .hover\:text-indigo-400:hover,
+[data-theme="default"] .gfp-user-panel .group:hover .group-hover\:text-indigo-400 { color: var(--accent-400) !important; }
+[data-theme="default"] .gfp-user-panel .text-indigo-500,  [data-theme="default"] .gfp-user-panel .hover\:text-indigo-500:hover,
+[data-theme="default"] .gfp-user-panel .group:hover .group-hover\:text-indigo-500 { color: var(--accent-500) !important; }
+[data-theme="default"] .gfp-user-panel .text-indigo-600,  [data-theme="default"] .gfp-user-panel .hover\:text-indigo-600:hover,
+[data-theme="default"] .gfp-user-panel .group:hover .group-hover\:text-indigo-600 { color: var(--accent-600) !important; }
+[data-theme="default"] .gfp-user-panel .text-indigo-700,  [data-theme="default"] .gfp-user-panel .hover\:text-indigo-700:hover,
+[data-theme="default"] .gfp-user-panel .focus\:text-indigo-700:focus                                           { color: var(--accent-700) !important; }
+[data-theme="default"] .gfp-user-panel .text-indigo-800,  [data-theme="default"] .gfp-user-panel .hover\:text-indigo-800:hover { color: var(--accent-800) !important; }
+[data-theme="default"] .gfp-user-panel .text-indigo-900                                                        { color: var(--accent-800) !important; }
+
+[data-theme="default"] .gfp-user-panel .border-indigo-50                                                       { border-color: var(--accent-50)  !important; }
+[data-theme="default"] .gfp-user-panel .border-indigo-100                                                      { border-color: var(--accent-100) !important; }
+[data-theme="default"] .gfp-user-panel .border-indigo-200, [data-theme="default"] .gfp-user-panel .hover\:border-indigo-200:hover { border-color: var(--accent-200) !important; }
+[data-theme="default"] .gfp-user-panel .border-indigo-300, [data-theme="default"] .gfp-user-panel .hover\:border-indigo-300:hover { border-color: var(--accent-300) !important; }
+[data-theme="default"] .gfp-user-panel .border-indigo-400, [data-theme="default"] .gfp-user-panel .hover\:border-indigo-400:hover,
+[data-theme="default"] .gfp-user-panel .focus\:border-indigo-400:focus                                         { border-color: var(--accent-400) !important; }
+[data-theme="default"] .gfp-user-panel .border-indigo-500, [data-theme="default"] .gfp-user-panel .focus\:border-indigo-500:focus { border-color: var(--accent-500) !important; }
+[data-theme="default"] .gfp-user-panel .border-indigo-600                                                      { border-color: var(--accent-600) !important; }
+[data-theme="default"] .gfp-user-panel .border-indigo-700                                                      { border-color: var(--accent-700) !important; }
+[data-theme="default"] .gfp-user-panel .border-indigo-800                                                      { border-color: var(--accent-800) !important; }
+
+[data-theme="default"] .gfp-user-panel .ring-indigo-100, [data-theme="default"] .gfp-user-panel .focus\:ring-indigo-100:focus  { --tw-ring-color: var(--accent-100) !important; }
+[data-theme="default"] .gfp-user-panel .ring-indigo-200, [data-theme="default"] .gfp-user-panel .focus\:ring-indigo-200:focus  { --tw-ring-color: var(--accent-200) !important; }
+[data-theme="default"] .gfp-user-panel .ring-indigo-300, [data-theme="default"] .gfp-user-panel .focus\:ring-indigo-300:focus  { --tw-ring-color: var(--accent-300) !important; }
+[data-theme="default"] .gfp-user-panel .ring-indigo-400, [data-theme="default"] .gfp-user-panel .focus\:ring-indigo-400:focus  { --tw-ring-color: var(--accent-400) !important; }
+[data-theme="default"] .gfp-user-panel .ring-indigo-500, [data-theme="default"] .gfp-user-panel .focus\:ring-indigo-500:focus  { --tw-ring-color: var(--accent-500) !important; }
+
+/* Gradient buttons and banners built with Tailwind's from, via and to color
+   stop utilities work through tw-gradient custom properties, not
+   background-color, so they need their own remap. Indigo keeps its exact
+   shade number. Violet and purple are almost always the darker side of an
+   indigo-to-violet blend, so they map one step darker on the green scale,
+   which keeps the gradient's visible depth instead of it collapsing flat. */
+[data-theme="default"] .gfp-user-panel .from-indigo-50  { --tw-gradient-from: var(--accent-50)  var(--tw-gradient-from-position) !important; }
+[data-theme="default"] .gfp-user-panel .from-indigo-100 { --tw-gradient-from: var(--accent-100) var(--tw-gradient-from-position) !important; }
+[data-theme="default"] .gfp-user-panel .from-indigo-400 { --tw-gradient-from: var(--accent-400) var(--tw-gradient-from-position) !important; }
+[data-theme="default"] .gfp-user-panel .from-indigo-500,
+[data-theme="default"] .gfp-user-panel .hover\:from-indigo-500:hover { --tw-gradient-from: var(--accent-500) var(--tw-gradient-from-position) !important; }
+[data-theme="default"] .gfp-user-panel .from-indigo-600 { --tw-gradient-from: var(--accent-600) var(--tw-gradient-from-position) !important; }
+[data-theme="default"] .gfp-user-panel .from-indigo-700 { --tw-gradient-from: var(--accent-700) var(--tw-gradient-from-position) !important; }
+[data-theme="default"] .gfp-user-panel .from-violet-50,  [data-theme="default"] .gfp-user-panel .from-purple-50  { --tw-gradient-from: var(--accent-100) var(--tw-gradient-from-position) !important; }
+[data-theme="default"] .gfp-user-panel .from-violet-100, [data-theme="default"] .gfp-user-panel .from-purple-100 { --tw-gradient-from: var(--accent-200) var(--tw-gradient-from-position) !important; }
+[data-theme="default"] .gfp-user-panel .from-violet-400, [data-theme="default"] .gfp-user-panel .from-purple-400 { --tw-gradient-from: var(--accent-500) var(--tw-gradient-from-position) !important; }
+[data-theme="default"] .gfp-user-panel .from-violet-500, [data-theme="default"] .gfp-user-panel .from-purple-500,
+[data-theme="default"] .gfp-user-panel .hover\:from-violet-500:hover { --tw-gradient-from: var(--accent-600) var(--tw-gradient-from-position) !important; }
+[data-theme="default"] .gfp-user-panel .from-violet-600, [data-theme="default"] .gfp-user-panel .from-purple-600 { --tw-gradient-from: var(--accent-700) var(--tw-gradient-from-position) !important; }
+[data-theme="default"] .gfp-user-panel .from-violet-700 { --tw-gradient-from: var(--accent-800) var(--tw-gradient-from-position) !important; }
+
+[data-theme="default"] .gfp-user-panel .via-indigo-600 { --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-from), var(--accent-600), var(--tw-gradient-to)) !important; }
+[data-theme="default"] .gfp-user-panel .via-violet-600, [data-theme="default"] .gfp-user-panel .via-purple-600 { --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-from), var(--accent-700), var(--tw-gradient-to)) !important; }
+[data-theme="default"] .gfp-user-panel .via-purple-700 { --tw-gradient-stops: var(--tw-gradient-via-stops, var(--tw-gradient-from), var(--accent-800), var(--tw-gradient-to)) !important; }
+
+[data-theme="default"] .gfp-user-panel .to-indigo-50  { --tw-gradient-to: var(--accent-50)  var(--tw-gradient-to-position) !important; }
+[data-theme="default"] .gfp-user-panel .to-indigo-100 { --tw-gradient-to: var(--accent-100) var(--tw-gradient-to-position) !important; }
+[data-theme="default"] .gfp-user-panel .to-indigo-300 { --tw-gradient-to: var(--accent-300) var(--tw-gradient-to-position) !important; }
+[data-theme="default"] .gfp-user-panel .to-indigo-600,
+[data-theme="default"] .gfp-user-panel .hover\:to-indigo-500:hover { --tw-gradient-to: var(--accent-600) var(--tw-gradient-to-position) !important; }
+[data-theme="default"] .gfp-user-panel .to-indigo-700 { --tw-gradient-to: var(--accent-700) var(--tw-gradient-to-position) !important; }
+[data-theme="default"] .gfp-user-panel .to-indigo-800 { --tw-gradient-to: var(--accent-800) var(--tw-gradient-to-position) !important; }
+[data-theme="default"] .gfp-user-panel .to-violet-50,  [data-theme="default"] .gfp-user-panel .to-purple-50  { --tw-gradient-to: var(--accent-100) var(--tw-gradient-to-position) !important; }
+[data-theme="default"] .gfp-user-panel .to-violet-400, [data-theme="default"] .gfp-user-panel .to-purple-400 { --tw-gradient-to: var(--accent-500) var(--tw-gradient-to-position) !important; }
+[data-theme="default"] .gfp-user-panel .to-violet-600, [data-theme="default"] .gfp-user-panel .to-purple-600,
+[data-theme="default"] .gfp-user-panel .hover\:to-violet-500:hover { --tw-gradient-to: var(--accent-700) var(--tw-gradient-to-position) !important; }
+[data-theme="default"] .gfp-user-panel .to-purple-700 { --tw-gradient-to: var(--accent-800) var(--tw-gradient-to-position) !important; }
+
+/* ── Global retrofit layer ────────────────────────────────────────────────────
+   Hundreds of pages (Dashboard, Inbox, Applications, all generated list/form
+   pages) are built with plain Tailwind slate/white utility classes rather than
+   the CSS-variable component classes above. Rather than touching every page,
+   remap the handful of utility classes actually used for "surface" and "text"
+   roles so the whole app follows the active theme automatically. Only runs for
+   non-default themes — the default theme already IS these Tailwind colors, so
+   there is nothing to override and zero regression risk there.
+   ─────────────────────────────────────────────────────────────────────────── */
+[data-theme="dark"] .gfp-user-panel .bg-white,       [data-theme="colorful"] .gfp-user-panel .bg-white {
+  background-color: var(--card-bg) !important;
+}
+[data-theme="dark"] .gfp-user-panel .bg-slate-50,    [data-theme="colorful"] .gfp-user-panel .bg-slate-50 {
+  background-color: var(--page-bg) !important;
+}
+[data-theme="dark"] .gfp-user-panel .bg-slate-100,   [data-theme="colorful"] .gfp-user-panel .bg-slate-100,
+[data-theme="dark"] .gfp-user-panel .bg-slate-200,   [data-theme="colorful"] .gfp-user-panel .bg-slate-200 {
+  background-color: var(--surface-hover) !important;
+}
+[data-theme="dark"] .gfp-user-panel .hover\:bg-slate-50:hover,   [data-theme="colorful"] .gfp-user-panel .hover\:bg-slate-50:hover,
+[data-theme="dark"] .gfp-user-panel .hover\:bg-slate-100:hover,  [data-theme="colorful"] .gfp-user-panel .hover\:bg-slate-100:hover,
+[data-theme="dark"] .gfp-user-panel .hover\:bg-slate-200:hover,  [data-theme="colorful"] .gfp-user-panel .hover\:bg-slate-200:hover {
+  background-color: var(--surface-hover) !important;
+}
+[data-theme="dark"] .gfp-user-panel .text-slate-900, [data-theme="colorful"] .gfp-user-panel .text-slate-900,
+[data-theme="dark"] .gfp-user-panel .text-slate-800, [data-theme="colorful"] .gfp-user-panel .text-slate-800 {
+  color: var(--content-heading) !important;
+}
+[data-theme="dark"] .gfp-user-panel .text-slate-700, [data-theme="colorful"] .gfp-user-panel .text-slate-700,
+[data-theme="dark"] .gfp-user-panel .text-slate-600, [data-theme="colorful"] .gfp-user-panel .text-slate-600 {
+  color: var(--content-text) !important;
+}
+[data-theme="dark"] .gfp-user-panel .text-slate-500, [data-theme="colorful"] .gfp-user-panel .text-slate-500,
+[data-theme="dark"] .gfp-user-panel .text-slate-400, [data-theme="colorful"] .gfp-user-panel .text-slate-400 {
+  color: var(--content-text-muted) !important;
+}
+[data-theme="dark"] .gfp-user-panel .hover\:text-slate-600:hover, [data-theme="colorful"] .gfp-user-panel .hover\:text-slate-600:hover,
+[data-theme="dark"] .gfp-user-panel .hover\:text-slate-700:hover, [data-theme="colorful"] .gfp-user-panel .hover\:text-slate-700:hover,
+[data-theme="dark"] .gfp-user-panel .hover\:text-slate-800:hover, [data-theme="colorful"] .gfp-user-panel .hover\:text-slate-800:hover,
+[data-theme="dark"] .gfp-user-panel .hover\:text-slate-900:hover, [data-theme="colorful"] .gfp-user-panel .hover\:text-slate-900:hover {
+  color: var(--nav-active-text) !important;
+}
+[data-theme="dark"] .gfp-user-panel .border-slate-100, [data-theme="colorful"] .gfp-user-panel .border-slate-100,
+[data-theme="dark"] .gfp-user-panel .border-slate-200, [data-theme="colorful"] .gfp-user-panel .border-slate-200,
+[data-theme="dark"] .gfp-user-panel .divide-slate-50 > :not([hidden]) ~ :not([hidden]),
+[data-theme="colorful"] .gfp-user-panel .divide-slate-50 > :not([hidden]) ~ :not([hidden]),
+[data-theme="dark"] .gfp-user-panel .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+[data-theme="colorful"] .gfp-user-panel .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--card-border) !important;
+}
+[data-theme="dark"] .gfp-user-panel .border-slate-300, [data-theme="colorful"] .gfp-user-panel .border-slate-300,
+[data-theme="dark"] .gfp-user-panel .ring-slate-200,   [data-theme="colorful"] .gfp-user-panel .ring-slate-200,
+[data-theme="dark"] .gfp-user-panel .ring-slate-300,   [data-theme="colorful"] .gfp-user-panel .ring-slate-300 {
+  border-color: var(--border-strong) !important;
+}
+
+/* Interactive accent states (hover borders, active fills, accent text/wash) are
+   written with the indigo-* palette across the user portal — cards, pickers,
+   stage chips, upload dropzones. Light theme remaps these via the accent-scale
+   block above; Dark and Colorful need their own mapping onto their accents so
+   a hover/selected state never shows stale indigo. Covers future pages too. */
+[data-theme="dark"] .gfp-user-panel .hover\:border-indigo-200:hover,
+[data-theme="colorful"] .gfp-user-panel .hover\:border-indigo-200:hover,
+[data-theme="dark"] .gfp-user-panel .hover\:border-indigo-300:hover,
+[data-theme="colorful"] .gfp-user-panel .hover\:border-indigo-300:hover,
+[data-theme="dark"] .gfp-user-panel .hover\:border-indigo-400:hover,
+[data-theme="colorful"] .gfp-user-panel .hover\:border-indigo-400:hover {
+  border-color: var(--nav-active-border) !important;
+}
+[data-theme="dark"] .gfp-user-panel .bg-indigo-600,
+[data-theme="colorful"] .gfp-user-panel .bg-indigo-600,
+[data-theme="dark"] .gfp-user-panel .bg-indigo-500,
+[data-theme="colorful"] .gfp-user-panel .bg-indigo-500 {
+  background-color: var(--section-accent) !important;
+}
+[data-theme="dark"] .gfp-user-panel .border-indigo-600,
+[data-theme="colorful"] .gfp-user-panel .border-indigo-600 {
+  border-color: var(--section-accent) !important;
+}
+[data-theme="dark"] .gfp-user-panel .bg-indigo-50,
+[data-theme="colorful"] .gfp-user-panel .bg-indigo-50,
+[data-theme="dark"] .gfp-user-panel .hover\:bg-indigo-50:hover,
+[data-theme="colorful"] .gfp-user-panel .hover\:bg-indigo-50:hover,
+[data-theme="dark"] .gfp-user-panel .bg-indigo-100,
+[data-theme="colorful"] .gfp-user-panel .bg-indigo-100 {
+  background-color: var(--nav-active-bg) !important;
+}
+[data-theme="dark"] .gfp-user-panel .text-indigo-400,
+[data-theme="colorful"] .gfp-user-panel .text-indigo-400,
+[data-theme="dark"] .gfp-user-panel .text-indigo-500,
+[data-theme="colorful"] .gfp-user-panel .text-indigo-500,
+[data-theme="dark"] .gfp-user-panel .text-indigo-600,
+[data-theme="colorful"] .gfp-user-panel .text-indigo-600,
+[data-theme="dark"] .gfp-user-panel .text-indigo-700,
+[data-theme="colorful"] .gfp-user-panel .text-indigo-700,
+[data-theme="dark"] .gfp-user-panel .hover\:text-indigo-600:hover,
+[data-theme="colorful"] .gfp-user-panel .hover\:text-indigo-600:hover,
+[data-theme="dark"] .gfp-user-panel .hover\:text-indigo-700:hover,
+[data-theme="colorful"] .gfp-user-panel .hover\:text-indigo-700:hover,
+[data-theme="dark"] .gfp-user-panel .group:hover .group-hover\:text-indigo-400,
+[data-theme="colorful"] .gfp-user-panel .group:hover .group-hover\:text-indigo-400,
+[data-theme="dark"] .gfp-user-panel .group:hover .group-hover\:text-indigo-500,
+[data-theme="colorful"] .gfp-user-panel .group:hover .group-hover\:text-indigo-500,
+[data-theme="dark"] .gfp-user-panel .group:hover .group-hover\:text-indigo-600,
+[data-theme="colorful"] .gfp-user-panel .group:hover .group-hover\:text-indigo-600 {
+  color: var(--nav-active-text) !important;
+}
+[data-theme="dark"] .gfp-user-panel .border-indigo-200,
+[data-theme="colorful"] .gfp-user-panel .border-indigo-200,
+[data-theme="dark"] .gfp-user-panel .border-indigo-300,
+[data-theme="colorful"] .gfp-user-panel .border-indigo-300,
+[data-theme="dark"] .gfp-user-panel .border-indigo-400,
+[data-theme="colorful"] .gfp-user-panel .border-indigo-400 {
+  border-color: var(--nav-active-border) !important;
+}
+
+/* Same retrofit for Tailwind's separate gray-* palette (used by a handful of
+   pages, e.g. the notification dropdown, alongside the more common slate-*) */
+[data-theme="dark"] .gfp-user-panel .bg-gray-50,    [data-theme="colorful"] .gfp-user-panel .bg-gray-50 {
+  background-color: var(--page-bg) !important;
+}
+[data-theme="dark"] .gfp-user-panel .bg-gray-100,   [data-theme="colorful"] .gfp-user-panel .bg-gray-100,
+[data-theme="dark"] .gfp-user-panel .bg-gray-200,   [data-theme="colorful"] .gfp-user-panel .bg-gray-200 {
+  background-color: var(--surface-hover) !important;
+}
+[data-theme="dark"] .gfp-user-panel .hover\:bg-gray-50:hover,  [data-theme="colorful"] .gfp-user-panel .hover\:bg-gray-50:hover,
+[data-theme="dark"] .gfp-user-panel .hover\:bg-gray-100:hover, [data-theme="colorful"] .gfp-user-panel .hover\:bg-gray-100:hover {
+  background-color: var(--surface-hover) !important;
+}
+[data-theme="dark"] .gfp-user-panel .text-gray-900, [data-theme="colorful"] .gfp-user-panel .text-gray-900,
+[data-theme="dark"] .gfp-user-panel .text-gray-800, [data-theme="colorful"] .gfp-user-panel .text-gray-800 {
+  color: var(--content-heading) !important;
+}
+[data-theme="dark"] .gfp-user-panel .text-gray-700, [data-theme="colorful"] .gfp-user-panel .text-gray-700,
+[data-theme="dark"] .gfp-user-panel .text-gray-600, [data-theme="colorful"] .gfp-user-panel .text-gray-600 {
+  color: var(--content-text) !important;
+}
+[data-theme="dark"] .gfp-user-panel .text-gray-500, [data-theme="colorful"] .gfp-user-panel .text-gray-500,
+[data-theme="dark"] .gfp-user-panel .text-gray-400, [data-theme="colorful"] .gfp-user-panel .text-gray-400,
+[data-theme="dark"] .gfp-user-panel .text-gray-300, [data-theme="colorful"] .gfp-user-panel .text-gray-300 {
+  color: var(--content-text-muted) !important;
+}
+[data-theme="dark"] .gfp-user-panel .hover\:text-gray-600:hover, [data-theme="colorful"] .gfp-user-panel .hover\:text-gray-600:hover,
+[data-theme="dark"] .gfp-user-panel .hover\:text-gray-700:hover, [data-theme="colorful"] .gfp-user-panel .hover\:text-gray-700:hover {
+  color: var(--nav-active-text) !important;
+}
+[data-theme="dark"] .gfp-user-panel .border-gray-50,  [data-theme="colorful"] .gfp-user-panel .border-gray-50,
+[data-theme="dark"] .gfp-user-panel .border-gray-100, [data-theme="colorful"] .gfp-user-panel .border-gray-100,
+[data-theme="dark"] .gfp-user-panel .border-gray-200, [data-theme="colorful"] .gfp-user-panel .border-gray-200,
+[data-theme="dark"] .gfp-user-panel .divide-gray-50 > :not([hidden]) ~ :not([hidden]),
+[data-theme="colorful"] .gfp-user-panel .divide-gray-50 > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--card-border) !important;
+}
+[data-theme="dark"] .gfp-user-panel .border-gray-300, [data-theme="colorful"] .gfp-user-panel .border-gray-300 {
+  border-color: var(--border-strong) !important;
+}
+
+/* ── Status badges (Draft/Submitted/Approved/Returned/Rejected pills, SLA
+   chips) in Dark theme only ─────────────────────────────────────────────────
+   ApplicationCard.tsx and every generated form page render status as a
+   pastel Tailwind pill (bg-blue-50 text-blue-700, etc.) with no theme
+   awareness at all. Colorful's card background is still light enough for
+   those pastels to read fine as-is; Dark's navy card is not — the pill would
+   render exactly as pale as in Light, stranded on a dark surface. Give each
+   hue a dark-appropriate "deep fill, light text" tone that keeps the same
+   color identity (still recognizably blue/green/amber/red) instead of the
+   light-mode pastel. */
+[data-theme="dark"] .gfp-user-panel .bg-blue-50,  [data-theme="dark"] .gfp-user-panel .bg-blue-100 {
+  background-color: rgba(59,130,246,0.16) !important;
+}
+[data-theme="dark"] .gfp-user-panel .text-blue-600, [data-theme="dark"] .gfp-user-panel .text-blue-700 {
+  color: #93c5fd !important;
+}
+[data-theme="dark"] .gfp-user-panel .ring-blue-200 { --tw-ring-color: rgba(147,197,253,0.35) !important; }
+
+[data-theme="dark"] .gfp-user-panel .bg-emerald-50, [data-theme="dark"] .gfp-user-panel .bg-green-100 {
+  background-color: rgba(16,185,129,0.16) !important;
+}
+[data-theme="dark"] .gfp-user-panel .bg-emerald-100 { background-color: rgba(16,185,129,0.22) !important; }
+[data-theme="dark"] .gfp-user-panel .text-emerald-600, [data-theme="dark"] .gfp-user-panel .text-emerald-700,
+[data-theme="dark"] .gfp-user-panel .text-emerald-800,
+[data-theme="dark"] .gfp-user-panel .text-green-600,   [data-theme="dark"] .gfp-user-panel .text-green-700 {
+  color: #6ee7b7 !important;
+}
+[data-theme="dark"] .gfp-user-panel .ring-emerald-200, [data-theme="dark"] .gfp-user-panel .ring-emerald-300 {
+  --tw-ring-color: rgba(110,231,183,0.35) !important;
+}
+
+[data-theme="dark"] .gfp-user-panel .bg-cyan-100 { background-color: rgba(34,211,238,0.16) !important; }
+[data-theme="dark"] .gfp-user-panel .text-cyan-600, [data-theme="dark"] .gfp-user-panel .text-cyan-700 {
+  color: #67e8f9 !important;
+}
+
+[data-theme="dark"] .gfp-user-panel .bg-amber-50, [data-theme="dark"] .gfp-user-panel .bg-amber-100 {
+  background-color: rgba(245,158,11,0.16) !important;
+}
+[data-theme="dark"] .gfp-user-panel .text-amber-600, [data-theme="dark"] .gfp-user-panel .text-amber-700 {
+  color: #fbbf24 !important;
+}
+[data-theme="dark"] .gfp-user-panel .ring-amber-200 { --tw-ring-color: rgba(251,191,36,0.35) !important; }
+
+[data-theme="dark"] .gfp-user-panel .bg-red-50, [data-theme="dark"] .gfp-user-panel .bg-red-100 {
+  background-color: rgba(239,68,68,0.16) !important;
+}
+[data-theme="dark"] .gfp-user-panel .text-red-600, [data-theme="dark"] .gfp-user-panel .text-red-700 {
+  color: #fca5a5 !important;
+}
+[data-theme="dark"] .gfp-user-panel .ring-red-200 { --tw-ring-color: rgba(252,165,165,0.35) !important; }
+
+/* ── Batch-list row hover (older generated list pages: Budget Estimate,
+   Budget Allocation, Budget Distribution, and the matching edit-line icon
+   buttons on their form pages) in Dark theme only ───────────────────────────
+   These pages hover a row with a plain light pastel (hover:bg-teal-50/50,
+   hover:bg-teal-50) — fine on a white card, but in dark mode it paints a
+   near-white patch under text that was tuned for the dark card background,
+   so the hovered row reads as washed-out/illegible. Swap it for the theme's
+   own hover surface, same as every other hover state in the app. */
+[data-theme="dark"] .gfp-user-panel .hover\:bg-teal-50\/50:hover,
+[data-theme="dark"] .gfp-user-panel .hover\:bg-teal-50:hover {
+  background-color: var(--surface-hover) !important;
+}
+
+/* ── Dropdown components (SearchableDropdown / MultiSelectDropdown) ─────────── */
+
+/* Default (light) theme — base styles */
+.dropdown-wrap .dropdown-trigger {
+  background: var(--input-bg, #fff);
+  border-color: var(--input-border, #e2e8f0);
+  color: var(--input-text, #1e293b);
+  transition: border-color var(--dur-hover) var(--ease-standard);
+}
+.dropdown-wrap .dropdown-trigger:hover:not(:disabled) {
+  border-color: var(--input-focus-border, #818cf8);
+}
+.dropdown-trigger-text.dropdown-has-value  { color: var(--input-text, #1e293b); }
+.dropdown-trigger-text.dropdown-placeholder { color: var(--input-placeholder, #94a3b8); }
+.dropdown-wrap .dropdown-chevron,
+.dropdown-wrap .dropdown-icon { color: var(--input-placeholder, #94a3b8); }
+.dropdown-wrap .dropdown-clear { color: var(--input-placeholder, #94a3b8); }
+.dropdown-wrap .dropdown-clear:hover { color: #ef4444; }
+
+/* NOTE: .dropdown-panel is rendered via createPortal to <body>, so it is NOT a
+   descendant of .dropdown-wrap. These rules must target .dropdown-panel directly
+   (not .dropdown-wrap .dropdown-panel) or the panel renders with no background. */
+.dropdown-panel {
+  animation: gfp-pop-in var(--dur-dropdown) var(--ease-out);
+  transform-origin: top;
+  background: var(--card-bg, #fff);
+  border: 1px solid var(--card-border, #e2e8f0);
+}
+.dropdown-panel .dropdown-search-box {
+  border-bottom-color: var(--section-divider, #f1f5f9);
+}
+.dropdown-panel .dropdown-icon { color: var(--input-placeholder, #94a3b8); }
+.dropdown-panel .dropdown-search {
+  background: transparent;
+  color: var(--input-text, #1e293b);
+}
+.dropdown-panel .dropdown-search::placeholder { color: var(--input-placeholder, #94a3b8); }
+.dropdown-panel .dropdown-empty { color: var(--content-text-muted, #94a3b8); }
+
+.dropdown-panel .dropdown-option { color: var(--content-text, #475569); }
+.dropdown-panel .dropdown-option:hover {
+  background: var(--nav-bg-hover, #f8fafc);
+  color: var(--nav-text-hover, #334155);
+}
+.dropdown-panel .dropdown-option-selected {
+  background: var(--nav-active-bg, rgba(99,102,241,0.08));
+  color: var(--nav-active-text, #4f46e5);
+}
+.dropdown-panel .dropdown-option-text { color: var(--content-text, #475569); }
+.dropdown-panel .dropdown-checkbox-empty {
+  background: var(--input-bg, #fff);
+  border-color: var(--input-border, #e2e8f0);
+}
+.dropdown-panel .dropdown-footer {
+  background: var(--footer-bg, #f8fafc);
+  border-top-color: var(--section-divider, #f1f5f9);
+}
+.dropdown-panel .dropdown-footer-count { color: var(--content-text-muted, #94a3b8); }
+
+@layer components {
+  .card {
+    @apply bg-white rounded-2xl shadow-md border border-slate-100;
+    transition: box-shadow var(--dur-hover) var(--ease-standard);
+  }
+  .card:hover { box-shadow: 0 8px 24px rgba(15,23,42,0.08); }
+  .btn-primary {
+    @apply text-white px-4 py-2 rounded-lg text-sm font-semibold disabled:cursor-not-allowed;
+    background: var(--btn-primary-bg);
+    box-shadow: var(--btn-primary-shadow);
+  }
+  .btn-primary:hover:not(:disabled) { background: var(--btn-primary-hover); }
+  .btn-primary:active:not(:disabled) { filter: brightness(0.92); transform: scale(0.97); }
+  .btn-secondary {
+    @apply px-4 py-2 rounded-lg text-sm font-medium border shadow-sm disabled:cursor-not-allowed;
+    background: var(--card-bg);
+    border-color: var(--card-border);
+    color: var(--content-text);
+  }
+  .btn-secondary:hover:not(:disabled) {
+    background: var(--surface-hover);
+    color: var(--nav-active-text);
+    border-color: var(--nav-active-border);
+  }
+  .btn-secondary:active:not(:disabled) { transform: scale(0.97); }
+  .btn-danger {
+    @apply bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-lg text-sm font-semibold shadow-sm disabled:cursor-not-allowed;
+  }
+  /* Fixed teal, not the theme accent — Light theme's accent is already green,
+     so a var-driven "success" button would be indistinguishable from Primary
+     on that theme. Semantic color stays separate from brand color everywhere. */
+  .btn-success {
+    @apply bg-teal-600 hover:bg-teal-700 text-white px-4 py-2 rounded-lg text-sm font-semibold shadow-sm disabled:cursor-not-allowed;
+  }
+  .btn-danger:active:not(:disabled), .btn-success:active:not(:disabled) { transform: scale(0.97); filter: brightness(0.94); }
+  .btn-outline {
+    @apply px-4 py-2 rounded-lg text-sm font-semibold border-2 bg-transparent disabled:cursor-not-allowed;
+    border-color: var(--nav-active-border);
+    color: var(--nav-active-text);
+  }
+  .btn-outline:hover:not(:disabled) { background: var(--nav-active-bg); }
+  .btn-outline:active:not(:disabled) { background: var(--surface-hover); transform: scale(0.97); }
+  .btn-ghost {
+    @apply px-4 py-2 rounded-lg text-sm font-medium bg-transparent border-0 disabled:cursor-not-allowed;
+    color: var(--content-text);
+  }
+  .btn-ghost:hover:not(:disabled) { background: var(--surface-hover); color: var(--nav-active-text); }
+  .btn-ghost:active:not(:disabled) { background: var(--surface-muted); transform: scale(0.97); }
+  /* One consistent transition + press/disabled treatment for the whole
+     button family — timed from the shared motion tokens, not Tailwind's
+     transition-all default, and excluding layout properties (width/height)
+     so nothing but color/shadow/transform ever animates on a button. */
+  .btn-primary, .btn-secondary, .btn-danger, .btn-success, .btn-outline, .btn-ghost {
+    transition-property: background-color, background-image, border-color, color, box-shadow, filter, transform, opacity;
+    transition-duration: var(--dur-hover);
+    transition-timing-function: var(--ease-standard);
+  }
+  .btn-primary:disabled, .btn-secondary:disabled, .btn-danger:disabled,
+  .btn-success:disabled, .btn-outline:disabled, .btn-ghost:disabled {
+    opacity: 0.5;
+  }
+  .btn-primary:focus-visible, .btn-secondary:focus-visible, .btn-danger:focus-visible,
+  .btn-success:focus-visible, .btn-outline:focus-visible, .btn-ghost:focus-visible {
+    outline: 2px solid var(--nav-active-border);
+    outline-offset: 2px;
+    transition: outline-offset var(--dur-micro) var(--ease-out);
+  }
+  /* Success state — add data-success="true" briefly (e.g. after a save
+     resolves) for a quick, restrained confirmation pop; pair with
+     data-loading="true" during the request itself. */
+  .btn-primary[data-success="true"], .btn-secondary[data-success="true"],
+  .btn-danger[data-success="true"], .btn-success[data-success="true"],
+  .btn-outline[data-success="true"], .btn-ghost[data-success="true"] {
+    animation: gfp-success-pop var(--dur-modal) var(--ease-out);
+  }
+  /* Loading state — add data-loading="true" to any .btn-* to show a spinner
+     and suppress interaction, without needing a different component. */
+  .btn-primary[data-loading="true"], .btn-secondary[data-loading="true"],
+  .btn-danger[data-loading="true"], .btn-success[data-loading="true"],
+  .btn-outline[data-loading="true"], .btn-ghost[data-loading="true"] {
+    color: transparent !important;
+    pointer-events: none;
+    position: relative;
+  }
+  .btn-primary[data-loading="true"]::after, .btn-secondary[data-loading="true"]::after,
+  .btn-danger[data-loading="true"]::after, .btn-success[data-loading="true"]::after,
+  .btn-outline[data-loading="true"]::after, .btn-ghost[data-loading="true"]::after {
+    content: "";
+    position: absolute; top: 50%; left: 50%;
+    width: 15px; height: 15px; margin: -7.5px 0 0 -7.5px;
+    border-radius: 50%;
+    border: 2px solid currentColor;
+    border-top-color: transparent;
+    color: var(--content-text);
+    animation: btn-spin 0.6s linear infinite;
+  }
+  .btn-primary[data-loading="true"]::after, .btn-danger[data-loading="true"]::after, .btn-success[data-loading="true"]::after {
+    color: #fff;
+  }
+  @keyframes btn-spin { to { transform: rotate(360deg); } }
+  .input {
+    @apply w-full px-3 py-2 text-sm focus:outline-none placeholder:text-slate-400;
+    background: var(--input-bg, #fff);
+    border: 1px solid var(--input-border, #e2e8f0);
+    border-radius: var(--input-radius, 0.5rem);
+    color: var(--input-text, #1e293b);
+    transition-property: border-color, box-shadow, background-color, color;
+    transition-duration: var(--dur-hover);
+    transition-timing-function: var(--ease-standard);
+  }
+  .input:focus {
+    border-color: var(--input-focus-border, #818cf8);
+    box-shadow: 0 0 0 3px var(--input-focus-ring, rgba(99,102,241,0.12));
+  }
+  .input:disabled {
+    background: #f1f5f9;
+    color: #94a3b8;
+    border-color: #e2e8f0;
+    cursor: default;
+  }
+  /* Validation error — add data-invalid="true" (FieldWrap already renders
+     the message with .field-error-in; this gives the input itself a quick,
+     restrained shake + red border instead of just an inert color swap). */
+  .input[data-invalid="true"] {
+    border-color: #ef4444;
+    animation: gfp-shake var(--dur-modal) var(--ease-standard);
+  }
+  .input[data-invalid="true"]:focus {
+    box-shadow: 0 0 0 3px rgba(239,68,68,0.15);
+  }
+  .label {
+    @apply block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5;
+  }
+  /* Shared tab-bar button — was two visually different hand-rolled patterns
+     across form_head_lines.jsx.j2 (rounded-top, no underline) and
+     form_tabbed.jsx.j2 (underline). One shared style now, on both. */
+  .tab-btn {
+    @apply relative flex items-center gap-2 px-5 py-3 text-sm font-semibold border-b-2 border-transparent whitespace-nowrap flex-shrink-0;
+    color: var(--content-text-muted);
+    transition-property: color, background-color, border-color;
+    transition-duration: var(--dur-hover);
+    transition-timing-function: var(--ease-standard);
+  }
+  .tab-btn:hover:not(.active) { color: var(--content-text); background: var(--surface-hover); }
+  .tab-btn.active {
+    border-color: var(--nav-active-border);
+    color: var(--nav-active-text);
+    background: var(--card-bg);
+  }
+}
